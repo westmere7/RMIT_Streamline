@@ -66,6 +66,8 @@ function Nodes({ nodes, links }: { nodes: InlineNode[]; links: boolean }) {
             return <Nodes key={index} nodes={node.children} links={links} />;
           case "mention":
             return <React.Fragment key={index}>@{node.name}</React.Fragment>;
+          case "tag":
+            return <React.Fragment key={index}>#{node.kind}</React.Fragment>;
         }
       })}
     </>

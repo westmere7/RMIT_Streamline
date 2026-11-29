@@ -31,6 +31,7 @@ import { LocalMessageRepository } from "./repositories/message-repository";
 import { LocalNotificationPreferencesRepository, LocalNotificationRepository } from "./repositories/notification-repository";
 import { LocalOnboardingRepository } from "./repositories/onboarding-repository";
 import { LocalTeamRepository } from "./repositories/team-repository";
+import { LocalTagRepository } from "./repositories/tag-repository";
 import { LocalTrackerRepository } from "./repositories/tracker-repository";
 import { LocalUserRepository } from "./repositories/user-repository";
 import { LocalWorkspaceRepository } from "./repositories/workspace-repository";
@@ -69,6 +70,7 @@ export function createLocalRepositories(options: LocalRepositoriesOptions = {}):
     items: new LocalItemRepository(connection, automations),
     links: new LocalItemLinkRepository(connection),
     trackers: new LocalTrackerRepository(connection),
+    tags: new LocalTagRepository(connection),
     docs: new LocalDocRepository(connection),
     comments: new LocalCommentRepository(connection, automations),
     itemAssets: new LocalItemAssetRepository(connection),

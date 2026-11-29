@@ -18,6 +18,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.179.0",
+    date: "2026-11-29",
+    title: "Tags in updates",
+    changes: [
+      "Type # in an update or reply to tag a task, board, team, tracker, sheet or one of the task's assets. The Tag button does the same.",
+      "A tag opens what it names. A tagged asset opens on the task's Assets tab.",
+      "Tags you can't open are locked and show only what kind of thing they are. Hover one to see why.",
+    ],
+  },
+  {
     version: "0.178.0",
     date: "2026-11-28",
     title: "A cleaner Calendar",

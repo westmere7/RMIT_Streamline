@@ -1,0 +1,217 @@
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+
+/**
+ * Tags in updates on a real database, read by two people.
+ *
+ * An admin tags a task, a board and a tracker kept to a team they are not on,
+ * a private board, a sheet, and an asset of the task. A member who may see
+ * none of the kept things opens the same task: those tags are chips that
+ * cannot be opened, name only their kind, and say why on hover; the asset
+ * still opens. Only against the local stack: it writes.
+ */
+const PROVIDER = process.env.E2E_PROVIDER ?? process.env.PW_PROVIDER ?? "local";
+test.skip(PROVIDER !== "supabase", "Supabase only");
+
+const env = Object.fromEntries(
+  readFileSync(".env.local", "utf8")
+    .split(/\r?\n/)
+    .filter((l) => l && !l.startsWith("#") && l.includes("="))
+    .map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1).replace(/^['"]|['"]$/g, "")]),
+);
+const URL_ = env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+if (PROVIDER === "supabase" && !URL_.includes("127.0.0.1")) throw new Error("Refusing: this spec writes to the database and runs only against the local stack");
+const service = (): SupabaseClient => createClient(URL_, env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
+
+const SHARED_BOARD = "rmitinerary-2026";
+const SECRET = "E2E Tag secret";
+
+async function signIn(page: Page, email: string, password: string) {
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(email);
+  await page.getByTestId("login-password").fill(password);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page).toHaveURL(/\/workspace\/[^/]+$/, { timeout: 60_000 });
+}
+
+/** Types "#" and a name into the composer, waits for the option and picks it. */
+async function tag(page: Page, query: string, kind: string, label: string) {
+  await page.keyboard.type(`#${query}`, { delay: 20 });
+  const option = page.locator(`[data-testid="tag-option"][data-kind="${kind}"]`, { hasText: label });
+  await expect(option).toBeVisible({ timeout: 20_000 });
+  await option.click();
+  await page.keyboard.type(" ");
+}
+
+interface Fixture {
+  wsId: string;
+  teamId: string;
+  secretBoardId: string;
+  privateBoardId: string;
+  hiddenTaskId: string;
+  trackerId: string;
+  sheetId: string;
+  sharedTaskId: string;
+  assetId: string;
+  /** The seat this test gave Jun on the shared board, to take away again; null when Jun already had one. */
+  junSeatId: string | null;
+}
+
+async function setUp(db: SupabaseClient): Promise<Fixture> {
+  await tearDown(db);
+  const ws = (await db.from("workspaces").select("id").eq("slug", "rmit").single()).data!;
+  const admin = (await db.from("profiles").select("id").eq("email", "admin@rmit.local").single()).data!;
+  /** The one row a fixture write or read returns: every one here selects only its id. */
+  const one = async (query: PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<{ id: string }> => {
+    const { data, error } = await query;
+    if (error || !data) throw new Error(error?.message ?? "no row");
+    return data as { id: string };
+  };
+  // A team that keeps its boards to itself, with nobody on it: only admins see it.
+  const team = await one(db.from("teams").insert({ workspace_id: ws.id, name: `${SECRET} team`, board_visibility: "TEAM" }).select("id").single());
+  const secretBoard = await one(db.from("boards").insert({ workspace_id: ws.id, team_id: team.id, name: `${SECRET} board`, slug: "e2e-tag-secret-board", owner_id: admin.id }).select("id").single());
+  const privateBoard = await one(db.from("boards").insert({ workspace_id: ws.id, team_id: null, name: `${SECRET} private board`, slug: "e2e-tag-private-board", visibility: "PRIVATE", owner_id: admin.id }).select("id").single());
+  const group = await one(db.from("board_groups").insert({ board_id: secretBoard.id, name: "Work" }).select("id").single());
+  const hidden = await one(db.from("items").insert({ board_id: secretBoard.id, group_id: group.id, name: `${SECRET} hidden task`, created_by: admin.id }).select("id").single());
+  const tracker = await one(db.from("trackers").insert({ workspace_id: ws.id, team_id: team.id, name: `${SECRET} tracker`, created_by: admin.id }).select("id").single());
+  const sheet = await one(db.from("tracker_sheets").insert({ tracker_id: tracker.id, name: `${SECRET} sheet` }).select("id").single());
+  // The task both people can read, on a board open to the workspace.
+  const shared = await one(db.from("boards").select("id").eq("workspace_id", ws.id).eq("slug", SHARED_BOARD).single());
+  const sharedGroup = await one(db.from("board_groups").select("id").eq("board_id", shared.id).order("position").limit(1).single());
+  const task = await one(db.from("items").insert({ board_id: shared.id, group_id: sharedGroup.id, name: "E2E Tag shared task", created_by: admin.id, position: -1 }).select("id").single());
+  const asset = await one(db.from("item_assets").insert({ item_id: task.id, board_id: shared.id, name: "E2E Tag poster", created_by: admin.id }).select("id").single());
+  // Jun may write on the shared board (to try the picker), and on nothing kept.
+  const junId = (await one(db.from("profiles").select("id").eq("email", "jun@rmit.local").single())).id as string;
+  const seated = (await db.from("board_members").select("id, role").eq("board_id", shared.id).eq("user_id", junId).maybeSingle()).data;
+  let junSeatId: string | null = null;
+  if (!seated) junSeatId = (await one(db.from("board_members").insert({ board_id: shared.id, user_id: junId, role: "EDITOR" }).select("id").single())).id as string;
+  else if (seated.role === "VIEWER") throw new Error("Jun is a viewer on the shared board; pick another board");
+  return {
+    junSeatId, wsId: ws.id, teamId: team.id, secretBoardId: secretBoard.id, privateBoardId: privateBoard.id, hiddenTaskId: hidden.id, trackerId: tracker.id, sheetId: sheet.id, sharedTaskId: task.id, assetId: asset.id };
+}
+
+async function tearDown(db: SupabaseClient) {
+  const tasks = (await db.from("items").select("id").eq("name", "E2E Tag shared task")).data ?? [];
+  if (tasks.length) {
+    await db.from("comments").delete().in("item_id", tasks.map((t) => t.id));
+    await db.from("items").delete().in("id", tasks.map((t) => t.id));
+  }
+  await db.from("trackers").delete().eq("name", `${SECRET} tracker`);
+  await db.from("boards").delete().in("slug", ["e2e-tag-secret-board", "e2e-tag-private-board"]);
+  await db.from("teams").delete().eq("name", `${SECRET} team`);
+}
+
+test("tags in an update open for those who may see them and stay locked, unnamed, for those who may not", async ({ page, browser }) => {
+  test.setTimeout(300_000);
+  const db = service();
+  const f = await setUp(db);
+  try {
+    const taskUrl = `/workspace/rmit/boards/${SHARED_BOARD}?item=${f.sharedTaskId}&tab=updates`;
+
+    // --- The admin tags one of everything.
+    await signIn(page, "admin@rmit.local", "admin123");
+    await page.goto(taskUrl);
+    const composer = page.getByTestId("comment-input");
+    await expect(composer).toBeVisible({ timeout: 60_000 });
+    await composer.click();
+    await page.keyboard.type("Check ");
+
+    // The picker opens at "#" with this task's asset before anything is typed.
+    await page.keyboard.type("#");
+    await expect(page.locator('[data-testid="tag-option"][data-kind="asset"]', { hasText: "E2E Tag poster" })).toBeVisible({ timeout: 20_000 });
+    await page.keyboard.press("Backspace");
+
+    // Tasks come from the server: the picker says it is searching on the way.
+    await page.keyboard.type("#E2E Tag secret hid", { delay: 20 });
+    await expect(page.getByTestId("tag-list-loading").or(page.locator('[data-testid="tag-option"][data-kind="task"]'))).toBeVisible({ timeout: 10_000 });
+    const hiddenOption = page.locator('[data-testid="tag-option"][data-kind="task"]', { hasText: `${SECRET} hidden task` });
+    await expect(hiddenOption).toBeVisible({ timeout: 20_000 });
+    await hiddenOption.click();
+    await page.keyboard.type(" ");
+    await tag(page, "E2E Tag secret team", "team", `${SECRET} team`);
+    await tag(page, "E2E Tag secret board", "board", `${SECRET} board`);
+    await tag(page, "E2E Tag secret private", "board", `${SECRET} private board`);
+    await tag(page, "E2E Tag secret tracker", "tracker", `${SECRET} tracker`);
+    await tag(page, "E2E Tag secret sheet", "sheet", `${SECRET} sheet`);
+    await tag(page, "poster", "asset", "E2E Tag poster");
+    await expect(page.getByTestId("tag-chip-editor")).toHaveCount(7);
+    await page.getByTestId("comment-submit").click();
+
+    // Stored by id alone, never by name.
+    await expect.poll(async () => (await db.from("comments").select("body").eq("item_id", f.sharedTaskId)).data?.[0]?.body ?? "", { timeout: 15_000 }).toContain("{#asset:");
+    const body = (await db.from("comments").select("body").eq("item_id", f.sharedTaskId).single()).data!.body as string;
+    for (const token of [`{#task:${f.hiddenTaskId}}`, `{#team:${f.teamId}}`, `{#board:${f.secretBoardId}}`, `{#board:${f.privateBoardId}}`, `{#tracker:${f.trackerId}}`, `{#sheet:${f.sheetId}}`, `{#asset:${f.assetId}}`]) expect(body).toContain(token);
+    expect(body).not.toContain(SECRET);
+
+    // The admin may open every one of them, and sees their names.
+    const chips = page.getByTestId("tag-chip");
+    await expect(chips).toHaveCount(7, { timeout: 20_000 });
+    await expect(page.locator('[data-testid="tag-chip"][data-state="open"]')).toHaveCount(7, { timeout: 20_000 });
+    await expect(page.locator('[data-testid="tag-chip"][data-kind="task"]')).toHaveText(`${SECRET} hidden task`);
+    await expect(page.locator('[data-testid="tag-chip"][data-kind="team"]')).toHaveAttribute("href", `/workspace/rmit/teams/${f.teamId}`);
+
+    // The asset opens in place: the Assets tab, that line open and in view.
+    await page.locator('[data-testid="tag-chip"][data-kind="asset"]').click();
+    const line = page.locator(`[data-testid="assets-tab"] [data-asset-id="${f.assetId}"]`);
+    await expect(line).toBeVisible({ timeout: 20_000 });
+    await expect(line.getByTestId("asset-details")).toBeVisible();
+
+    // --- A member on none of it opens the same task.
+    const juns = await browser.newContext();
+    const jun = await juns.newPage();
+    try {
+      await signIn(jun, "jun@rmit.local", "Password123!");
+      await jun.goto(taskUrl);
+      const junChips = jun.getByTestId("tag-chip");
+      await expect(junChips).toHaveCount(7, { timeout: 60_000 });
+      // Six locked, settled (not loading), and the asset open.
+      await expect(jun.locator('[data-testid="tag-chip"][data-state="locked"]')).toHaveCount(6, { timeout: 30_000 });
+      await expect(jun.locator('[data-testid="tag-chip"][data-kind="asset"]')).toHaveAttribute("data-state", "open");
+      await expect(jun.locator('[data-testid="tag-chip"][data-kind="asset"]')).toHaveText("E2E Tag poster");
+
+      // A locked chip is never a link, names only its kind, and says why.
+      const lockedBoard = jun.locator('[data-testid="tag-chip"][data-kind="board"]').first();
+      await expect(lockedBoard).toHaveAttribute("aria-disabled", "true");
+      await expect(lockedBoard).toHaveText("Board");
+      expect(await jun.locator('a[data-testid="tag-chip"][data-state="locked"]').count()).toBe(0);
+      await lockedBoard.hover();
+      await expect(jun.getByRole("tooltip")).toContainText("You don't have access to this board, or it was deleted.");
+      // Moved away the way a pointer moves (a single jump leaves Radix thinking it is on its way to the tooltip).
+      await jun.mouse.move(600, 600, { steps: 12 });
+      // The reason reaches the keyboard too: a locked chip takes focus.
+      const lockedTask = jun.locator('[data-testid="tag-chip"][data-kind="task"]');
+      await lockedTask.focus();
+      await expect(jun.getByRole("tooltip").filter({ hasText: "You don't have access to this task's board, or it was deleted." })).toHaveCount(1);
+      await lockedTask.blur();
+      const lockedTeam = jun.locator('[data-testid="tag-chip"][data-kind="team"]');
+      await lockedTeam.focus();
+      await expect(jun.getByRole("tooltip").filter({ hasText: "You don't have access to this team, or it was deleted." })).toHaveCount(1);
+      await lockedTeam.blur();
+      // Clicking does nothing. (Forced: Playwright itself treats an aria-disabled element as not clickable.)
+      const before = jun.url();
+      await jun.locator('[data-testid="tag-chip"][data-kind="team"]').click({ force: true });
+      await jun.waitForTimeout(500);
+      expect(jun.url()).toBe(before);
+
+      // Nothing kept from Jun is named anywhere on the page.
+      await expect(jun.locator("body")).not.toContainText(SECRET);
+
+      // Jun's own picker offers none of it.
+      await jun.getByTestId("comment-input").click();
+      await jun.keyboard.type("#E2E Tag", { delay: 20 });
+      await expect(jun.locator('[data-testid="tag-option"][data-kind="asset"]', { hasText: "E2E Tag poster" })).toBeVisible({ timeout: 20_000 });
+      await expect(jun.getByTestId("tag-list-loading")).toHaveCount(0, { timeout: 20_000 });
+      await expect(jun.getByTestId("tag-list")).not.toContainText(SECRET);
+      // Searched outright, the hidden task is not found either.
+      await jun.keyboard.type(" secret", { delay: 20 });
+      await expect(jun.getByTestId("tag-list-loading")).toHaveCount(0, { timeout: 20_000 });
+      await expect(jun.locator('[data-testid="tag-option"]')).toHaveCount(0);
+    } finally {
+      await juns.close();
+    }
+  } finally {
+    if (f.junSeatId) await db.from("board_members").delete().eq("id", f.junSeatId);
+    await tearDown(db);
+  }
+});

@@ -398,6 +398,48 @@ export interface DocRepository {
   delete(id: EntityId): Promise<void>;
 }
 
+/** A task as a tag needs it: enough to name it and to say where it lives, nothing else. */
+export interface TagTaskRow {
+  id: EntityId;
+  name: string;
+  ticket: string | null;
+  boardId: EntityId;
+  archived: boolean;
+}
+
+/** A tracker sheet's name and tracker, without its rows. */
+export interface TagSheetRow {
+  id: EntityId;
+  trackerId: EntityId;
+  name: string;
+}
+
+/** An asset line's name and task. */
+export interface TagAssetRow {
+  id: EntityId;
+  itemId: EntityId;
+  boardId: EntityId;
+  name: string;
+}
+
+/**
+ * The lean reads behind tags in updates (TagService).
+ *
+ * Every read goes through the reader's own access (RLS on Supabase): what
+ * comes back is what this person may see, and nothing else. Ids are only ever
+ * asked for in the handful one task's updates name, never a workspace's worth.
+ */
+export interface TagRepository {
+  /** False where there is no account behind the page (a shared link, a portal): nothing to search with. */
+  readonly available: boolean;
+  /** Live top-level tasks whose name or ticket contains the text, at most `limit`. */
+  searchTasks(workspaceId: EntityId, query: string, limit: number): Promise<TagTaskRow[]>;
+  tasksByIds(ids: readonly EntityId[]): Promise<TagTaskRow[]>;
+  /** Every sheet of every tracker in the workspace the reader may see, by name only. */
+  sheetsInWorkspace(workspaceId: EntityId): Promise<TagSheetRow[]>;
+  assetsByIds(ids: readonly EntityId[]): Promise<TagAssetRow[]>;
+}
+
 export interface TrackerRepository {
   listByWorkspace(workspaceId: EntityId): Promise<Tracker[]>;
   getById(id: EntityId): Promise<Tracker | null>;
@@ -895,6 +937,7 @@ export interface Repositories {
   items: ItemRepository;
   links: ItemLinkRepository;
   trackers: TrackerRepository;
+  tags: TagRepository;
   docs: DocRepository;
   comments: CommentRepository;
   itemAssets: ItemAssetRepository;

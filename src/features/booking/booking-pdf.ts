@@ -132,6 +132,9 @@ function runsOf(nodes: InlineNode[], bold = false): Run[] {
       case "mention":
         runs.push({ text: `@${node.name}`, bold: true });
         break;
+      case "tag":
+        runs.push({ text: `#${node.kind}`, bold });
+        break;
     }
   }
   return runs;

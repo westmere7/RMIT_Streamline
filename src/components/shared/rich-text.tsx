@@ -3,10 +3,20 @@
 import { Check } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
+import { TagChip, type RichTextTags } from "@/components/shared/tag-chip";
 import { PersonHover } from "@/components/shared/user-avatar";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { parseRichText, type BlockNode, type ChecklistItem, type InlineNode, type RichTextColor } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
+
+/** How this text's tags are shown; without it a tag is its kind and nothing more (TagChip "plain"). */
+const TagsContext = React.createContext<RichTextTags | null>(null);
+
+function TagNode({ kind, id }: { kind: Extract<InlineNode, { type: "tag" }>["kind"]; id: string }) {
+  const tags = React.useContext(TagsContext);
+  const ref = { kind, id };
+  return <TagChip tag={ref} view={tags ? tags.resolve(ref) : { state: "plain", kind }} openAsset={tags?.openAsset} />;
+}
 
 /** The palette an update can use. Chosen to stay readable on both themes. */
 export const RICH_TEXT_COLOR_CLASSES: Record<RichTextColor, string> = {
@@ -61,6 +71,8 @@ function Inline({ nodes, mentionHref }: { nodes: InlineNode[]; mentionHref?: (di
                 {node.label}
               </a>
             );
+          case "tag":
+            return <TagNode key={index} kind={node.kind} id={node.id} />;
           case "mention": {
             const className = "rounded bg-blue-50 px-1 font-medium text-blue-700 dark:bg-navy-500/40 dark:text-navy-100";
             const to = mentionHref?.(node.name) ?? null;
@@ -227,6 +239,7 @@ export function RichText({
   mentionHref,
   variant = "compact",
   checklist,
+  tags,
 }: {
   body: string;
   mentionNames?: readonly string[];
@@ -237,13 +250,17 @@ export function RichText({
   mentionHref?: (displayName: string) => string | null;
   /** The ticks on its checklists. */
   checklist?: RichTextChecklist;
+  /** What its tags show this reader. */
+  tags?: RichTextTags;
 }) {
   const parsed = React.useMemo(() => parseRichText(body, mentionNames), [body, mentionNames]);
   return (
-    <div className={cn("text-[13px] break-words", variant === "document" ? "space-y-1.5" : "space-y-1", className)} data-testid="rich-text">
-      {parsed.map((block, index) => (
-        <Block key={index} node={block} mentionHref={mentionHref} variant={variant} checklist={checklist} />
-      ))}
-    </div>
+    <TagsContext.Provider value={tags ?? null}>
+      <div className={cn("text-[13px] break-words", variant === "document" ? "space-y-1.5" : "space-y-1", className)} data-testid="rich-text">
+        {parsed.map((block, index) => (
+          <Block key={index} node={block} mentionHref={mentionHref} variant={variant} checklist={checklist} />
+        ))}
+      </div>
+    </TagsContext.Provider>
   );
 }

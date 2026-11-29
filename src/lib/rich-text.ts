@@ -12,6 +12,7 @@
  *   [text](https://…)   bare https://… addresses
  *   {c:red}coloured{/c} from a fixed palette
  *   @Full Name          mentions, matched against the workspace
+ *   {#board:id}         a tag: a task, board, team, tracker, sheet or asset, by id (see TAG_KINDS)
  *
  * Parsing produces plain data — never HTML — and the renderer turns that data
  * into React elements, so nothing a person types can become markup.
@@ -31,7 +32,52 @@ export type InlineNode =
   | { type: "underline"; children: InlineNode[] }
   | { type: "color"; color: RichTextColor; children: InlineNode[] }
   | { type: "link"; href: string; label: string }
-  | { type: "mention"; name: string };
+  | { type: "mention"; name: string }
+  | { type: "tag"; kind: TagKind; id: string };
+
+/**
+ * What an update can tag. Stored by id alone, never by name: the body is read
+ * by everyone on the task (and by a stakeholder portal), and the name of a
+ * private board or a team-only team is not theirs to read. The name is looked
+ * up when the update is shown, through what the reader may see.
+ */
+export const TAG_KINDS = ["task", "board", "team", "tracker", "sheet", "asset"] as const;
+export type TagKind = (typeof TAG_KINDS)[number];
+
+export function isTagKind(value: string): value is TagKind {
+  return (TAG_KINDS as readonly string[]).includes(value);
+}
+
+/** One tag in an update. */
+export interface TagRef {
+  kind: TagKind;
+  id: string;
+}
+
+/** `{#kind:id}`. An id is a uuid in the database and a short key in the demo; neither has braces or spaces. */
+const TAG_TOKEN = /\{#(task|board|team|tracker|sheet|asset):([A-Za-z0-9_-]{1,64})\}/;
+
+/** The stored form of a tag. */
+export function tagToken(ref: TagRef): string {
+  return `{#${ref.kind}:${ref.id}}`;
+}
+
+/**
+ * Every tag in an update, each once, in the order they first appear. Escaped
+ * text never counts: a typed "{#board:x}" is stored as "{\#board:x}".
+ */
+export function tagRefs(body: string): TagRef[] {
+  const seen = new Set<string>();
+  const out: TagRef[] = [];
+  const scan = new RegExp(TAG_TOKEN.source, "g");
+  for (const match of hideEscapes(body).matchAll(scan)) {
+    const key = `${match[1]}:${match[2]}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ kind: match[1] as TagKind, id: match[2]! });
+  }
+  return out;
+}
 
 /**
  * How far a block is pushed in from the left, in steps of one Tab.
@@ -152,6 +198,8 @@ function restoreInline(nodes: InlineNode[]): InlineNode[] {
         return { ...node, href: restoreEscapes(node.href), label: restoreEscapes(node.label) };
       case "mention":
         return { ...node, name: restoreEscapes(node.name) };
+      case "tag":
+        return node;
       default:
         return { ...node, children: restoreInline(node.children) };
     }
@@ -199,6 +247,7 @@ function parseMarkup(line: string, mentionNames: readonly string[]): InlineNode[
       },
     },
     { re: BARE_URL, build: (m) => (safeHref(m[1]!) ? { type: "link", href: m[1]!, label: m[1]! } : null) },
+    { re: TAG_TOKEN, build: (m) => (isTagKind(m[1]!) ? { type: "tag", kind: m[1]!, id: m[2]! } : null) },
     ...(names.length ? [{ re: new RegExp(`@(${names.join("|")})`), build: (m: RegExpExecArray) => ({ type: "mention", name: m[1]! }) as InlineNode }] : []),
   ];
 
@@ -376,6 +425,7 @@ export function richTextToPlain(body: string): string {
     .replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, "$1")
     .replace(/__([^_\n]+)__/g, "$1")
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, "$1")
+    .replace(new RegExp(TAG_TOKEN.source, "g"), "#$1")
     .trim());
 }
 
@@ -444,6 +494,8 @@ export function plainInline(nodes: InlineNode[]): string {
           return node.label;
         case "mention":
           return `@${node.name}`;
+        case "tag":
+          return `#${node.kind}`;
         default:
           return plainInline(node.children);
       }

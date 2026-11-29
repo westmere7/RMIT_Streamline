@@ -12,6 +12,7 @@ import { ItemTrackerSheet, MoveIntoSheetButton, UseTrackerSheetButton } from "@/
 import { useItemTrackerSheet } from "@/features/trackers/hooks";
 import { useWorkspaceList } from "@/features/workspace/list-hooks";
 import { useWorkspace } from "@/features/workspace/workspace-context";
+import { useBoardUiStore } from "@/stores/board-ui-store";
 
 /**
  * The Assets tab: the task's deliverables in the shared asset composer, saved as
@@ -68,7 +69,35 @@ export function ItemAssetsTab({ item, canEdit }: { item: Item; canEdit: boolean 
     return map;
   }, [rows]);
 
-  if (assets.isLoading || (sheetLines.length > 0 && linkedSheet.isLoading) || !drawn) {
+  const loading = assets.isLoading || (sheetLines.length > 0 && linkedSheet.isLoading) || !drawn;
+
+  // An asset asked for by a tag in an update: shown in full (To-do off), opened, brought into view and lit up for a moment.
+  const requestedAsset = useBoardUiStore((s) => s.requestedAsset);
+  const setRequestedAsset = useBoardUiStore((s) => s.setRequestedAsset);
+  const focusId = requestedAsset?.itemId === item.id ? requestedAsset.assetId : null;
+  const tabRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (!focusId || loading) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const frame = requestAnimationFrame(() => {
+      setOnlyMine(false);
+      setRequestedAsset(null);
+      // A frame later still, once the row has opened and the full list is drawn.
+      timer = setTimeout(() => {
+        const row = tabRef.current?.querySelector<HTMLElement>(`[data-asset-id="${CSS.escape(focusId)}"]`);
+        if (!row) return;
+        row.scrollIntoView({ block: "center", behavior: "smooth" });
+        row.dataset.flash = "true";
+        timer = setTimeout(() => delete row.dataset.flash, 1600);
+      }, 60);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      if (timer) clearTimeout(timer);
+    };
+  }, [focusId, loading, setRequestedAsset]);
+
+  if (loading) {
     return <AssetsSkeleton sheetRows={Math.min(sheetLines.length, 6)} rows={assets.data ? Math.min(Math.max(rows.length, 1), 6) : 3} />;
   }
 
@@ -77,9 +106,10 @@ export function ItemAssetsTab({ item, canEdit }: { item: Item; canEdit: boolean 
   const toggle = mineAll.length > 0 || onlyMine ? <MyAssetsToggle on={onlyMine} todo={todo} onChange={setOnlyMine} /> : null;
 
   return (
-    <div className="p-4" data-testid="assets-tab">
+    <div ref={tabRef} className="p-4" data-testid="assets-tab">
       <AssetComposer
         rows={onlyMine ? mine : rows}
+        focusId={focusId}
         taskDefaults={taskDefaults}
         assetTypes={assetTypes}
         users={ws.users}

@@ -7,9 +7,10 @@ import Placeholder from "@tiptap/extension-placeholder";
 import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import type { SuggestionKeyDownProps, SuggestionProps } from "@tiptap/suggestion";
-import { Bold, ExternalLink, Heading1, Heading2, Indent, Italic, Link2, List, ListChecks, ListOrdered, Minus, Outdent, Palette, Pencil, Trash2, Underline, Users } from "lucide-react";
+import { Bold, ExternalLink, Hash, Heading1, Heading2, Indent, Italic, Link2, List, ListChecks, ListOrdered, Loader2, Minus, Outdent, Palette, Pencil, Trash2, Underline, Users } from "lucide-react";
 import * as React from "react";
 import { RICH_TEXT_COLOR_CLASSES } from "@/components/shared/rich-text";
+import { TAG_ICONS, TAG_KIND_WORDS } from "@/components/shared/tag-chip";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,7 +19,7 @@ import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import type { User } from "@/domain";
 import { GROUP_MENTION_NAMES, GROUP_MENTIONS } from "@/domain";
-import { MAX_INDENT, normalizeLinkHref, RICH_TEXT_COLORS, type RichTextColor } from "@/lib/rich-text";
+import { isTagKind, MAX_INDENT, normalizeLinkHref, RICH_TEXT_COLORS, type RichTextColor, type TagKind, type TagRef } from "@/lib/rich-text";
 import { docToRichText, richTextToDoc } from "@/lib/rich-text-doc";
 import { cn } from "@/lib/utils";
 
@@ -33,6 +34,32 @@ const SWATCHES: Record<RichTextColor, string> = {
 };
 
 const MENTION_CLASS = "rounded bg-blue-50 px-1 font-medium text-blue-700 dark:bg-navy-500/40 dark:text-navy-100";
+const TAG_CLASS = "rounded bg-violet-50 px-1 font-medium text-violet-800 dark:bg-violet-500/15 dark:text-violet-200";
+
+/** One row of the "#" picker. */
+export interface TagPickerOption {
+  kind: TagKind;
+  id: string;
+  label: string;
+  context: string | null;
+}
+
+/**
+ * Tagging in a composer: the "#" picker. The parent searches (it knows the
+ * workspace and who is reading); the editor only says what was typed and shows
+ * what came back.
+ */
+export interface RichTextTagging {
+  /** What was typed after "#", or null once the picker closes. */
+  setQuery: (query: string | null) => void;
+  options: readonly TagPickerOption[];
+  /** A search is on its way: the picker says so rather than "No matches". */
+  loading: boolean;
+  /** The name a tag already in the text shows here (editing a posted update). */
+  labelOf: (ref: TagRef) => string | null | undefined;
+}
+
+const tagKey = (ref: TagRef) => `${ref.kind}:${ref.id}`;
 
 export interface RichTextEditorProps {
   value: string;
@@ -66,6 +93,8 @@ export interface RichTextEditorProps {
   checklist?: boolean;
   /** Offer "@all", "@task" and "@board" in the picker, after the people. */
   groupMentions?: boolean;
+  /** Offer "#" tags. Without it a tag already in the text still shows and saves. */
+  tagging?: RichTextTagging | null;
 }
 
 /** Text colour from the fixed palette, stored as {c:red}…{/c}. */
@@ -179,6 +208,31 @@ function rankPeople(people: readonly User[], rawQuery: string): User[] {
 }
 
 type MentionState = { items: User[]; command: (attrs: { id: string; label: string }) => void };
+type TagState = { query: string; command: (attrs: { id: string; label: string; kind: TagKind }) => void };
+
+/**
+ * A tag in the composer. A mention node of its own type, so the two pickers
+ * and the two stored forms never meet: it is written back as {#kind:id}, and
+ * its label is only what it shows here.
+ */
+const EntityTag = Mention.extend({
+  name: "entityTag",
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      kind: {
+        default: null,
+        parseHTML: (element: HTMLElement) => element.getAttribute("data-kind"),
+        renderHTML: (attributes: Record<string, unknown>) => (attributes.kind ? { "data-kind": String(attributes.kind) } : {}),
+      },
+    };
+  },
+});
+
+function tagText(attrs: Record<string, unknown>): string {
+  const kind = String(attrs.kind ?? "");
+  return `#${String(attrs.label ?? "") || (isTagKind(kind) ? TAG_KIND_WORDS[kind] : "tag")}`;
+}
 type LinkCardState = { href: string; from: number; to: number; left: number; top: number };
 
 /**
@@ -187,9 +241,11 @@ type LinkCardState = { href: string; from: number; to: number; left: number; top
  * as soon as you type "@". What is stored is still the plain markup that
  * ./rich-text.ts reads, so nothing about posted updates changes.
  */
-export function RichTextEditor({ value, onChange, onSubmit, people, placeholder, rows = 3, ariaLabel, testId, autoFocus, className, fill, compact = false, checklist = false, groupMentions = false }: RichTextEditorProps) {
+export function RichTextEditor({ value, onChange, onSubmit, people, placeholder, rows = 3, ariaLabel, testId, autoFocus, className, fill, compact = false, checklist = false, groupMentions = false, tagging = null }: RichTextEditorProps) {
   const [mention, setMention] = React.useState<MentionState | null>(null);
   const [highlighted, setHighlighted] = React.useState(0);
+  const [tag, setTag] = React.useState<TagState | null>(null);
+  const [tagHighlighted, setTagHighlighted] = React.useState(0);
   const [colorsOpen, setColorsOpen] = React.useState(false);
   const [linkOpen, setLinkOpen] = React.useState(false);
 
@@ -202,6 +258,14 @@ export function RichTextEditor({ value, onChange, onSubmit, people, placeholder,
   const mentionNames = React.useMemo(() => [...people.map((person) => person.displayName), ...(groupMentions ? GROUP_MENTION_NAMES : [])], [people, groupMentions]);
   const groupsRef = React.useRef(groupMentions);
   const namesRef = React.useRef(mentionNames);
+  const taggingRef = React.useRef(tagging);
+  const tagRef = React.useRef<TagState | null>(null);
+  const tagHighlightedRef = React.useRef(0);
+  const tagDismissedRef = React.useRef(false);
+  /** Names of the tags picked here, so a tag keeps its name if the text is set again. */
+  const tagLabelsRef = React.useRef(new Map<string, string>());
+  // Read when the editor is created, and on any later setContent.
+  const tagLabel = React.useCallback((ref: TagRef) => tagLabelsRef.current.get(tagKey(ref)) ?? taggingRef.current?.labelOf(ref) ?? null, []);
   React.useLayoutEffect(() => {
     onSubmitRef.current = onSubmit;
     peopleRef.current = people;
@@ -209,6 +273,9 @@ export function RichTextEditor({ value, onChange, onSubmit, people, placeholder,
     highlightedRef.current = highlighted;
     namesRef.current = mentionNames;
     groupsRef.current = groupMentions;
+    taggingRef.current = tagging;
+    tagRef.current = tag;
+    tagHighlightedRef.current = tagHighlighted;
   });
 
   const extensions = React.useMemo(
@@ -299,6 +366,73 @@ export function RichTextEditor({ value, onChange, onSubmit, people, placeholder,
           },
         },
       }),
+      // eslint-disable-next-line react-hooks/refs -- the refs are only read inside editor event callbacks, never during render
+      EntityTag.configure({
+        HTMLAttributes: { class: TAG_CLASS, "data-testid": "tag-chip-editor" },
+        renderText: ({ node }) => tagText(node.attrs),
+        // The attributes come merged (class, data-type, data-id, data-kind).
+        renderHTML: ({ options, node }) => ["span", options.HTMLAttributes, tagText(node.attrs)],
+        deleteTriggerWithBackspace: true,
+        suggestion: {
+          char: "#",
+          // Names have spaces in them. A line that runs on past a hashtag closes the picker once nothing matches (see tagListOpen).
+          allowSpaces: true,
+          items: () => [],
+          // Only in a composer that offers tags, and only where a tag can go.
+          allow: ({ state, range }) => {
+            if (!taggingRef.current) return false;
+            const type = state.schema.nodes.entityTag;
+            return !!type && !!state.doc.resolve(range.from).parent.type.contentMatch.matchType(type);
+          },
+          render: () => {
+            const show = (props: SuggestionProps<unknown, { id: string; label: string; kind: TagKind }>) => {
+              if (tagDismissedRef.current) return;
+              if (tagRef.current?.query !== props.query) setTagHighlighted(0);
+              setTag({ query: props.query, command: props.command });
+              taggingRef.current?.setQuery(props.query);
+            };
+            return {
+              onStart: (props) => {
+                tagDismissedRef.current = false;
+                show(props);
+              },
+              onUpdate: show,
+              onExit: () => {
+                tagDismissedRef.current = false;
+                setTag(null);
+                taggingRef.current?.setQuery(null);
+              },
+              onKeyDown: ({ event }: SuggestionKeyDownProps) => {
+                const current = tagRef.current;
+                const options = taggingRef.current?.options ?? [];
+                if (!current) return false;
+                if (event.key === "Escape") {
+                  tagDismissedRef.current = true;
+                  setTag(null);
+                  taggingRef.current?.setQuery(null);
+                  return true;
+                }
+                if (options.length === 0) return false;
+                if (event.key === "ArrowDown") {
+                  setTagHighlighted((index) => (index + 1) % options.length);
+                  return true;
+                }
+                if (event.key === "ArrowUp") {
+                  setTagHighlighted((index) => (index - 1 + options.length) % options.length);
+                  return true;
+                }
+                if (event.key === "Enter" || event.key === "Tab") {
+                  const option = options[Math.min(tagHighlightedRef.current, options.length - 1)]!;
+                  tagLabelsRef.current.set(tagKey(option), option.label);
+                  current.command({ id: option.id, label: option.label, kind: option.kind });
+                  return true;
+                }
+                return false;
+              },
+            };
+          },
+        },
+      }),
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps -- placeholder is fixed for the life of a composer
     [],
@@ -308,7 +442,8 @@ export function RichTextEditor({ value, onChange, onSubmit, people, placeholder,
     {
       immediatelyRender: false,
       extensions,
-      content: richTextToDoc(value, mentionNames),
+      // Nothing has been picked yet when it is created: the names come from the reader's lookup alone.
+      content: richTextToDoc(value, mentionNames, tagging?.labelOf),
       autofocus: autoFocus ? "end" : false,
       onUpdate: ({ editor }) => onChange(docToRichText(editor.getJSON())),
       editorProps: {
@@ -331,8 +466,22 @@ export function RichTextEditor({ value, onChange, onSubmit, people, placeholder,
   React.useEffect(() => {
     if (!editor || editor.isDestroyed) return;
     if (docToRichText(editor.getJSON()) === value) return;
-    editor.commands.setContent(richTextToDoc(value, namesRef.current), { emitUpdate: false });
-  }, [editor, value]);
+    editor.commands.setContent(richTextToDoc(value, namesRef.current, tagLabel), { emitUpdate: false });
+  }, [editor, value, tagLabel]);
+
+  // A tag already in the text shows its kind until its name has been read; then its name.
+  const labelOf = tagging?.labelOf;
+  React.useEffect(() => {
+    if (!editor || editor.isDestroyed || !labelOf) return;
+    const tr = editor.state.tr;
+    editor.state.doc.descendants((node, pos) => {
+      if (node.type.name !== "entityTag" || node.attrs.label) return;
+      const kind = String(node.attrs.kind ?? "");
+      const label = isTagKind(kind) ? labelOf({ kind, id: String(node.attrs.id ?? "") }) : null;
+      if (label) tr.setNodeMarkup(pos, undefined, { ...node.attrs, label });
+    });
+    if (tr.docChanged) editor.view.dispatch(tr.setMeta("addToHistory", false));
+  }, [editor, labelOf]);
 
   const EMPTY_STATE = { bold: false, italic: false, underline: false, h1: false, h2: false, bullets: false, numbers: false, tasks: false, link: false, indent: 0, color: null as RichTextColor | null };
   const state = useEditorState({
@@ -453,13 +602,33 @@ export function RichTextEditor({ value, onChange, onSubmit, people, placeholder,
     setMention(null);
   };
 
+  const chooseTag = (option: TagPickerOption) => {
+    tagLabelsRef.current.set(tagKey(option), option.label);
+    tag?.command({ id: option.id, label: option.label, kind: option.kind });
+    setTag(null);
+  };
+
+  /** The toolbar's Tag button: types the "#" that opens the picker, after a space if the word before needs one. */
+  const startTag = () => {
+    if (!editor) return;
+    const { from } = editor.state.selection;
+    const before = from > 1 ? editor.state.doc.textBetween(from - 1, from, " ", " ") : "";
+    editor.chain().focus().insertContent(before && !/\s/.test(before) ? " #" : "#").run();
+  };
+
+  const tagOptions = tagging?.options ?? [];
+  // Open while there is something to show or still to come. A hashtag in a
+  // sentence ("#RMITGrad2027 was great") runs on past the first space; once it
+  // has and nothing matches, it is words, not a tag, and the picker steps aside.
+  const tagListOpen = !!tagging && !!tag && (tagOptions.length > 0 || tagging.loading || !/\s/.test(tag.query));
+
   /**
    * The picker opens above the box, unless whatever scrolls around the box
    * would cut it off there (a description at the top of a panel): then below.
    */
   const [mentionBelow, setMentionBelow] = React.useState(false);
-  const mentionOpen = !!mention && mention.items.length > 0;
-  const mentionCount = mention?.items.length ?? 0;
+  const mentionOpen = (!!mention && mention.items.length > 0) || tagListOpen;
+  const mentionCount = tagListOpen ? Math.max(2, tagOptions.length + 1) : (mention?.items.length ?? 0);
   React.useLayoutEffect(() => {
     if (!mentionOpen) return;
     const root = rootRef.current;
@@ -523,6 +692,11 @@ export function RichTextEditor({ value, onChange, onSubmit, people, placeholder,
           </PopoverAnchor>
           {editor && linkOpen && <LinkPopover editor={editor} onClose={() => setLinkOpen(false)} />}
         </Popover>
+        {tagging && (
+          <ToolButton label="Tag" onClick={startTag} testId="format-tag">
+            <Hash className="size-3.5" />
+          </ToolButton>
+        )}
         <ToolButton label="Separator" onClick={() => editor?.chain().focus().setHorizontalRule().run()} testId="format-rule">
           <Minus className="size-3.5" />
         </ToolButton>
@@ -615,7 +789,17 @@ export function RichTextEditor({ value, onChange, onSubmit, people, placeholder,
           </button>
         </div>
       )}
-      {mention && mention.items.length > 0 && (
+      {tagListOpen && tag && (
+        <TagPickerList
+          options={tagOptions}
+          loading={!!tagging?.loading}
+          highlighted={Math.min(tagHighlighted, Math.max(0, tagOptions.length - 1))}
+          below={mentionBelow}
+          onHighlight={setTagHighlighted}
+          onChoose={chooseTag}
+        />
+      )}
+      {!tagListOpen && mention && mention.items.length > 0 && (
         <ul
           className={cn("absolute right-0 left-0 z-30 max-h-56 overflow-y-auto rounded-xl border border-border/70 bg-popover p-1 shadow-lg", mentionBelow ? "top-full mt-1" : "bottom-full mb-1")}
           role="listbox"
@@ -652,6 +836,58 @@ export function RichTextEditor({ value, onChange, onSubmit, people, placeholder,
             </li>
           ))}
         </ul>
+      )}
+    </div>
+  );
+}
+
+/** The "#" picker: rows grouped by kind, and a line saying a search is on its way. */
+function TagPickerList({ options, loading, highlighted, below, onHighlight, onChoose }: { options: readonly TagPickerOption[]; loading: boolean; highlighted: number; below: boolean; onHighlight: (index: number) => void; onChoose: (option: TagPickerOption) => void }) {
+  return (
+    <div
+      className={cn("absolute right-0 left-0 z-30 max-h-72 overflow-y-auto rounded-xl border border-border/70 bg-popover p-1 shadow-lg", below ? "top-full mt-1" : "bottom-full mb-1")}
+      role="listbox"
+      aria-label="Things to tag"
+      aria-busy={loading || undefined}
+      data-testid="tag-list"
+    >
+      {options.map((option, index) => {
+        const Icon = TAG_ICONS[option.kind];
+        const heading = index === 0 || options[index - 1]!.kind !== option.kind;
+        return (
+          <React.Fragment key={`${option.kind}:${option.id}`}>
+            {heading && <div className="px-2 pt-1.5 pb-0.5 text-2xs font-medium text-muted-foreground">{option.kind === "asset" ? "Assets on this task" : `${TAG_KIND_WORDS[option.kind]}s`}</div>}
+            <button
+              type="button"
+              role="option"
+              aria-selected={index === highlighted}
+              data-testid="tag-option"
+              data-kind={option.kind}
+              onMouseDown={(event) => {
+                // Choosing must not blur the editor first.
+                event.preventDefault();
+                onChoose(option);
+              }}
+              onMouseMove={() => onHighlight(index)}
+              className={cn("flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13px]", index === highlighted ? "bg-accent" : "hover:bg-accent/60")}
+            >
+              <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+              <span className="min-w-0 flex-1 truncate">{option.label}</span>
+              {option.context && <span className="hidden max-w-[45%] truncate text-2xs text-muted-foreground sm:block">{option.context}</span>}
+            </button>
+          </React.Fragment>
+        );
+      })}
+      {loading ? (
+        <div className="flex items-center gap-2 px-2 py-1.5 text-2xs text-muted-foreground" data-testid="tag-list-loading">
+          <Loader2 className="size-3.5 animate-spin" aria-hidden /> Searching…
+        </div>
+      ) : (
+        options.length === 0 && (
+          <div className="px-2 py-1.5 text-2xs text-muted-foreground" data-testid="tag-list-empty">
+            No matches
+          </div>
+        )
       )}
     </div>
   );

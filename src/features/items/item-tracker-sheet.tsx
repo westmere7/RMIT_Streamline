@@ -383,7 +383,7 @@ function SheetLine({
   );
   const hasMeta = count > 1 || !!line.assetType || people.length > 0 || !!line.dueDate;
   return (
-    <li className="flex items-stretch gap-1.5" data-testid="tracker-sheet-line">
+    <li className="flex items-stretch gap-1.5 rounded-xl transition-shadow duration-500 data-[flash=true]:ring-2 data-[flash=true]:ring-ring/50" data-testid="tracker-sheet-line" data-asset-id={line.id}>
       <span className="w-4 shrink-0 pt-3 pr-0.5 text-right text-2xs font-medium tabular text-muted-foreground/60 @max-[28rem]/assets:hidden" aria-hidden>
         {number}
       </span>

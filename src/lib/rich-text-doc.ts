@@ -7,7 +7,10 @@
  * markup again, so what is stored stays the same legible text it always was.
  */
 
-import { indentPrefix, isRichTextColor, parseInline, parseRichText, type BlockNode, type InlineNode, type RichTextColor } from "@/lib/rich-text";
+import { indentPrefix, isRichTextColor, isTagKind, parseInline, parseRichText, tagToken, type BlockNode, type InlineNode, type RichTextColor, type TagRef } from "@/lib/rich-text";
+
+/** The name a tag shows in the composer, when the reader may see what it names. Only ever shown, never stored. */
+export type TagLabelLookup = (ref: TagRef) => string | null | undefined;
 
 /** The shape of a ProseMirror/TipTap JSON node — only what we need. */
 export interface DocNode {
@@ -23,7 +26,7 @@ const EMPTY_DOC: DocNode = { type: "doc", content: [{ type: "paragraph" }] };
 // ---------------------------------------------------------------------------
 // Markup → document
 
-function inlineToNodes(nodes: InlineNode[], marks: NonNullable<DocNode["marks"]> = []): DocNode[] {
+function inlineToNodes(nodes: InlineNode[], marks: NonNullable<DocNode["marks"]> = [], tagLabel?: TagLabelLookup): DocNode[] {
   const out: DocNode[] = [];
   for (const node of nodes) {
     switch (node.type) {
@@ -31,16 +34,16 @@ function inlineToNodes(nodes: InlineNode[], marks: NonNullable<DocNode["marks"]>
         if (node.text) out.push(marks.length ? { type: "text", text: node.text, marks } : { type: "text", text: node.text });
         break;
       case "bold":
-        out.push(...inlineToNodes(node.children, [...marks, { type: "bold" }]));
+        out.push(...inlineToNodes(node.children, [...marks, { type: "bold" }], tagLabel));
         break;
       case "italic":
-        out.push(...inlineToNodes(node.children, [...marks, { type: "italic" }]));
+        out.push(...inlineToNodes(node.children, [...marks, { type: "italic" }], tagLabel));
         break;
       case "underline":
-        out.push(...inlineToNodes(node.children, [...marks, { type: "underline" }]));
+        out.push(...inlineToNodes(node.children, [...marks, { type: "underline" }], tagLabel));
         break;
       case "color":
-        out.push(...inlineToNodes(node.children, [...marks, { type: "textColor", attrs: { color: node.color } }]));
+        out.push(...inlineToNodes(node.children, [...marks, { type: "textColor", attrs: { color: node.color } }], tagLabel));
         break;
       case "link":
         out.push({ type: "text", text: node.label, marks: [...marks, { type: "link", attrs: { href: node.href } }] });
@@ -48,13 +51,16 @@ function inlineToNodes(nodes: InlineNode[], marks: NonNullable<DocNode["marks"]>
       case "mention":
         out.push({ type: "mention", attrs: { id: node.name, label: node.name } });
         break;
+      case "tag":
+        out.push({ type: "entityTag", attrs: { kind: node.kind, id: node.id, label: tagLabel?.(node) ?? null } });
+        break;
     }
   }
   return out;
 }
 
-function paragraph(nodes: InlineNode[]): DocNode {
-  const content = inlineToNodes(nodes);
+function paragraph(nodes: InlineNode[], tagLabel?: TagLabelLookup): DocNode {
+  const content = inlineToNodes(nodes, [], tagLabel);
   return content.length ? { type: "paragraph", content } : { type: "paragraph" };
 }
 
@@ -63,16 +69,16 @@ function indentAttr(indent: number | undefined): Record<string, unknown> {
   return indent ? { indent } : {};
 }
 
-function blockToNode(block: BlockNode): DocNode {
+function blockToNode(block: BlockNode, tagLabel?: TagLabelLookup): DocNode {
   switch (block.type) {
     case "rule":
       return { type: "horizontalRule" };
     case "paragraph": {
-      const node = paragraph(block.children);
+      const node = paragraph(block.children, tagLabel);
       return block.indent ? { ...node, attrs: indentAttr(block.indent) } : node;
     }
     case "heading": {
-      const content = inlineToNodes(block.children);
+      const content = inlineToNodes(block.children, [], tagLabel);
       return { type: "heading", attrs: { level: block.level, ...indentAttr(block.indent) }, ...(content.length ? { content } : {}) };
     }
     case "list": {
@@ -82,7 +88,7 @@ function blockToNode(block: BlockNode): DocNode {
       return {
         type: block.ordered ? "orderedList" : "bulletList",
         ...(Object.keys(attrs).length ? { attrs } : {}),
-        content: block.items.map((item) => ({ type: "listItem", content: [paragraph(item)] })),
+        content: block.items.map((item) => ({ type: "listItem", content: [paragraph(item, tagLabel)] })),
       };
     }
     case "checklist":
@@ -90,16 +96,16 @@ function blockToNode(block: BlockNode): DocNode {
       return {
         type: "taskList",
         ...(block.indent ? { attrs: indentAttr(block.indent) } : {}),
-        content: block.items.map((item) => ({ type: "taskItem", attrs: { checked: false }, content: [paragraph(item.children)] })),
+        content: block.items.map((item) => ({ type: "taskItem", attrs: { checked: false }, content: [paragraph(item.children, tagLabel)] })),
       };
   }
 }
 
 /** The document the composer should show for a stored update. */
-export function richTextToDoc(body: string, mentionNames: readonly string[] = []): DocNode {
+export function richTextToDoc(body: string, mentionNames: readonly string[] = [], tagLabel?: TagLabelLookup): DocNode {
   const blocks = parseRichText(body, mentionNames);
   if (blocks.length === 0) return EMPTY_DOC;
-  return { type: "doc", content: blocks.map(blockToNode) };
+  return { type: "doc", content: blocks.map((block) => blockToNode(block, tagLabel)) };
 }
 
 // ---------------------------------------------------------------------------
@@ -175,6 +181,12 @@ function serializeInline(nodes: DocNode[], order: MarkKind[] = MARK_ORDER, escap
       .map((node) => {
         if (node.type === "text") return escape ? escapeText(node.text ?? "") : (node.text ?? "");
         if (node.type === "mention") return `@${String(node.attrs?.label ?? node.attrs?.id ?? "")}`;
+        if (node.type === "entityTag") {
+          // The id alone: the label was only for showing.
+          const kind = String(node.attrs?.kind ?? "");
+          const id = String(node.attrs?.id ?? "");
+          return isTagKind(kind) && /^[A-Za-z0-9_-]{1,64}$/.test(id) ? tagToken({ kind, id }) : "";
+        }
         if (node.type === "hardBreak") return " ";
         return node.content ? serializeInline(node.content, MARK_ORDER, escape) : "";
       })

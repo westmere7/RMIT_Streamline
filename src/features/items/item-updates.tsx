@@ -7,7 +7,8 @@ import { createPortal } from "react-dom";
 import { EmptyState } from "@/components/shared/empty-state";
 import { RelativeTime } from "@/components/shared/relative-time";
 import { RichText } from "@/components/shared/rich-text";
-import { RichTextEditor } from "@/components/shared/rich-text-editor";
+import { RichTextEditor, type RichTextTagging } from "@/components/shared/rich-text-editor";
+import type { RichTextTags } from "@/components/shared/tag-chip";
 import { PersonName, UserAvatar } from "@/components/shared/user-avatar";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -19,6 +20,7 @@ import { GROUP_MENTION_NAMES, COMMENT_REACTIONS, LINK_FIELD_UPDATES, groupReacti
 import { useBoardContext } from "@/features/boards/board-context";
 import { describeActivity } from "@/features/activity/format-activity";
 import { useCommentMutations, useComments } from "@/features/comments/hooks";
+import { useTagPicker, useTagResolver } from "@/features/comments/tags";
 import { mergeFeed, type FeedEntry, type FeedOrder } from "@/features/items/item-feed";
 import { useItemLinks } from "@/features/items/link-hooks";
 import { Mention, useMentionLinks, useMentionLinksHere } from "@/features/workspace/mention-link";
@@ -31,6 +33,16 @@ import { cn } from "@/lib/utils";
 
 /** Who may delete a given update here: worked out once for the task's board, read by every header. */
 const DeleteRule = React.createContext<(comment: Comment) => boolean>(() => false);
+
+/** The task the updates are on, and what their tags show this reader. Every composer under it offers "#". */
+const TagsHere = React.createContext<{ itemId: string; tags: RichTextTags } | null>(null);
+
+/** The "#" picker for a composer among this task's updates, or null outside them. */
+function useTagPickerHere(): RichTextTagging | null {
+  const here = React.useContext(TagsHere);
+  const picker = useTagPicker(here?.itemId ?? "", here?.tags ?? null);
+  return here ? picker : null;
+}
 
 /** Ticks a checklist box on an update or a reply. Absent where the reader may not work on the task. */
 type CheckHandler = (comment: Comment, key: string, on: boolean) => void;
@@ -94,6 +106,11 @@ export function ItemUpdates({
   const [writing, setWriting] = React.useState(false);
   const open = writing || draft.trim().length > 0;
   const names = React.useMemo(() => [...ws.users.map((u) => u.displayName), ...GROUP_MENTION_NAMES], [ws.users]);
+  // Every tag in the task's updates and replies, read once for all of them.
+  const bodies = React.useMemo(() => (comments.data ?? []).map((c) => c.body), [comments.data]);
+  const tags = useTagResolver(itemId, bodies);
+  const tagsHere = React.useMemo(() => ({ itemId, tags }), [itemId, tags]);
+  const tagging = useTagPicker(itemId, tags);
   // Pinned updates first, then the rest newest first; the replies under each, oldest first, as a conversation reads.
   const { updates, repliesTo } = React.useMemo(() => {
     const all = comments.data ?? [];
@@ -127,6 +144,7 @@ export function ItemUpdates({
   };
 
   return (
+    <TagsHere.Provider value={tagsHere}>
     <DeleteRule.Provider value={mayDelete}>
     <PinControl.Provider value={canComment ? onPin : undefined}>
     <OverviewPins.Provider value={overviewPins}>
@@ -159,7 +177,8 @@ export function ItemUpdates({
                 onChange={setDraft}
                 onSubmit={submit}
                 people={ws.activeUsers} groupMentions
-                placeholder="Write an update… type @ to mention a teammate"
+                tagging={tagging}
+                placeholder="Write an update… @ to mention, # to tag"
                 ariaLabel="New update"
                 testId="comment-input"
                 checklist
@@ -256,6 +275,7 @@ export function ItemUpdates({
     </OverviewPins.Provider>
     </PinControl.Provider>
     </DeleteRule.Provider>
+    </TagsHere.Provider>
   );
 }
 
@@ -701,6 +721,8 @@ export function PinnedUpdate({ itemId, canEdit, onOpenUpdates }: { itemId: strin
   const onCheck = React.useCallback<CheckHandler>((comment, key, on) => check.mutate({ comment, key, on }), [check]);
   const checklist = useChecklist(pinned, canEdit ? onCheck : undefined);
   const names = React.useMemo(() => [...ws.users.map((u) => u.displayName), ...GROUP_MENTION_NAMES], [ws.users]);
+  const pinnedBodies = React.useMemo(() => (pinned ? [pinned.body] : []), [pinned]);
+  const tags = useTagResolver(itemId, pinnedBodies);
   const bodyRef = React.useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = React.useState(false);
   const [overflows, setOverflows] = React.useState(false);
@@ -742,7 +764,7 @@ export function PinnedUpdate({ itemId, canEdit, onOpenUpdates }: { itemId: strin
       </div>
       <div className="relative mt-1.5">
         <div ref={bodyRef} className={cn("overflow-hidden pl-[22px] text-[13px]", clamped && "[mask-image:linear-gradient(to_bottom,black_60%,transparent)]")} style={clamped ? { maxHeight: PINNED_CLAMP_PX } : undefined}>
-          <RichText body={pinned.body} mentionNames={names} className="leading-relaxed" mentionHref={links.personNamed} checklist={checklist} />
+          <RichText body={pinned.body} mentionNames={names} className="leading-relaxed" mentionHref={links.personNamed} checklist={checklist} tags={tags} />
         </div>
         {overflows && (
           <button type="button" onClick={() => setExpanded((v) => !v)} className="mt-1 ml-[22px] text-2xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" data-testid="panel-pinned-more">
@@ -855,7 +877,9 @@ function CommentBody({
     onEditingChange(false);
   };
   const checklist = useChecklist(comment, toggle);
-  if (!editing) return <RichText body={comment.body} mentionNames={names} className={cn("leading-relaxed", className)} mentionHref={links.personNamed} checklist={checklist} />;
+  const tags = React.useContext(TagsHere)?.tags;
+  const tagging = useTagPickerHere();
+  if (!editing) return <RichText body={comment.body} mentionNames={names} className={cn("leading-relaxed", className)} mentionHref={links.personNamed} checklist={checklist} tags={tags} />;
   return (
     <form
       className={cn("space-y-2", className)}
@@ -864,7 +888,7 @@ function CommentBody({
         save();
       }}
     >
-      <RichTextEditor value={draft} onChange={setDraft} onSubmit={save} people={ws.activeUsers} groupMentions ariaLabel="Edit update" testId="comment-edit-input" autoFocus checklist />
+      <RichTextEditor value={draft} onChange={setDraft} onSubmit={save} people={ws.activeUsers} groupMentions tagging={tagging} ariaLabel="Edit update" testId="comment-edit-input" autoFocus checklist />
       <div className="flex justify-end gap-2">
         <Button
           type="button"
@@ -909,6 +933,7 @@ function ReplyComposer({ onSubmit, onCancel }: { onSubmit: (body: string) => voi
   const ws = useWorkspace();
   const [draft, setDraft] = React.useState("");
   const [full, setFull] = React.useState(false);
+  const tagging = useTagPickerHere();
   const send = () => {
     if (draft.trim()) onSubmit(draft.trim());
   };
@@ -926,7 +951,7 @@ function ReplyComposer({ onSubmit, onCancel }: { onSubmit: (body: string) => voi
     >
       <UserAvatar user={ws.currentUser} size="sm" tooltip={false} />
       <div className="min-w-0 flex-1 space-y-1.5">
-        <RichTextEditor compact={!full} value={draft} onChange={setDraft} onSubmit={send} people={ws.activeUsers} groupMentions placeholder="Write a reply… type @ to mention" ariaLabel="Reply" testId="comment-reply-input" autoFocus checklist />
+        <RichTextEditor compact={!full} value={draft} onChange={setDraft} onSubmit={send} people={ws.activeUsers} groupMentions tagging={tagging} placeholder="Write a reply… @ to mention, # to tag" ariaLabel="Reply" testId="comment-reply-input" autoFocus checklist />
         <div className="flex items-center gap-1.5">
           <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-2xs text-muted-foreground" onClick={() => setFull((v) => !v)} data-testid="comment-reply-expand">
             {full ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />} {full ? "Basic editor" : "Full editor"}

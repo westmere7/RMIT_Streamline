@@ -69,6 +69,8 @@ function inline(nodes: InlineNode[], links: Links, style: RunStyle = {}): string
           return inline(node.children, links, { ...style, color: COLORS[node.color] });
         case "mention":
           return run(`@${node.name}`, { ...style, bold: true });
+        case "tag":
+          return run(`#${node.kind}`, style);
         case "link":
           return `<w:hyperlink r:id="${links.add(node.href)}" w:history="1">${run(node.label, { ...style, color: "1F5FAD", underline: true })}</w:hyperlink>`;
       }

@@ -32,6 +32,7 @@ import {
 } from "./repositories/misc-repositories";
 import { SupabaseMessageRepository } from "./repositories/message-repository";
 import { SupabaseOnboardingRepository } from "./repositories/onboarding-repository";
+import { SupabaseTagRepository } from "./repositories/tag-repository";
 import { SupabaseTeamRepository } from "./repositories/team-repository";
 import { SupabaseTrackerRepository } from "./repositories/tracker-repository";
 import { SupabaseUserRepository } from "./repositories/user-repository";
@@ -59,6 +60,7 @@ export function createSupabaseRepositories(): Repositories {
     items: new SupabaseItemRepository(),
     links: new SupabaseItemLinkRepository(),
     trackers: new SupabaseTrackerRepository(),
+    tags: new SupabaseTagRepository(),
     docs: new SupabaseDocRepository(),
     comments: new SupabaseCommentRepository(),
     itemAssets: new SupabaseItemAssetRepository(),

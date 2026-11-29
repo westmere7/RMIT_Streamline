@@ -78,6 +78,9 @@ interface BoardUiStore {
   /** A one-off request for the panel to bring one of the task's fields into view (a column named in its activity). */
   requestedField: { itemId: string; columnId: string } | null;
   setRequestedField: (request: { itemId: string; columnId: string } | null) => void;
+  /** A one-off request for the Assets tab to open one asset and bring it into view (a tag in an update). */
+  requestedAsset: { itemId: string; assetId: string } | null;
+  setRequestedAsset: (request: { itemId: string; assetId: string } | null) => void;
   /**
    * The open board is still loading or refetching. Kept here rather than in the
    * board context so that saying "still loading" re-renders the search box and
@@ -153,6 +156,8 @@ export const useBoardUiStore = create<BoardUiStore>()((set) => ({
   setRequestedItemTab: (requestedItemTab) => set({ requestedItemTab }),
   requestedField: null,
   setRequestedField: (requestedField) => set({ requestedField }),
+  requestedAsset: null,
+  setRequestedAsset: (requestedAsset) => set({ requestedAsset }),
   boardLoading: false,
   setBoardLoading: (boardLoading) => set({ boardLoading }),
   linkDialogItemId: null,

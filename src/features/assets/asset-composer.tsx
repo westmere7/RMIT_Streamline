@@ -117,6 +117,7 @@ export function AssetComposer({
   beforeList,
   numbers: numberOverride,
   detailed = false,
+  focusId = null,
   onAdd,
   onAddBlock,
   onPatchBlock,
@@ -149,6 +150,8 @@ export function AssetComposer({
   numbers?: ReadonlyMap<string, number>;
   /** Closed rows spell out what they have: when it is due and how far off, then quantity, type, spec and links on one quiet line. No numbers or rails in the margin. */
   detailed?: boolean;
+  /** A line asked for from elsewhere (a tag in an update): opened, like one just added. */
+  focusId?: string | null;
   /** A new line: on its own, or at the end of a block. */
   onAdd: (name: string, block?: AssetBlockTarget) => void;
   onAddBlock?: (block: AssetBlockForm) => void;
@@ -173,6 +176,12 @@ export function AssetComposer({
   // thing anyone does is fill in its details.
   const [open, setOpen] = React.useState<ReadonlySet<string>>(() => new Set<string>());
   const [justAdded, setJustAdded] = React.useState<string | null>(null);
+  // Opened once when asked for, then the person's to close: adjusted while rendering, not in an effect.
+  const [focused, setFocused] = React.useState<string | null>(null);
+  if (focusId && focusId !== focused) {
+    setFocused(focusId);
+    setOpen((current) => new Set(current).add(focusId));
+  }
 
   const toggle = (id: string) =>
     setOpen((current) => {
@@ -543,7 +552,7 @@ function AssetRowCard({
   ];
 
   return (
-    <li className={cn("flex items-stretch gap-1.5", inset && "px-[calc(0.375rem+1px)]")} data-testid="asset-line" data-asset-name={row.name} data-asset-done={done ? "true" : "false"}>
+    <li className={cn("flex items-stretch gap-1.5 rounded-xl transition-shadow duration-500 data-[flash=true]:ring-2 data-[flash=true]:ring-ring/50", inset && "px-[calc(0.375rem+1px)]")} data-testid="asset-line" data-asset-id={row.id} data-asset-name={row.name} data-asset-done={done ? "true" : "false"}>
       {/* The count is about the list, not about the deliverable, so it is kept
           out of the card and set in the margin the list reads down. */}
       {!detailed && (

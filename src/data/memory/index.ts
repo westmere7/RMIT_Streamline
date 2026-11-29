@@ -187,6 +187,14 @@ export function createMemoryRepositories(
       update: readOnly("editing a link"),
       delete: readOnly("removing a link"),
     },
+    // Nobody signed in to search as, and nothing outside the payload to name.
+    tags: {
+      available: false,
+      searchTasks: async () => [],
+      tasksByIds: async () => [],
+      sheetsInWorkspace: async () => [],
+      assetsByIds: async () => [],
+    },
     trackers: {
       listByWorkspace: async () => [],
       getById: async () => null,
