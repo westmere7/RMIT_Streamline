@@ -176,11 +176,13 @@ export function AssetComposer({
   // thing anyone does is fill in its details.
   const [open, setOpen] = React.useState<ReadonlySet<string>>(() => new Set<string>());
   const [justAdded, setJustAdded] = React.useState<string | null>(null);
-  // Opened once when asked for, then the person's to close: adjusted while rendering, not in an effect.
+  // Opened once when asked for, then the person's to close: adjusted while
+  // rendering, not in an effect. The request is let go once served, so asking
+  // again for the same line (or block) opens it again.
   const [focused, setFocused] = React.useState<string | null>(null);
-  if (focusId && focusId !== focused) {
+  if (focusId !== focused) {
     setFocused(focusId);
-    setOpen((current) => new Set(current).add(focusId));
+    if (focusId) setOpen((current) => new Set(current).add(focusId));
   }
 
   const toggle = (id: string) =>
@@ -307,6 +309,8 @@ export function AssetComposer({
           ) : (
             <AssetBlockCard
               key={entry.blockId}
+              blockId={entry.blockId}
+              focused={focused === entry.blockId}
               name={entry.name}
               lines={entry.lines}
               fields={on}
@@ -983,6 +987,8 @@ function blockAssignees(lines: readonly AssetComposerRow[]): string[] {
  * ordinary line, opened, ticked off and counted like any other.
  */
 function AssetBlockCard({
+  blockId,
+  focused,
   name,
   lines,
   fields,
@@ -996,6 +1002,9 @@ function AssetBlockCard({
   onRemove,
   children,
 }: {
+  blockId: string;
+  /** Asked for by a tag: unfolded. */
+  focused: boolean;
   name: string;
   lines: readonly AssetComposerRow[];
   fields: Required<AssetComposerFields>;
@@ -1010,6 +1019,11 @@ function AssetBlockCard({
   children: React.ReactNode;
 }) {
   const [collapsed, setCollapsed] = React.useState(false);
+  const [wasFocused, setWasFocused] = React.useState(false);
+  if (focused !== wasFocused) {
+    setWasFocused(focused);
+    if (focused) setCollapsed(false);
+  }
   const [renaming, setRenaming] = React.useState(false);
   const [editing, setEditing] = React.useState(false);
   const [confirming, setConfirming] = React.useState(false);
@@ -1049,7 +1063,12 @@ function AssetBlockCard({
   ];
 
   return (
-    <li className="rounded-2xl border border-border/70 bg-muted/30 p-1.5" data-testid="asset-block" data-block-name={name}>
+    <li
+      className="rounded-2xl border border-border/70 bg-muted/30 p-1.5 transition-shadow duration-500 data-[flash=true]:ring-2 data-[flash=true]:ring-ring/50"
+      data-testid="asset-block"
+      data-block-id={blockId}
+      data-block-name={name}
+    >
       {/* Padded on the right like a line card (its border and px-2.5), so the
           header's menu and chevron sit in the same column as the lines'. */}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 py-1 pr-[0.6875rem] pl-1.5">

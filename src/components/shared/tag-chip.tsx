@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleDot, Lock, Package, Sheet, SquareKanban, Table2, Users, type LucideIcon } from "lucide-react";
+import { CircleDot, Layers, Lock, Package, Sheet, SquareKanban, Table2, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import { SimpleTooltip } from "@/components/ui/tooltip";
@@ -14,10 +14,11 @@ export const TAG_ICONS: Record<TagKind, LucideIcon> = {
   tracker: Table2,
   sheet: Sheet,
   asset: Package,
+  block: Layers,
 };
 
 /** The kind as a word: what a chip shows when it may not show a name. */
-export const TAG_KIND_WORDS: Record<TagKind, string> = { task: "Task", board: "Board", team: "Team", tracker: "Tracker", sheet: "Sheet", asset: "Asset" };
+export const TAG_KIND_WORDS: Record<TagKind, string> = { task: "Task", board: "Board", team: "Team", tracker: "Tracker", sheet: "Sheet", asset: "Asset", block: "Block" };
 
 /**
  * What one tag shows the reader (the app works it out: features/comments/tag-model).

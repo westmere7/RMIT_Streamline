@@ -1,5 +1,5 @@
-import type { Board, EntityId, ItemAsset, Team, Tracker } from "@/domain";
-import type { TagAssetRow, TagSheetRow, TagTaskRow } from "@/data/repositories";
+import { groupAssetBlocks, type Board, type EntityId, type ItemAsset, type Team, type Tracker } from "@/domain";
+import type { TagAssetRow, TagBlockRow, TagSheetRow, TagTaskRow } from "@/data/repositories";
 import { canSeeTeam, canSeeTeamId, canViewBoard, type PermissionContext } from "@/lib/permissions/permissions";
 import type { TagKind, TagRef } from "@/lib/rich-text";
 import { foldForSearch, searchScore } from "@/services/search-service";
@@ -34,11 +34,12 @@ export interface TagOption {
 }
 
 /** The order the picker lists the kinds in. */
-export const TAG_KIND_ORDER: readonly TagKind[] = ["asset", "task", "board", "team", "tracker", "sheet"];
+export const TAG_KIND_ORDER: readonly TagKind[] = ["asset", "block", "task", "board", "team", "tracker", "sheet"];
 
 /** The kind as a word, for a heading, a chip nobody may open, and the tooltip. */
 export const TAG_KIND_LABELS: Record<TagKind, { one: string; many: string }> = {
   asset: { one: "Asset", many: "Assets on this task" },
+  block: { one: "Block", many: "Blocks on this task" },
   task: { one: "Task", many: "Tasks" },
   board: { one: "Board", many: "Boards" },
   team: { one: "Team", many: "Teams" },
@@ -85,12 +86,12 @@ function rank<T>(rows: readonly T[], query: string, nameOf: (row: T) => string, 
 }
 
 /**
- * What the picker offers from what is already loaded: this task's assets, then
- * boards, teams, trackers and sheets the reader may open. Tasks come from the
+ * What the picker offers from what is already loaded: this task's assets and
+ * asset blocks, then boards, teams, trackers and sheets the reader may open. Tasks come from the
  * server (taskOptions). With nothing typed it offers the assets and a few
  * boards, so the list is never empty at the first "#".
  */
-export function localTagOptions(world: TagWorld, assets: readonly Pick<ItemAsset, "id" | "name" | "blockName">[], query: string, limit = TAG_PER_KIND): TagOption[] {
+export function localTagOptions(world: TagWorld, assets: readonly Pick<ItemAsset, "id" | "name" | "blockId" | "blockName">[], query: string, limit = TAG_PER_KIND): TagOption[] {
   const typed = query.trim().length > 0;
   const boards = world.boards.filter((b) => b.archivedAt === null && canViewBoard(world.permissions, b));
   const teams = world.teams.filter((t) => t.archivedAt === null && canSeeTeam(world.permissions, t));
@@ -98,13 +99,19 @@ export function localTagOptions(world: TagWorld, assets: readonly Pick<ItemAsset
   const sheets = world.sheets.filter((s) => readableTracker(world, s.trackerId));
   const teamName = (id: EntityId | null) => (id ? (world.teams.find((t) => t.id === id)?.name ?? null) : null);
   const trackerName = (id: EntityId) => world.trackers.find((t) => t.id === id)?.name ?? null;
+  const blocks = groupAssetBlocks(assets).flatMap((entry) => (entry.kind === "block" ? [entry] : []));
   return [
     ...rank(assets, query, (a) => a.name, limit).map((a): TagOption => ({ kind: "asset", id: a.id, label: a.name, context: a.blockName ?? null })),
+    ...rank(blocks, query, (b) => b.name, limit).map((b): TagOption => ({ kind: "block", id: b.blockId, label: b.name, context: itemCount(b.lines.length) })),
     ...rank(boards, query, (b) => b.name, typed ? limit : 3).map((b): TagOption => ({ kind: "board", id: b.id, label: b.name, context: teamName(b.teamId) })),
     ...(typed ? rank(teams, query, (t) => t.name, limit).map((t): TagOption => ({ kind: "team", id: t.id, label: t.name, context: null })) : []),
     ...(typed ? rank(trackers, query, (t) => t.name, limit).map((t): TagOption => ({ kind: "tracker", id: t.id, label: t.name, context: teamName(t.teamId) })) : []),
     ...(typed ? rank(sheets, query, (s) => s.name, limit).map((s): TagOption => ({ kind: "sheet", id: s.id, label: s.name, context: trackerName(s.trackerId) })) : []),
   ];
+}
+
+function itemCount(n: number): string {
+  return n === 1 ? "1 item" : `${n} items`;
 }
 
 /** Tasks the server found, kept to the ones on boards the reader may open, best match first. */
@@ -139,7 +146,7 @@ export interface TagLinks {
  * What one tag shows the person reading.
  *
  * `open` names it and says where it goes: a page (`href`) or, for an asset on
- * the task being read, the asset itself (`asset`). `locked` names only the
+ * the task being read, the asset or block itself (`asset`, its id either way). `locked` names only the
  * kind. The reader may not open it, and its name is not theirs to read, so
  * nothing of it is shown: not a stored label, not a ticket. `loading` while
  * the lean reads are on their way.
@@ -153,12 +160,14 @@ export type ResolvedTag =
 export interface TagLookups {
   /** The task the updates are on: its assets open in place. */
   itemId: EntityId;
-  /** Its assets, when read. */
-  ownAssets: readonly Pick<ItemAsset, "id" | "name" | "itemId" | "boardId">[] | undefined;
+  /** Its assets, when read. Its blocks are the lines that share a block id. */
+  ownAssets: readonly Pick<ItemAsset, "id" | "name" | "itemId" | "boardId" | "blockId" | "blockName">[] | undefined;
   /** Tasks named by id; undefined while the read is on its way. Missing ones are not readable. */
   tasks: ReadonlyMap<EntityId, TagTaskRow> | undefined;
   /** Assets of other tasks named by id (an update copied from a linked task). */
   assets: ReadonlyMap<EntityId, TagAssetRow> | undefined;
+  /** Blocks of other tasks named by block id, likewise. */
+  blocks: ReadonlyMap<EntityId, TagBlockRow> | undefined;
   /** False until the trackers and sheets have been read. */
   trackersLoaded: boolean;
 }
@@ -170,6 +179,8 @@ export function lockedReason(kind: TagKind): string {
       return "You don't have access to this task's board, or it was deleted.";
     case "asset":
       return "You don't have access to this asset's task, or it was deleted.";
+    case "block":
+      return "You don't have access to this block's task, or it was deleted.";
     case "sheet":
       return "You don't have access to this sheet, or it was deleted.";
     default:
@@ -214,6 +225,14 @@ export function resolveTag(ref: TagRef, world: TagWorld, lookups: TagLookups, li
       if (!lookups.ownAssets || !lookups.assets) return { state: "loading", kind: ref.kind };
       // An asset of another task: an update copied over from a linked task names the other side's lines.
       const other = lookups.assets.get(ref.id);
+      const board = other ? readableBoard(world, other.boardId) : undefined;
+      return other && board ? open(other.name, board.name, links.assets(board, other.itemId)) : locked();
+    }
+    case "block": {
+      const lines = lookups.ownAssets?.filter((a) => a.blockId === ref.id) ?? [];
+      if (lines.length > 0) return open(lines[0]!.blockName?.trim() || "Block", itemCount(lines.length), null, { itemId: lookups.itemId, assetId: ref.id });
+      if (!lookups.ownAssets || !lookups.blocks) return { state: "loading", kind: ref.kind };
+      const other = lookups.blocks.get(ref.id);
       const board = other ? readableBoard(world, other.boardId) : undefined;
       return other && board ? open(other.name, board.name, links.assets(board, other.itemId)) : locked();
     }

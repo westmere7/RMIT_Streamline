@@ -71,7 +71,7 @@ export function ItemAssetsTab({ item, canEdit }: { item: Item; canEdit: boolean 
 
   const loading = assets.isLoading || (sheetLines.length > 0 && linkedSheet.isLoading) || !drawn;
 
-  // An asset asked for by a tag in an update: shown in full (To-do off), opened, brought into view and lit up for a moment.
+  // An asset or a block asked for by a tag in an update: shown in full (To-do off), opened, brought into view and lit up for a moment.
   const requestedAsset = useBoardUiStore((s) => s.requestedAsset);
   const setRequestedAsset = useBoardUiStore((s) => s.setRequestedAsset);
   const focusId = requestedAsset?.itemId === item.id ? requestedAsset.assetId : null;
@@ -81,14 +81,16 @@ export function ItemAssetsTab({ item, canEdit }: { item: Item; canEdit: boolean 
     let timer: ReturnType<typeof setTimeout> | undefined;
     const frame = requestAnimationFrame(() => {
       setOnlyMine(false);
-      setRequestedAsset(null);
       // A frame later still, once the row has opened and the full list is drawn.
+      // The request is let go only then: letting it go re-runs this effect, and
+      // its clean-up would cancel the scroll before it happened.
       timer = setTimeout(() => {
-        const row = tabRef.current?.querySelector<HTMLElement>(`[data-asset-id="${CSS.escape(focusId)}"]`);
+        setRequestedAsset(null);
+        const row = tabRef.current?.querySelector<HTMLElement>(`[data-asset-id="${CSS.escape(focusId)}"], [data-block-id="${CSS.escape(focusId)}"]`);
         if (!row) return;
         row.scrollIntoView({ block: "center", behavior: "smooth" });
         row.dataset.flash = "true";
-        timer = setTimeout(() => delete row.dataset.flash, 1600);
+        setTimeout(() => delete row.dataset.flash, 1600);
       }, 60);
     });
     return () => {

@@ -1,5 +1,5 @@
 import type { EntityId } from "@/domain";
-import type { TagAssetRow, TagRepository, TagSheetRow, TagTaskRow } from "@/data/repositories";
+import type { TagAssetRow, TagBlockRow, TagRepository, TagSheetRow, TagTaskRow } from "@/data/repositories";
 import { db, unwrapList } from "../client";
 
 /** Characters that would end a PostgREST filter early or widen an `ilike` match. */
@@ -65,4 +65,19 @@ export class SupabaseTagRepository implements TagRepository {
     const result = await db().from("item_assets").select("id, item_id, board_id, name").in("id", wanted);
     return unwrapList<{ id: string; item_id: string; board_id: string; name: string }>(result, "tags.assetsByIds").map((row) => ({ id: row.id, itemId: row.item_id, boardId: row.board_id, name: row.name }));
   }
+
+  async blocksByIds(blockIds: readonly EntityId[]): Promise<TagBlockRow[]> {
+    const wanted = [...new Set(blockIds)].slice(0, MAX_IDS);
+    if (wanted.length === 0) return [];
+    // A block is its lines: the first one the reader may see names it.
+    const result = await db().from("item_assets").select("block_id, block_name, item_id, board_id").in("block_id", wanted).order("position", { ascending: true }).limit(500);
+    const rows = unwrapList<{ block_id: string; block_name: string | null; item_id: string; board_id: string }>(result, "tags.blocksByIds");
+    return firstPerBlock(rows.map((row) => ({ blockId: row.block_id, itemId: row.item_id, boardId: row.board_id, name: row.block_name?.trim() || "Block" })));
+  }
+}
+
+function firstPerBlock(rows: readonly TagBlockRow[]): TagBlockRow[] {
+  const seen = new Map<string, TagBlockRow>();
+  for (const row of rows) if (!seen.has(row.blockId)) seen.set(row.blockId, row);
+  return [...seen.values()];
 }

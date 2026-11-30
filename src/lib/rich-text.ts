@@ -12,7 +12,7 @@
  *   [text](https://…)   bare https://… addresses
  *   {c:red}coloured{/c} from a fixed palette
  *   @Full Name          mentions, matched against the workspace
- *   {#board:id}         a tag: a task, board, team, tracker, sheet or asset, by id (see TAG_KINDS)
+ *   {#board:id}         a tag: a task, board, team, tracker, sheet, asset or asset block, by id (see TAG_KINDS)
  *
  * Parsing produces plain data — never HTML — and the renderer turns that data
  * into React elements, so nothing a person types can become markup.
@@ -41,7 +41,7 @@ export type InlineNode =
  * private board or a team-only team is not theirs to read. The name is looked
  * up when the update is shown, through what the reader may see.
  */
-export const TAG_KINDS = ["task", "board", "team", "tracker", "sheet", "asset"] as const;
+export const TAG_KINDS = ["task", "board", "team", "tracker", "sheet", "asset", "block"] as const;
 export type TagKind = (typeof TAG_KINDS)[number];
 
 export function isTagKind(value: string): value is TagKind {
@@ -55,7 +55,7 @@ export interface TagRef {
 }
 
 /** `{#kind:id}`. An id is a uuid in the database and a short key in the demo; neither has braces or spaces. */
-const TAG_TOKEN = /\{#(task|board|team|tracker|sheet|asset):([A-Za-z0-9_-]{1,64})\}/;
+const TAG_TOKEN = /\{#(task|board|team|tracker|sheet|asset|block):([A-Za-z0-9_-]{1,64})\}/;
 
 /** The stored form of a tag. */
 export function tagToken(ref: TagRef): string {

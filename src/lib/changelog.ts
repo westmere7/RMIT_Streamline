@@ -18,6 +18,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.179.1",
+    date: "2026-11-30",
+    title: "Tag a block",
+    changes: [
+      "Tag one of the task's asset blocks with #. Clicking the tag opens the block on the Assets tab.",
+      "A tagged asset or block now scrolls into view and is highlighted for a moment.",
+    ],
+  },
+  {
     version: "0.179.0",
     date: "2026-11-29",
     title: "Tags in updates",

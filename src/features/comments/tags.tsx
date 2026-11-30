@@ -69,7 +69,7 @@ function useTagLinks(): TagLinks {
  * What the tags in one task's updates show this reader.
  *
  * One lean read per kind for the whole task — the tasks it names, and any
- * asset that is not this task's own — through the reader's access: a row that
+ * asset or block that is not this task's own — through the reader's access: a row that
  * does not come back is shown locked.
  */
 export function useTagResolver(itemId: string, bodies: readonly string[]): RichTextTags {
@@ -97,6 +97,17 @@ export function useTagResolver(itemId: string, bodies: readonly string[]): RichT
     enabled: available && otherAssetIds.length > 0,
     staleTime: 60_000,
   });
+  const otherBlockIds = React.useMemo(() => {
+    if (!ownAssets.data) return [];
+    const own = new Set(ownAssets.data.flatMap((a) => (a.blockId ? [a.blockId] : [])));
+    return [...new Set(refs.filter((r) => r.kind === "block" && !own.has(r.id)).map((r) => r.id))].sort();
+  }, [refs, ownAssets.data]);
+  const otherBlocks = useQuery({
+    queryKey: ["tag-blocks-by-id", otherBlockIds],
+    queryFn: () => services.repos.tags.blocksByIds(otherBlockIds),
+    enabled: available && otherBlockIds.length > 0,
+    staleTime: 60_000,
+  });
   const setRequestedItemTab = useBoardUiStore((s) => s.setRequestedItemTab);
   const setRequestedAsset = useBoardUiStore((s) => s.setRequestedAsset);
 
@@ -108,6 +119,7 @@ export function useTagResolver(itemId: string, bodies: readonly string[]): RichT
       ownAssets: ownAssets.data ?? (ownAssets.isError ? [] : undefined),
       tasks: settled(taskIds, tasks.data, tasks.isError, (row) => row.id),
       assets: ownAssets.data ? settled(otherAssetIds, otherAssets.data, otherAssets.isError, (row) => row.id) : undefined,
+      blocks: ownAssets.data ? settled(otherBlockIds, otherBlocks.data, otherBlocks.isError, (row) => row.blockId) : undefined,
       trackersLoaded,
     };
     return {
@@ -117,7 +129,7 @@ export function useTagResolver(itemId: string, bodies: readonly string[]): RichT
         setRequestedAsset({ itemId: target, assetId });
       },
     };
-  }, [available, world, links, itemId, ownAssets.data, ownAssets.isError, taskIds, tasks.data, tasks.isError, otherAssetIds, otherAssets.data, otherAssets.isError, trackersLoaded, setRequestedItemTab, setRequestedAsset]);
+  }, [available, world, links, itemId, ownAssets.data, ownAssets.isError, taskIds, tasks.data, tasks.isError, otherAssetIds, otherAssets.data, otherAssets.isError, otherBlockIds, otherBlocks.data, otherBlocks.isError, trackersLoaded, setRequestedItemTab, setRequestedAsset]);
 }
 
 /**

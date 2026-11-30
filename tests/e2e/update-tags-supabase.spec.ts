@@ -1,15 +1,17 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "@playwright/test";
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 /**
  * Tags in updates on a real database, read by two people.
  *
  * An admin tags a task, a board and a tracker kept to a team they are not on,
- * a private board, a sheet, and an asset of the task. A member who may see
- * none of the kept things opens the same task: those tags are chips that
- * cannot be opened, name only their kind, and say why on hover; the asset
- * still opens. Only against the local stack: it writes.
+ * a private board, a sheet, and an asset and a block of the task; an older
+ * update names a block on the kept task. A member who may see none of the
+ * kept things opens the same task: those tags are chips that cannot be
+ * opened, name only their kind, and say why on hover; the asset and the
+ * task's own block still open. Only against the local stack: it writes.
  */
 const PROVIDER = process.env.E2E_PROVIDER ?? process.env.PW_PROVIDER ?? "local";
 test.skip(PROVIDER !== "supabase", "Supabase only");
@@ -54,6 +56,10 @@ interface Fixture {
   sheetId: string;
   sharedTaskId: string;
   assetId: string;
+  blockId: string;
+  hiddenBlockId: string;
+  /** The update naming the kept task's block, posted before the test's own. */
+  olderCommentId: string;
   /** The seat this test gave Jun on the shared board, to take away again; null when Jun already had one. */
   junSeatId: string | null;
 }
@@ -81,6 +87,12 @@ async function setUp(db: SupabaseClient): Promise<Fixture> {
   const sharedGroup = await one(db.from("board_groups").select("id").eq("board_id", shared.id).order("position").limit(1).single());
   const task = await one(db.from("items").insert({ board_id: shared.id, group_id: sharedGroup.id, name: "E2E Tag shared task", created_by: admin.id, position: -1 }).select("id").single());
   const asset = await one(db.from("item_assets").insert({ item_id: task.id, board_id: shared.id, name: "E2E Tag poster", created_by: admin.id }).select("id").single());
+  // A block on the task (two lines sharing a block id), and one on the kept task.
+  const blockId = randomUUID();
+  for (const [i, name] of ["Kit banner", "Kit flyer"].entries()) await one(db.from("item_assets").insert({ item_id: task.id, board_id: shared.id, name, block_id: blockId, block_name: "E2E Tag kit", position: 10 + i, created_by: admin.id }).select("id").single());
+  const hiddenBlockId = randomUUID();
+  await one(db.from("item_assets").insert({ item_id: hidden.id, board_id: secretBoard.id, name: `${SECRET} line`, block_id: hiddenBlockId, block_name: `${SECRET} kit`, created_by: admin.id }).select("id").single());
+  const older = await one(db.from("comments").insert({ item_id: task.id, author_id: admin.id, body: `Earlier: {#block:${hiddenBlockId}}`, created_at: new Date(Date.now() - 3_600_000).toISOString() }).select("id").single());
   // Jun may write on the shared board (to try the picker), and on nothing kept.
   const junId = (await one(db.from("profiles").select("id").eq("email", "jun@rmit.local").single())).id as string;
   const seated = (await db.from("board_members").select("id, role").eq("board_id", shared.id).eq("user_id", junId).maybeSingle()).data;
@@ -88,7 +100,7 @@ async function setUp(db: SupabaseClient): Promise<Fixture> {
   if (!seated) junSeatId = (await one(db.from("board_members").insert({ board_id: shared.id, user_id: junId, role: "EDITOR" }).select("id").single())).id as string;
   else if (seated.role === "VIEWER") throw new Error("Jun is a viewer on the shared board; pick another board");
   return {
-    junSeatId, wsId: ws.id, teamId: team.id, secretBoardId: secretBoard.id, privateBoardId: privateBoard.id, hiddenTaskId: hidden.id, trackerId: tracker.id, sheetId: sheet.id, sharedTaskId: task.id, assetId: asset.id };
+    junSeatId, wsId: ws.id, teamId: team.id, secretBoardId: secretBoard.id, privateBoardId: privateBoard.id, hiddenTaskId: hidden.id, trackerId: tracker.id, sheetId: sheet.id, sharedTaskId: task.id, assetId: asset.id, blockId, hiddenBlockId, olderCommentId: older.id };
 }
 
 async function tearDown(db: SupabaseClient) {
@@ -135,19 +147,24 @@ test("tags in an update open for those who may see them and stay locked, unnamed
     await tag(page, "E2E Tag secret tracker", "tracker", `${SECRET} tracker`);
     await tag(page, "E2E Tag secret sheet", "sheet", `${SECRET} sheet`);
     await tag(page, "poster", "asset", "E2E Tag poster");
-    await expect(page.getByTestId("tag-chip-editor")).toHaveCount(7);
+    await tag(page, "kit", "block", "E2E Tag kit");
+    await expect(page.getByTestId("tag-chip-editor")).toHaveCount(8);
     await page.getByTestId("comment-submit").click();
 
     // Stored by id alone, never by name.
-    await expect.poll(async () => (await db.from("comments").select("body").eq("item_id", f.sharedTaskId)).data?.[0]?.body ?? "", { timeout: 15_000 }).toContain("{#asset:");
-    const body = (await db.from("comments").select("body").eq("item_id", f.sharedTaskId).single()).data!.body as string;
-    for (const token of [`{#task:${f.hiddenTaskId}}`, `{#team:${f.teamId}}`, `{#board:${f.secretBoardId}}`, `{#board:${f.privateBoardId}}`, `{#tracker:${f.trackerId}}`, `{#sheet:${f.sheetId}}`, `{#asset:${f.assetId}}`]) expect(body).toContain(token);
+    const posted = () => db.from("comments").select("body").eq("item_id", f.sharedTaskId).neq("id", f.olderCommentId);
+    await expect.poll(async () => (await posted()).data?.[0]?.body ?? "", { timeout: 15_000 }).toContain("{#block:");
+    const body = (await posted().single()).data!.body as string;
+    for (const token of [`{#block:${f.blockId}}`, `{#task:${f.hiddenTaskId}}`, `{#team:${f.teamId}}`, `{#board:${f.secretBoardId}}`, `{#board:${f.privateBoardId}}`, `{#tracker:${f.trackerId}}`, `{#sheet:${f.sheetId}}`, `{#asset:${f.assetId}}`]) expect(body).toContain(token);
     expect(body).not.toContain(SECRET);
 
-    // The admin may open every one of them, and sees their names.
+    // The admin may open every one of them, and sees their names: the older update's block too.
     const chips = page.getByTestId("tag-chip");
-    await expect(chips).toHaveCount(7, { timeout: 20_000 });
-    await expect(page.locator('[data-testid="tag-chip"][data-state="open"]')).toHaveCount(7, { timeout: 20_000 });
+    await expect(chips).toHaveCount(9, { timeout: 20_000 });
+    await expect(page.locator('[data-testid="tag-chip"][data-state="open"]')).toHaveCount(9, { timeout: 20_000 });
+    const keptBlock = page.locator(`[data-testid="tag-chip"][data-kind="block"][href]`);
+    await expect(keptBlock).toHaveText(`${SECRET} kit`);
+    await expect(keptBlock).toHaveAttribute("href", /tab=assets/);
     await expect(page.locator('[data-testid="tag-chip"][data-kind="task"]')).toHaveText(`${SECRET} hidden task`);
     await expect(page.locator('[data-testid="tag-chip"][data-kind="team"]')).toHaveAttribute("href", `/workspace/rmit/teams/${f.teamId}`);
 
@@ -156,6 +173,17 @@ test("tags in an update open for those who may see them and stay locked, unnamed
     const line = page.locator(`[data-testid="assets-tab"] [data-asset-id="${f.assetId}"]`);
     await expect(line).toBeVisible({ timeout: 20_000 });
     await expect(line.getByTestId("asset-details")).toBeVisible();
+    await expect(line).toHaveAttribute("data-flash", "true");
+
+    // So does the block: the Assets tab, that block in view and lit for a moment.
+    await page.goto(taskUrl);
+    const ownBlock = page.locator('button[data-testid="tag-chip"][data-kind="block"]');
+    await expect(ownBlock).toHaveText("E2E Tag kit", { timeout: 30_000 });
+    await ownBlock.click();
+    const block = page.locator(`[data-testid="assets-tab"] [data-block-id="${f.blockId}"]`);
+    await expect(block).toBeVisible({ timeout: 20_000 });
+    await expect(block).toHaveAttribute("data-flash", "true");
+    await expect(block.getByTestId("asset-line")).toHaveCount(2);
 
     // --- A member on none of it opens the same task.
     const juns = await browser.newContext();
@@ -164,11 +192,17 @@ test("tags in an update open for those who may see them and stay locked, unnamed
       await signIn(jun, "jun@rmit.local", "Password123!");
       await jun.goto(taskUrl);
       const junChips = jun.getByTestId("tag-chip");
-      await expect(junChips).toHaveCount(7, { timeout: 60_000 });
-      // Six locked, settled (not loading), and the asset open.
-      await expect(jun.locator('[data-testid="tag-chip"][data-state="locked"]')).toHaveCount(6, { timeout: 30_000 });
+      await expect(junChips).toHaveCount(9, { timeout: 60_000 });
+      // Seven locked (the kept task's block among them), settled (not loading), and this task's asset and block open.
+      await expect(jun.locator('[data-testid="tag-chip"][data-state="locked"]')).toHaveCount(7, { timeout: 30_000 });
       await expect(jun.locator('[data-testid="tag-chip"][data-kind="asset"]')).toHaveAttribute("data-state", "open");
       await expect(jun.locator('[data-testid="tag-chip"][data-kind="asset"]')).toHaveText("E2E Tag poster");
+      await expect(jun.locator('[data-testid="tag-chip"][data-kind="block"][data-state="open"]')).toHaveText("E2E Tag kit");
+      const lockedBlock = jun.locator('[data-testid="tag-chip"][data-kind="block"][data-state="locked"]');
+      await expect(lockedBlock).toHaveText("Block");
+      await lockedBlock.focus();
+      await expect(jun.getByRole("tooltip").filter({ hasText: "You don't have access to this block's task, or it was deleted." })).toHaveCount(1);
+      await lockedBlock.blur();
 
       // A locked chip is never a link, names only its kind, and says why.
       const lockedBoard = jun.locator('[data-testid="tag-chip"][data-kind="board"]').first();
@@ -201,6 +235,7 @@ test("tags in an update open for those who may see them and stay locked, unnamed
       await jun.getByTestId("comment-input").click();
       await jun.keyboard.type("#E2E Tag", { delay: 20 });
       await expect(jun.locator('[data-testid="tag-option"][data-kind="asset"]', { hasText: "E2E Tag poster" })).toBeVisible({ timeout: 20_000 });
+      await expect(jun.locator('[data-testid="tag-option"][data-kind="block"]', { hasText: "E2E Tag kit" })).toBeVisible();
       await expect(jun.getByTestId("tag-list-loading")).toHaveCount(0, { timeout: 20_000 });
       await expect(jun.getByTestId("tag-list")).not.toContainText(SECRET);
       // Searched outright, the hidden task is not found either.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Board, Team, Tracker } from "@/domain";
-import type { TagAssetRow, TagSheetRow, TagTaskRow } from "@/data/repositories";
+import type { TagAssetRow, TagBlockRow, TagSheetRow, TagTaskRow } from "@/data/repositories";
 import { localTagOptions, lockedReason, resolveTag, taskOptions, type TagLinks, type TagLookups, type TagWorld } from "@/features/comments/tag-model";
 import { buildPermissionContext } from "@/lib/permissions/permissions";
 import { checklistKeys, parseInline, parseRichText, plainInline, richTextToPlain, tagRefs, tagToken } from "@/lib/rich-text";
@@ -107,7 +107,7 @@ const links: TagLinks = {
 
 describe("what the picker offers", () => {
   it("offers only boards, teams, trackers and sheets the reader may open", () => {
-    const options = localTagOptions(world(), [{ id: "a1", name: "Grad poster", blockName: null }], "grad");
+    const options = localTagOptions(world(), [{ id: "a1", name: "Grad poster", blockId: null, blockName: null }], "grad");
     const ids = options.map((o) => `${o.kind}:${o.id}`);
     expect(ids).toEqual(["asset:a1", "board:open", "sheet:sh-open"]);
     expect(ids.join()).not.toMatch(/private|closed|old/);
@@ -119,9 +119,20 @@ describe("what the picker offers", () => {
   });
 
   it("offers this task's assets and a few boards before anything is typed", () => {
-    const options = localTagOptions(world(), [{ id: "a1", name: "Poster", blockName: "Print" }], "");
+    const options = localTagOptions(world(), [{ id: "a1", name: "Poster", blockId: "blk-print", blockName: "Print" }], "");
     expect(options[0]).toEqual({ kind: "asset", id: "a1", label: "Poster", context: "Print" });
+    expect(options[1]).toEqual({ kind: "block", id: "blk-print", label: "Print", context: "1 item" });
     expect(options.filter((o) => o.kind === "team" || o.kind === "tracker" || o.kind === "sheet")).toEqual([]);
+  });
+
+  it("offers this task's blocks by name, once each, by block id", () => {
+    const assets = [
+      { id: "a1", name: "A1 poster", blockId: "blk-kit", blockName: "Event kit" },
+      { id: "a2", name: "Banner", blockId: "blk-kit", blockName: "Event kit" },
+      { id: "a3", name: "Flyer", blockId: null, blockName: null },
+    ];
+    expect(localTagOptions(world(), assets, "kit").filter((o) => o.kind === "block")).toEqual([{ kind: "block", id: "blk-kit", label: "Event kit", context: "2 items" }]);
+    expect(localTagOptions(world(), assets, "flyer").filter((o) => o.kind === "block")).toEqual([]);
   });
 
   it("keeps server-found tasks to readable boards, without the task itself", () => {
@@ -139,7 +150,11 @@ describe("what the picker offers", () => {
 describe("what a tag in a posted update shows", () => {
   const lookups = (overrides: Partial<TagLookups> = {}): TagLookups => ({
     itemId: "here",
-    ownAssets: [{ id: "a1", name: "Poster", itemId: "here", boardId: "open" }],
+    ownAssets: [
+      { id: "a1", name: "Poster", itemId: "here", boardId: "open", blockId: null, blockName: null },
+      { id: "a2", name: "A1 poster", itemId: "here", boardId: "open", blockId: "blk-kit", blockName: "Event kit" },
+      { id: "a3", name: "Banner", itemId: "here", boardId: "open", blockId: "blk-kit", blockName: "Event kit" },
+    ],
     tasks: new Map<string, TagTaskRow>([
       ["t1", { id: "t1", name: "Grad film", ticket: "CT_001", boardId: "open", archived: false }],
       ["t2", { id: "t2", name: "Hidden", ticket: "CT_002", boardId: "closed", archived: false }],
@@ -148,6 +163,10 @@ describe("what a tag in a posted update shows", () => {
     assets: new Map<string, TagAssetRow>([
       ["a-linked", { id: "a-linked", itemId: "other", boardId: "open", name: "Linked tile" }],
       ["a-hidden", { id: "a-hidden", itemId: "secret", boardId: "closed", name: "Secret tile" }],
+    ]),
+    blocks: new Map<string, TagBlockRow>([
+      ["blk-linked", { blockId: "blk-linked", itemId: "other", boardId: "open", name: "Linked kit" }],
+      ["blk-hidden", { blockId: "blk-hidden", itemId: "secret", boardId: "closed", name: "Secret kit" }],
     ]),
     trackersLoaded: true,
     ...overrides,
@@ -173,6 +192,8 @@ describe("what a tag in a posted update shows", () => {
       { kind: "task", id: "not-returned" },
       { kind: "asset", id: "a-hidden" },
       { kind: "asset", id: "a-gone" },
+      { kind: "block", id: "blk-hidden" },
+      { kind: "block", id: "blk-gone" },
     ] as const) {
       const shown = resolveTag(ref, world(), lookups(), links);
       expect(shown).toEqual({ state: "locked", kind: ref.kind, reason: lockedReason(ref.kind) });
@@ -185,6 +206,15 @@ describe("what a tag in a posted update shows", () => {
   it("opens this task's assets in place, and another task's on its Assets tab", () => {
     expect(resolveTag({ kind: "asset", id: "a1" }, world(), lookups(), links)).toEqual({ state: "open", kind: "asset", label: "Poster", context: null, href: null, asset: { itemId: "here", assetId: "a1" } });
     expect(resolveTag({ kind: "asset", id: "a-linked" }, world(), lookups(), links)).toMatchObject({ state: "open", label: "Linked tile", href: "/b/open?item=other&tab=assets", asset: null });
+  });
+
+  it("opens this task's blocks in place by block id, and another task's on its Assets tab", () => {
+    expect(resolveTag({ kind: "block", id: "blk-kit" }, world(), lookups(), links)).toEqual({ state: "open", kind: "block", label: "Event kit", context: "2 items", href: null, asset: { itemId: "here", assetId: "blk-kit" } });
+    expect(resolveTag({ kind: "block", id: "blk-linked" }, world(), lookups(), links)).toMatchObject({ state: "open", label: "Linked kit", href: "/b/open?item=other&tab=assets", asset: null });
+    expect(resolveTag({ kind: "block", id: "blk-linked" }, world(), lookups({ blocks: undefined }), links).state).toBe("loading");
+    expect(resolveTag({ kind: "block", id: "blk-kit" }, world(), lookups({ blocks: undefined }), links).state).toBe("open");
+    expect(lockedReason("block")).toBe("You don't have access to this block's task, or it was deleted.");
+    expect(richTextToPlain("see {#block:blk-kit}")).toBe("see #block");
   });
 
   it("waits for the reads before deciding", () => {

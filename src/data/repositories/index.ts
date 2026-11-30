@@ -422,6 +422,14 @@ export interface TagAssetRow {
   name: string;
 }
 
+/** An asset block's name and task: a block is the lines that share its id. */
+export interface TagBlockRow {
+  blockId: EntityId;
+  itemId: EntityId;
+  boardId: EntityId;
+  name: string;
+}
+
 /**
  * The lean reads behind tags in updates (TagService).
  *
@@ -438,6 +446,8 @@ export interface TagRepository {
   /** Every sheet of every tracker in the workspace the reader may see, by name only. */
   sheetsInWorkspace(workspaceId: EntityId): Promise<TagSheetRow[]>;
   assetsByIds(ids: readonly EntityId[]): Promise<TagAssetRow[]>;
+  /** Blocks by block id, one row each, from the lines the reader may see. */
+  blocksByIds(blockIds: readonly EntityId[]): Promise<TagBlockRow[]>;
 }
 
 export interface TrackerRepository {

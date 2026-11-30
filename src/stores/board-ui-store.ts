@@ -78,7 +78,7 @@ interface BoardUiStore {
   /** A one-off request for the panel to bring one of the task's fields into view (a column named in its activity). */
   requestedField: { itemId: string; columnId: string } | null;
   setRequestedField: (request: { itemId: string; columnId: string } | null) => void;
-  /** A one-off request for the Assets tab to open one asset and bring it into view (a tag in an update). */
+  /** A one-off request for the Assets tab to open one asset, or one block (by its block id), and bring it into view (a tag in an update). */
   requestedAsset: { itemId: string; assetId: string } | null;
   setRequestedAsset: (request: { itemId: string; assetId: string } | null) => void;
   /**

@@ -1,5 +1,5 @@
 import type { EntityId } from "@/domain";
-import type { TagAssetRow, TagRepository, TagSheetRow, TagTaskRow } from "@/data/repositories";
+import type { TagAssetRow, TagBlockRow, TagRepository, TagSheetRow, TagTaskRow } from "@/data/repositories";
 import { foldForSearch } from "@/services/search-service";
 import type { LocalConnection } from "../connection";
 
@@ -51,5 +51,15 @@ export class LocalTagRepository implements TagRepository {
     const db = await this.conn.getDb();
     const rows = await Promise.all([...new Set(ids)].map((id) => db.get("itemAssets", id)));
     return rows.flatMap((asset) => (asset ? [{ id: asset.id, itemId: asset.itemId, boardId: asset.boardId, name: asset.name }] : []));
+  }
+
+  async blocksByIds(blockIds: readonly EntityId[]): Promise<TagBlockRow[]> {
+    const wanted = new Set(blockIds);
+    if (wanted.size === 0) return [];
+    const db = await this.conn.getDb();
+    const lines = (await db.getAll("itemAssets")).filter((asset) => asset.blockId && wanted.has(asset.blockId)).sort((a, b) => a.position - b.position);
+    const seen = new Map<string, TagBlockRow>();
+    for (const line of lines) if (!seen.has(line.blockId!)) seen.set(line.blockId!, { blockId: line.blockId!, itemId: line.itemId, boardId: line.boardId, name: line.blockName?.trim() || "Block" });
+    return [...seen.values()];
   }
 }

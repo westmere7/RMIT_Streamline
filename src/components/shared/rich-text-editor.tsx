@@ -856,7 +856,7 @@ function TagPickerList({ options, loading, highlighted, below, onHighlight, onCh
         const heading = index === 0 || options[index - 1]!.kind !== option.kind;
         return (
           <React.Fragment key={`${option.kind}:${option.id}`}>
-            {heading && <div className="px-2 pt-1.5 pb-0.5 text-2xs font-medium text-muted-foreground">{option.kind === "asset" ? "Assets on this task" : `${TAG_KIND_WORDS[option.kind]}s`}</div>}
+            {heading && <div className="px-2 pt-1.5 pb-0.5 text-2xs font-medium text-muted-foreground">{option.kind === "asset" ? "Assets on this task" : option.kind === "block" ? "Blocks on this task" : `${TAG_KIND_WORDS[option.kind]}s`}</div>}
             <button
               type="button"
               role="option"

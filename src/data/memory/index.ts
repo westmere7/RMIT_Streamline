@@ -194,6 +194,7 @@ export function createMemoryRepositories(
       tasksByIds: async () => [],
       sheetsInWorkspace: async () => [],
       assetsByIds: async () => [],
+      blocksByIds: async () => [],
     },
     trackers: {
       listByWorkspace: async () => [],
