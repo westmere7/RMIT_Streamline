@@ -32,18 +32,21 @@ export class SupabaseTagRepository implements TagRepository {
   readonly available = true;
 
   async searchTasks(workspaceId: EntityId, query: string, limit: number): Promise<TagTaskRow[]> {
-    const term = query.trim().replace(UNSAFE_IN_FILTER, " ").replace(/\s+/g, " ").trim();
-    if (!term) return [];
-    const pattern = `*${term.replace(/ /g, "*")}*`;
-    const result = await db()
+    const typed = query.trim();
+    const term = typed.replace(UNSAFE_IN_FILTER, " ").replace(/\s+/g, " ").trim();
+    // Only punctuation typed: nothing it could match.
+    if (typed && !term) return [];
+    let request = db()
       .from("items")
       .select(`${TASK}, boards!inner(workspace_id)`)
       .eq("boards.workspace_id", workspaceId)
       .is("archived_at", null)
-      .is("parent_item_id", null)
-      .or(`name.ilike.${pattern},ticket.ilike.${pattern}`)
-      .order("updated_at", { ascending: false })
-      .limit(Math.max(1, Math.min(limit, 20)));
+      .is("parent_item_id", null);
+    if (term) {
+      const pattern = `*${term.replace(/ /g, "*")}*`;
+      request = request.or(`name.ilike.${pattern},ticket.ilike.${pattern}`);
+    }
+    const result = await request.order("updated_at", { ascending: false }).limit(Math.max(1, Math.min(limit, 20)));
     return unwrapList<TaskRow>(result, "tags.searchTasks").map(toTask);
   }
 

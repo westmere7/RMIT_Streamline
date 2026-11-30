@@ -2,9 +2,9 @@
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import * as React from "react";
-import type { RichTextTagging } from "@/components/shared/rich-text-editor";
+import type { PickerScope, RichTextTagging } from "@/components/shared/rich-text-editor";
 import type { RichTextTags, TagChipView } from "@/components/shared/tag-chip";
-import { localTagOptions, orderTagOptions, resolveTag, taskOptions, type TagLinks, type TagLookups, type TagWorld } from "@/features/comments/tag-model";
+import { browseTagOptions, localTagOptions, orderTagOptions, resolveTag, TAG_BROWSE_LIMIT, tagCategories, taskOptions, type TagLinks, type TagLookups, type TagWorld } from "@/features/comments/tag-model";
 import { useServices } from "@/features/data/data-context";
 import { useItemAssets } from "@/features/items/asset-hooks";
 import { useWorkspace } from "@/features/workspace/workspace-context";
@@ -14,8 +14,9 @@ import { tagRefs, type TagRef } from "@/lib/rich-text";
 import { routes } from "@/lib/routes";
 import { useBoardUiStore } from "@/stores/board-ui-store";
 
-/** The most rows the picker shows at once. */
-const PICKER_LIMIT = 20;
+/** The most things to tag the picker shows at once beside the people, and of one kind: a short list, with categories for more. */
+const PICKER_LIMIT = 12;
+const PER_KIND = 3;
 /** Typing longer than this after "#" is a sentence, not a name: no search. */
 const LONGEST_QUERY = 60;
 
@@ -133,36 +134,54 @@ export function useTagResolver(itemId: string, bodies: readonly string[]): RichT
 }
 
 /**
- * The "#" picker of one composer on a task.
+ * The tags in the "@" picker of one composer on a task.
  *
  * What is already loaded answers at once (this task's assets, boards, teams,
  * trackers, sheets); tasks are searched on the server a moment after typing
- * stops, and the picker says so while they are on their way. Off (null) on a
- * page with nobody signed in.
+ * stops, and the picker says so while they are on their way. Before anything
+ * is typed it offers categories; a category picked lists all of that kind the
+ * reader may open (tasks: the latest changed), and typing narrows it. Off
+ * (null) on a page with nobody signed in.
  */
 export function useTagPicker(itemId: string, labels?: RichTextTags | null): RichTextTagging | null {
   const ws = useWorkspace();
   const services = useServices();
-  const [query, setQuery] = React.useState<string | null>(null);
+  const [query, setQueryState] = React.useState<string | null>(null);
+  const [scope, setScope] = React.useState<PickerScope | null>(null);
+  // A closed picker forgets its category: the next "#" starts from the categories again.
+  const setQuery = React.useCallback((next: string | null) => {
+    setQueryState(next);
+    if (next === null) setScope(null);
+  }, []);
   const open = query !== null;
   const { world, trackersLoaded, available } = useTagWorld(open);
   const assets = useItemAssets(open ? itemId : null);
   const debounced = useDebouncedValue(query ?? "", 250).trim();
   const typed = (query ?? "").trim();
-  const searching = open && debounced.length > 0 && debounced.length <= LONGEST_QUERY;
+  // Browsing tasks searches with nothing typed too: the latest changed.
+  const searching = open && (scope === "task" || debounced.length > 0) && debounced.length <= LONGEST_QUERY;
   const tasks = useQuery({
-    queryKey: ["tag-task-search", ws.workspace.id, debounced.toLowerCase()],
-    queryFn: () => services.repos.tags.searchTasks(ws.workspace.id, debounced, 12),
+    queryKey: ["tag-task-search", ws.workspace.id, debounced.toLowerCase(), scope === "task"],
+    queryFn: () => services.repos.tags.searchTasks(ws.workspace.id, debounced, scope === "task" ? 20 : 12),
     enabled: available && searching,
     staleTime: 30_000,
     placeholderData: keepPreviousData,
   });
   const options = React.useMemo(() => {
     if (query === null) return [];
-    const found = searching && typed.length > 0 ? taskOptions(world, tasks.data ?? [], query, itemId) : [];
-    return orderTagOptions([...localTagOptions(world, assets.data ?? [], query), ...found]).slice(0, PICKER_LIMIT);
-  }, [query, searching, typed, world, tasks.data, assets.data, itemId]);
-  const loading = open && typed.length > 0 && typed.length <= LONGEST_QUERY && (typed !== debounced || tasks.isFetching || !trackersLoaded || assets.isLoading);
+    if (scope === "task") return searching ? taskOptions(world, tasks.data ?? [], query, itemId, TAG_BROWSE_LIMIT) : [];
+    if (scope === "people") return [];
+    if (scope) return browseTagOptions(world, assets.data ?? [], scope, query);
+    // Nothing typed: the categories do the offering.
+    if (typed.length === 0) return [];
+    const found = searching ? taskOptions(world, tasks.data ?? [], query, itemId, PER_KIND) : [];
+    return orderTagOptions([...localTagOptions(world, assets.data ?? [], query, PER_KIND), ...found]).slice(0, PICKER_LIMIT);
+  }, [query, scope, searching, typed, world, tasks.data, assets.data, itemId]);
+  const categories = React.useMemo(() => (open ? tagCategories(world, assets.data ?? []) : []), [open, world, assets.data]);
+  const waitingFor = (kind: PickerScope | null) =>
+    kind === "task" ? typed !== debounced || tasks.isFetching : kind === "tracker" || kind === "sheet" ? !trackersLoaded : kind === "asset" || kind === "block" ? assets.isLoading : false;
+  const loading =
+    open && typed.length <= LONGEST_QUERY && (scope ? waitingFor(scope) : typed.length > 0 && (waitingFor("task") || !trackersLoaded || assets.isLoading));
 
   return React.useMemo<RichTextTagging | null>(() => {
     if (!available) return null;
@@ -170,10 +189,13 @@ export function useTagPicker(itemId: string, labels?: RichTextTags | null): Rich
       setQuery,
       options,
       loading,
+      categories,
+      scope,
+      setScope,
       labelOf: (ref) => {
         const view = labels?.resolve(ref);
         return view?.state === "open" ? view.label : null;
       },
     };
-  }, [available, options, loading, labels]);
+  }, [available, setQuery, options, loading, categories, scope, labels]);
 }

@@ -18,6 +18,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.180.0",
+    date: "2026-11-30",
+    title: "One @ for people and tags",
+    changes: [
+      "Type @ (or use the @ button) to mention a person or tag a task, board, team, tracker, sheet, asset or block.",
+      "The menu lists a few people first, then categories. Pick a category to see everything in it that you can open.",
+      "# no longer opens a menu. Tags already posted stay as they are.",
+    ],
+  },
+  {
     version: "0.179.1",
     date: "2026-11-30",
     title: "Tag a block",

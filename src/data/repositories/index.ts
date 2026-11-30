@@ -440,7 +440,7 @@ export interface TagBlockRow {
 export interface TagRepository {
   /** False where there is no account behind the page (a shared link, a portal): nothing to search with. */
   readonly available: boolean;
-  /** Live top-level tasks whose name or ticket contains the text, at most `limit`. */
+  /** Live top-level tasks whose name or ticket contains the text, at most `limit`; with no text, the ones changed last. */
   searchTasks(workspaceId: EntityId, query: string, limit: number): Promise<TagTaskRow[]>;
   tasksByIds(ids: readonly EntityId[]): Promise<TagTaskRow[]>;
   /** Every sheet of every tracker in the workspace the reader may see, by name only. */

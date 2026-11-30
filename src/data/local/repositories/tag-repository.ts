@@ -16,7 +16,6 @@ export class LocalTagRepository implements TagRepository {
 
   async searchTasks(workspaceId: EntityId, query: string, limit: number): Promise<TagTaskRow[]> {
     const words = foldForSearch(query.trim()).split(/\s+/).filter(Boolean);
-    if (words.length === 0) return [];
     const db = await this.conn.getDb();
     const boards = new Set((await db.getAllFromIndex("boards", "byWorkspace", workspaceId)).map((b) => b.id));
     const items = await db.getAll("items");

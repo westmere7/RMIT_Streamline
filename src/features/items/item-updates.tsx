@@ -178,7 +178,7 @@ export function ItemUpdates({
                 onSubmit={submit}
                 people={ws.activeUsers} groupMentions
                 tagging={tagging}
-                placeholder="Write an update… @ to mention, # to tag"
+                placeholder="Write an update… @ to mention or tag"
                 ariaLabel="New update"
                 testId="comment-input"
                 checklist
@@ -951,7 +951,7 @@ function ReplyComposer({ onSubmit, onCancel }: { onSubmit: (body: string) => voi
     >
       <UserAvatar user={ws.currentUser} size="sm" tooltip={false} />
       <div className="min-w-0 flex-1 space-y-1.5">
-        <RichTextEditor compact={!full} value={draft} onChange={setDraft} onSubmit={send} people={ws.activeUsers} groupMentions tagging={tagging} placeholder="Write a reply… @ to mention, # to tag" ariaLabel="Reply" testId="comment-reply-input" autoFocus checklist />
+        <RichTextEditor compact={!full} value={draft} onChange={setDraft} onSubmit={send} people={ws.activeUsers} groupMentions tagging={tagging} placeholder="Write a reply… @ to mention or tag" ariaLabel="Reply" testId="comment-reply-input" autoFocus checklist />
         <div className="flex items-center gap-1.5">
           <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-2xs text-muted-foreground" onClick={() => setFull((v) => !v)} data-testid="comment-reply-expand">
             {full ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />} {full ? "Basic editor" : "Full editor"}

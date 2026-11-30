@@ -20,6 +20,17 @@ export const TAG_ICONS: Record<TagKind, LucideIcon> = {
 /** The kind as a word: what a chip shows when it may not show a name. */
 export const TAG_KIND_WORDS: Record<TagKind, string> = { task: "Task", board: "Board", team: "Team", tracker: "Tracker", sheet: "Sheet", asset: "Asset", block: "Block" };
 
+/** The kind as a category in the picker, and the heading over its rows. */
+export const TAG_KIND_HEADINGS: Record<TagKind, string> = {
+  task: "Tasks",
+  board: "Boards",
+  team: "Teams",
+  tracker: "Trackers",
+  sheet: "Sheets",
+  asset: "Assets on this task",
+  block: "Blocks on this task",
+};
+
 /**
  * What one tag shows the reader (the app works it out: features/comments/tag-model).
  *

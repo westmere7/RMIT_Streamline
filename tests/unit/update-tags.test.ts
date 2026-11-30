@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Board, Team, Tracker } from "@/domain";
 import type { TagAssetRow, TagBlockRow, TagSheetRow, TagTaskRow } from "@/data/repositories";
-import { localTagOptions, lockedReason, resolveTag, taskOptions, type TagLinks, type TagLookups, type TagWorld } from "@/features/comments/tag-model";
+import { browseTagOptions, localTagOptions, lockedReason, resolveTag, taskOptions, type TagLinks, type TagLookups, tagCategories, type TagWorld } from "@/features/comments/tag-model";
 import { buildPermissionContext } from "@/lib/permissions/permissions";
 import { checklistKeys, parseInline, parseRichText, plainInline, richTextToPlain, tagRefs, tagToken } from "@/lib/rich-text";
 import { docToRichText, richTextToDoc, type DocNode } from "@/lib/rich-text-doc";
@@ -133,6 +133,27 @@ describe("what the picker offers", () => {
     ];
     expect(localTagOptions(world(), assets, "kit").filter((o) => o.kind === "block")).toEqual([{ kind: "block", id: "blk-kit", label: "Event kit", context: "2 items" }]);
     expect(localTagOptions(world(), assets, "flyer").filter((o) => o.kind === "block")).toEqual([]);
+  });
+
+  it("offers categories first, each only with what the reader may tag", () => {
+    expect(tagCategories(world(), [])).toEqual([
+      { kind: "task", count: null },
+      { kind: "board", count: 1 },
+      { kind: "team", count: 1 },
+      { kind: "tracker", count: 1 },
+      { kind: "sheet", count: 1 },
+    ]);
+    const assets = [{ id: "a1", name: "Poster", blockId: "blk", blockName: "Kit" }];
+    expect(tagCategories(world("ADMIN"), assets).map((c) => `${c.kind}:${c.count}`)).toEqual(["asset:1", "block:1", "task:null", "board:3", "team:2", "tracker:2", "sheet:2"]);
+  });
+
+  it("lists all of a category it may open before anything is typed, and narrows as you type", () => {
+    expect(browseTagOptions(world(), [], "sheet", "").map((o) => o.id)).toEqual(["sh-open"]);
+    expect(browseTagOptions(world(), [], "tracker", "").map((o) => o.id)).toEqual(["tr-open"]);
+    expect(browseTagOptions(world(), [], "team", "").map((o) => o.id)).toEqual(["team-open"]);
+    expect(browseTagOptions(world("ADMIN"), [], "sheet", "").map((o) => o.id).sort()).toEqual(["sh-closed", "sh-open"]);
+    expect(browseTagOptions(world("ADMIN"), [], "sheet", "hidden").map((o) => o.id)).toEqual(["sh-closed"]);
+    expect(browseTagOptions(world(), [], "board", "").map((o) => o.id)).toEqual(["open"]);
   });
 
   it("keeps server-found tasks to readable boards, without the task itself", () => {

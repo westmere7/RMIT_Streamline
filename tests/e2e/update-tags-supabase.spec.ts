@@ -37,9 +37,9 @@ async function signIn(page: Page, email: string, password: string) {
   await expect(page).toHaveURL(/\/workspace\/[^/]+$/, { timeout: 60_000 });
 }
 
-/** Types "#" and a name into the composer, waits for the option and picks it. */
+/** Types "@" and a name into the composer, waits for the option and picks it. */
 async function tag(page: Page, query: string, kind: string, label: string) {
-  await page.keyboard.type(`#${query}`, { delay: 20 });
+  await page.keyboard.type(`@${query}`, { delay: 20 });
   const option = page.locator(`[data-testid="tag-option"][data-kind="${kind}"]`, { hasText: label });
   await expect(option).toBeVisible({ timeout: 20_000 });
   await option.click();
@@ -127,15 +127,43 @@ test("tags in an update open for those who may see them and stay locked, unnamed
     const composer = page.getByTestId("comment-input");
     await expect(composer).toBeVisible({ timeout: 60_000 });
     await composer.click();
+
+    // One "@" for people and tags: a few people, then the categories, and no more.
+    await page.getByTestId("format-mention").click();
+    const list = page.getByTestId("mention-list");
+    await expect(list.getByTestId("mention-option").first()).toBeVisible({ timeout: 20_000 });
+    expect(await list.getByTestId("mention-option").count()).toBeLessThanOrEqual(4);
+    await expect(list.locator('[data-testid="tag-category"][data-kind="people"]')).toBeVisible();
+    await expect(list.locator('[data-testid="tag-category"][data-kind="sheet"]')).toBeVisible({ timeout: 20_000 });
+    await expect(list.locator('[data-testid="tag-category"][data-kind="block"]')).toBeVisible();
+    expect(await list.getByTestId("tag-option").count()).toBe(0);
+    // A category picked lists that kind alone, and Backspace steps back.
+    await list.locator('[data-testid="tag-category"][data-kind="sheet"]').click();
+    await expect(list).toHaveAttribute("data-scope", "sheet");
+    await expect(list.locator('[data-testid="tag-option"][data-kind="sheet"]', { hasText: `${SECRET} sheet` })).toBeVisible({ timeout: 20_000 });
+    expect(await list.locator('[data-testid="tag-option"]:not([data-kind="sheet"]), [data-testid="mention-option"]').count()).toBe(0);
+    await page.keyboard.press("Backspace");
+    await expect(page.getByTestId("tag-scope-back")).toHaveCount(0);
+    await expect(list.locator('[data-testid="tag-category"][data-kind="tracker"]')).toBeVisible();
+    // Trackers by keyboard: down to its row, Enter.
+    const rows = await list.locator('[role="option"]').evaluateAll((all) => all.map((row) => row.getAttribute("data-kind") ?? "person"));
+    for (let i = 0; i < rows.indexOf("tracker"); i++) await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(list.locator('[data-testid="tag-option"][data-kind="tracker"]', { hasText: `${SECRET} tracker` })).toBeVisible({ timeout: 20_000 });
+    await page.getByTestId("tag-scope-back").click();
+    await expect(list).not.toHaveAttribute("data-scope", /./);
+    // Everyone, under People.
+    await list.locator('[data-testid="tag-category"][data-kind="people"]').click();
+    await expect(list).toHaveAttribute("data-scope", "people");
+    await expect(list.getByTestId("mention-option").first()).toBeVisible();
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Backspace");
+    await expect(page.getByTestId("mention-list")).toHaveCount(0);
+
     await page.keyboard.type("Check ");
 
-    // The picker opens at "#" with this task's asset before anything is typed.
-    await page.keyboard.type("#");
-    await expect(page.locator('[data-testid="tag-option"][data-kind="asset"]', { hasText: "E2E Tag poster" })).toBeVisible({ timeout: 20_000 });
-    await page.keyboard.press("Backspace");
-
     // Tasks come from the server: the picker says it is searching on the way.
-    await page.keyboard.type("#E2E Tag secret hid", { delay: 20 });
+    await page.keyboard.type("@E2E Tag secret hid", { delay: 20 });
     await expect(page.getByTestId("tag-list-loading").or(page.locator('[data-testid="tag-option"][data-kind="task"]'))).toBeVisible({ timeout: 10_000 });
     const hiddenOption = page.locator('[data-testid="tag-option"][data-kind="task"]', { hasText: `${SECRET} hidden task` });
     await expect(hiddenOption).toBeVisible({ timeout: 20_000 });
@@ -231,13 +259,27 @@ test("tags in an update open for those who may see them and stay locked, unnamed
       // Nothing kept from Jun is named anywhere on the page.
       await expect(jun.locator("body")).not.toContainText(SECRET);
 
-      // Jun's own picker offers none of it.
+      // Jun's own picker offers none of it: not in any category browsed,
       await jun.getByTestId("comment-input").click();
-      await jun.keyboard.type("#E2E Tag", { delay: 20 });
-      await expect(jun.locator('[data-testid="tag-option"][data-kind="asset"]', { hasText: "E2E Tag poster" })).toBeVisible({ timeout: 20_000 });
-      await expect(jun.locator('[data-testid="tag-option"][data-kind="block"]', { hasText: "E2E Tag kit" })).toBeVisible();
+      await jun.getByTestId("format-mention").click();
+      const junList = jun.getByTestId("mention-list");
+      await expect(junList.locator('[data-testid="tag-category"][data-kind="task"]')).toBeVisible({ timeout: 20_000 });
+      const junKinds = await junList.getByTestId("tag-category").evaluateAll((all) => all.map((row) => row.getAttribute("data-kind")!));
+      for (const kind of junKinds) {
+        await junList.locator(`[data-testid="tag-category"][data-kind="${kind}"]`).click();
+        await expect(junList).toHaveAttribute("data-scope", kind);
+        await expect(jun.getByTestId("tag-list-loading")).toHaveCount(0, { timeout: 20_000 });
+        await expect(junList).not.toContainText(SECRET);
+        await jun.keyboard.press("Backspace");
+      }
+      await jun.keyboard.press("Backspace");
+      await expect(junList).toHaveCount(0);
+      // nor when searched.
+      await jun.keyboard.type("@E2E Tag", { delay: 20 });
+      await expect(junList.locator('[data-testid="tag-option"][data-kind="asset"]', { hasText: "E2E Tag poster" })).toBeVisible({ timeout: 20_000 });
+      await expect(junList.locator('[data-testid="tag-option"][data-kind="block"]', { hasText: "E2E Tag kit" })).toBeVisible();
       await expect(jun.getByTestId("tag-list-loading")).toHaveCount(0, { timeout: 20_000 });
-      await expect(jun.getByTestId("tag-list")).not.toContainText(SECRET);
+      await expect(junList).not.toContainText(SECRET);
       // Searched outright, the hidden task is not found either.
       await jun.keyboard.type(" secret", { delay: 20 });
       await expect(jun.getByTestId("tag-list-loading")).toHaveCount(0, { timeout: 20_000 });

@@ -85,29 +85,87 @@ function rank<T>(rows: readonly T[], query: string, nameOf: (row: T) => string, 
     .map((entry) => entry.row);
 }
 
+type TagAssetLine = Pick<ItemAsset, "id" | "name" | "blockId" | "blockName">;
+type LocalKind = Exclude<TagKind, "task">;
+
+/** Everything of one kind the reader may open, as picker rows, best match first. Tasks are not here: they come from the server. */
+function optionsOfKind(world: TagWorld, assets: readonly TagAssetLine[], kind: LocalKind, query: string, limit: number): TagOption[] {
+  const teamName = (id: EntityId | null) => (id ? (world.teams.find((t) => t.id === id)?.name ?? null) : null);
+  switch (kind) {
+    case "asset":
+      return rank(assets, query, (a) => a.name, limit).map((a) => ({ kind, id: a.id, label: a.name, context: a.blockName ?? null }));
+    case "block":
+      return rank(blocksOf(assets), query, (b) => b.name, limit).map((b) => ({ kind, id: b.blockId, label: b.name, context: itemCount(b.lines.length) }));
+    case "board":
+      return rank(readableLists(world).boards, query, (b) => b.name, limit).map((b) => ({ kind, id: b.id, label: b.name, context: teamName(b.teamId) }));
+    case "team":
+      return rank(readableLists(world).teams, query, (t) => t.name, limit).map((t) => ({ kind, id: t.id, label: t.name, context: null }));
+    case "tracker":
+      return rank(readableLists(world).trackers, query, (t) => t.name, limit).map((t) => ({ kind, id: t.id, label: t.name, context: teamName(t.teamId) }));
+    case "sheet": {
+      const trackerName = (id: EntityId) => world.trackers.find((t) => t.id === id)?.name ?? null;
+      return rank(readableLists(world).sheets, query, (s) => s.name, limit).map((s) => ({ kind, id: s.id, label: s.name, context: trackerName(s.trackerId) }));
+    }
+  }
+}
+
+/** What the reader may open and tag: live boards and teams, trackers and sheets not kept to a team they cannot see. */
+function readableLists(world: TagWorld) {
+  return {
+    boards: world.boards.filter((b) => b.archivedAt === null && canViewBoard(world.permissions, b)),
+    teams: world.teams.filter((t) => t.archivedAt === null && canSeeTeam(world.permissions, t)),
+    trackers: world.trackers.filter((t) => canSeeTeamId(world.permissions, t.teamId)),
+    sheets: world.sheets.filter((s) => readableTracker(world, s.trackerId)),
+  };
+}
+
+function blocksOf(assets: readonly TagAssetLine[]) {
+  return groupAssetBlocks(assets).flatMap((entry) => (entry.kind === "block" ? [entry] : []));
+}
+
 /**
  * What the picker offers from what is already loaded: this task's assets and
- * asset blocks, then boards, teams, trackers and sheets the reader may open. Tasks come from the
- * server (taskOptions). With nothing typed it offers the assets and a few
- * boards, so the list is never empty at the first "#".
+ * asset blocks, then boards, teams, trackers and sheets the reader may open.
+ * Tasks come from the server (taskOptions). With nothing typed it offers the
+ * assets, blocks and a few boards under the categories (tagCategories).
  */
-export function localTagOptions(world: TagWorld, assets: readonly Pick<ItemAsset, "id" | "name" | "blockId" | "blockName">[], query: string, limit = TAG_PER_KIND): TagOption[] {
+export function localTagOptions(world: TagWorld, assets: readonly TagAssetLine[], query: string, limit = TAG_PER_KIND): TagOption[] {
   const typed = query.trim().length > 0;
-  const boards = world.boards.filter((b) => b.archivedAt === null && canViewBoard(world.permissions, b));
-  const teams = world.teams.filter((t) => t.archivedAt === null && canSeeTeam(world.permissions, t));
-  const trackers = world.trackers.filter((t) => canSeeTeamId(world.permissions, t.teamId));
-  const sheets = world.sheets.filter((s) => readableTracker(world, s.trackerId));
-  const teamName = (id: EntityId | null) => (id ? (world.teams.find((t) => t.id === id)?.name ?? null) : null);
-  const trackerName = (id: EntityId) => world.trackers.find((t) => t.id === id)?.name ?? null;
-  const blocks = groupAssetBlocks(assets).flatMap((entry) => (entry.kind === "block" ? [entry] : []));
   return [
-    ...rank(assets, query, (a) => a.name, limit).map((a): TagOption => ({ kind: "asset", id: a.id, label: a.name, context: a.blockName ?? null })),
-    ...rank(blocks, query, (b) => b.name, limit).map((b): TagOption => ({ kind: "block", id: b.blockId, label: b.name, context: itemCount(b.lines.length) })),
-    ...rank(boards, query, (b) => b.name, typed ? limit : 3).map((b): TagOption => ({ kind: "board", id: b.id, label: b.name, context: teamName(b.teamId) })),
-    ...(typed ? rank(teams, query, (t) => t.name, limit).map((t): TagOption => ({ kind: "team", id: t.id, label: t.name, context: null })) : []),
-    ...(typed ? rank(trackers, query, (t) => t.name, limit).map((t): TagOption => ({ kind: "tracker", id: t.id, label: t.name, context: teamName(t.teamId) })) : []),
-    ...(typed ? rank(sheets, query, (s) => s.name, limit).map((s): TagOption => ({ kind: "sheet", id: s.id, label: s.name, context: trackerName(s.trackerId) })) : []),
+    ...optionsOfKind(world, assets, "asset", query, limit),
+    ...optionsOfKind(world, assets, "block", query, limit),
+    ...optionsOfKind(world, assets, "board", query, typed ? limit : 3),
+    ...(typed ? (["team", "tracker", "sheet"] as const).flatMap((kind) => optionsOfKind(world, assets, kind, query, limit)) : []),
   ];
+}
+
+/** The most one category lists when browsed on its own. */
+export const TAG_BROWSE_LIMIT = 50;
+
+/** One kind browsed on its own, after picking its category: all of it the reader may open, narrowed by what is typed. */
+export function browseTagOptions(world: TagWorld, assets: readonly TagAssetLine[], kind: LocalKind, query: string, limit = TAG_BROWSE_LIMIT): TagOption[] {
+  return optionsOfKind(world, assets, kind, query, limit);
+}
+
+/** A category in the picker: a kind, and how many the reader may tag (null for tasks, which are searched). */
+export interface TagCategory {
+  kind: TagKind;
+  count: number | null;
+}
+
+/** The categories to browse, in the picker's order. A kind with nothing the reader may tag is left out; tasks always stay. */
+export function tagCategories(world: TagWorld, assets: readonly TagAssetLine[]): TagCategory[] {
+  const lists = readableLists(world);
+  const counts: Record<TagKind, number | null> = {
+    asset: assets.length,
+    block: blocksOf(assets).length,
+    task: null,
+    board: lists.boards.length,
+    team: lists.teams.length,
+    tracker: lists.trackers.length,
+    sheet: lists.sheets.length,
+  };
+  return TAG_KIND_ORDER.flatMap((kind) => (counts[kind] === 0 ? [] : [{ kind, count: counts[kind] }]));
 }
 
 function itemCount(n: number): string {

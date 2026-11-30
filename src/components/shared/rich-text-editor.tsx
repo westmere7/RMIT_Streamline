@@ -1,16 +1,16 @@
 "use client";
 
-import { Extension, getMarkRange, Mark, mergeAttributes } from "@tiptap/core";
+import { Extension, getMarkRange, Mark, mergeAttributes, type Range } from "@tiptap/core";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import Mention from "@tiptap/extension-mention";
 import Placeholder from "@tiptap/extension-placeholder";
 import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import type { SuggestionKeyDownProps, SuggestionProps } from "@tiptap/suggestion";
-import { Bold, ExternalLink, Hash, Heading1, Heading2, Indent, Italic, Link2, List, ListChecks, ListOrdered, Loader2, Minus, Outdent, Palette, Pencil, Trash2, Underline, Users } from "lucide-react";
+import { AtSign, Bold, ChevronLeft, ChevronRight, ExternalLink, Heading1, Heading2, Indent, Italic, Link2, List, ListChecks, ListOrdered, Loader2, Minus, Outdent, Palette, Pencil, Trash2, Underline, Users } from "lucide-react";
 import * as React from "react";
 import { RICH_TEXT_COLOR_CLASSES } from "@/components/shared/rich-text";
-import { TAG_ICONS, TAG_KIND_WORDS } from "@/components/shared/tag-chip";
+import { TAG_ICONS, TAG_KIND_HEADINGS, TAG_KIND_WORDS } from "@/components/shared/tag-chip";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -44,19 +44,27 @@ export interface TagPickerOption {
   context: string | null;
 }
 
+/** What "@" browses after a category is picked: people, or one kind of thing to tag. */
+export type PickerScope = TagKind | "people";
+
 /**
- * Tagging in a composer: the "#" picker. The parent searches (it knows the
- * workspace and who is reading); the editor only says what was typed and shows
- * what came back.
+ * Tagging in a composer, in the "@" picker beside the people. The parent
+ * searches (it knows the workspace and who is reading); the editor only says
+ * what was typed and shows what came back.
  */
 export interface RichTextTagging {
-  /** What was typed after "#", or null once the picker closes. */
+  /** What was typed after "@", or null once the picker closes. */
   setQuery: (query: string | null) => void;
   options: readonly TagPickerOption[];
   /** A search is on its way: the picker says so rather than "No matches". */
   loading: boolean;
   /** The name a tag already in the text shows here (editing a posted update). */
   labelOf: (ref: TagRef) => string | null | undefined;
+  /** The categories offered before anything is typed, with how many of each (null: searched). */
+  categories: readonly { kind: TagKind; count: number | null }[];
+  /** The category being browsed, or null for everything. Back to null when the picker closes. */
+  scope: PickerScope | null;
+  setScope: (scope: PickerScope | null) => void;
 }
 
 const tagKey = (ref: TagRef) => `${ref.kind}:${ref.id}`;
@@ -93,7 +101,7 @@ export interface RichTextEditorProps {
   checklist?: boolean;
   /** Offer "@all", "@task" and "@board" in the picker, after the people. */
   groupMentions?: boolean;
-  /** Offer "#" tags. Without it a tag already in the text still shows and saves. */
+  /** Offer tags in the "@" picker, by category. Without it a tag already in the text still shows and saves. */
   tagging?: RichTextTagging | null;
 }
 
@@ -176,18 +184,18 @@ const GROUP_ROWS: User[] = GROUP_MENTIONS.map((group) => ({ id: `group:${group.k
 const isGroupRow = (person: User) => person.id.startsWith("group:");
 
 /** The picker's rows: the people who fit, then the groups whose word starts with what was typed. */
-function rankMentions(people: readonly User[], rawQuery: string, groups: boolean): User[] {
-  const found = rankPeople(people, rawQuery);
+function rankMentions(people: readonly User[], rawQuery: string, groups: boolean, limit = 6): User[] {
+  const found = rankPeople(people, rawQuery, limit);
   if (!groups) return found;
   const query = rawQuery.toLowerCase().trim();
   return [...found, ...GROUP_ROWS.filter((row) => row.displayName.startsWith(query))];
 }
 
 /** Ranks people for the "@" picker: a name that starts with what was typed comes first. */
-function rankPeople(people: readonly User[], rawQuery: string): User[] {
+function rankPeople(people: readonly User[], rawQuery: string, limit = 6): User[] {
   const query = rawQuery.toLowerCase().trim();
   const active = people.filter((person) => person.deactivatedAt === null);
-  if (!query) return active.slice(0, 6);
+  if (!query) return active.slice(0, limit);
   // Someone typing "@jun" means Jun, not the Junior Designer: a name that
   // starts with what was typed comes first, then any other name, and only
   // then a job title that happens to contain it.
@@ -203,17 +211,21 @@ function rankPeople(people: readonly User[], rawQuery: string): User[] {
     .map((person) => ({ person, rank: rank(person) }))
     .filter((entry) => entry.rank < 4)
     .sort((a, b) => a.rank - b.rank || a.person.displayName.localeCompare(b.person.displayName))
-    .slice(0, 6)
+    .slice(0, limit)
     .map((entry) => entry.person);
 }
 
-type MentionState = { items: User[]; command: (attrs: { id: string; label: string }) => void };
-type TagState = { query: string; command: (attrs: { id: string; label: string; kind: TagKind }) => void };
+type MentionState = { query: string; range: Range; command: (attrs: { id: string; label: string }) => void };
+/** A row in the "@" picker: a person, a category to browse, or something to tag. */
+type PickerRow = { type: "person"; person: User } | { type: "category"; scope: PickerScope; count: number | null } | { type: "option"; option: TagPickerOption };
+
+/** People shown before the categories, and beside what is typed: enough to reach someone quickly, few enough to keep the list short. */
+const QUICK_PEOPLE = 4;
 
 /**
- * A tag in the composer. A mention node of its own type, so the two pickers
- * and the two stored forms never meet: it is written back as {#kind:id}, and
- * its label is only what it shows here.
+ * A tag in the composer. A mention node of its own type, so the two stored
+ * forms never meet: it is written back as {#kind:id}, and its label is only
+ * what it shows here. It is put in by the "@" picker; "#" opens nothing.
  */
 const EntityTag = Mention.extend({
   name: "entityTag",
@@ -244,8 +256,6 @@ type LinkCardState = { href: string; from: number; to: number; left: number; top
 export function RichTextEditor({ value, onChange, onSubmit, people, placeholder, rows = 3, ariaLabel, testId, autoFocus, className, fill, compact = false, checklist = false, groupMentions = false, tagging = null }: RichTextEditorProps) {
   const [mention, setMention] = React.useState<MentionState | null>(null);
   const [highlighted, setHighlighted] = React.useState(0);
-  const [tag, setTag] = React.useState<TagState | null>(null);
-  const [tagHighlighted, setTagHighlighted] = React.useState(0);
   const [colorsOpen, setColorsOpen] = React.useState(false);
   const [linkOpen, setLinkOpen] = React.useState(false);
 
@@ -259,9 +269,8 @@ export function RichTextEditor({ value, onChange, onSubmit, people, placeholder,
   const groupsRef = React.useRef(groupMentions);
   const namesRef = React.useRef(mentionNames);
   const taggingRef = React.useRef(tagging);
-  const tagRef = React.useRef<TagState | null>(null);
-  const tagHighlightedRef = React.useRef(0);
-  const tagDismissedRef = React.useRef(false);
+  const rowsRef = React.useRef<readonly PickerRow[]>([]);
+  const pickRef = React.useRef<(row: PickerRow) => void>(() => undefined);
   /** Names of the tags picked here, so a tag keeps its name if the text is set again. */
   const tagLabelsRef = React.useRef(new Map<string, string>());
   // Read when the editor is created, and on any later setContent.
@@ -274,8 +283,6 @@ export function RichTextEditor({ value, onChange, onSubmit, people, placeholder,
     namesRef.current = mentionNames;
     groupsRef.current = groupMentions;
     taggingRef.current = tagging;
-    tagRef.current = tag;
-    tagHighlightedRef.current = tagHighlighted;
   });
 
   const extensions = React.useMemo(
@@ -314,7 +321,6 @@ export function RichTextEditor({ value, onChange, onSubmit, people, placeholder,
           };
         },
       }),
-      // eslint-disable-next-line react-hooks/refs -- the refs are only read inside editor event callbacks, never during render
       Mention.configure({
         HTMLAttributes: { class: MENTION_CLASS, "data-testid": "mention" },
         renderText: ({ node }) => `@${node.attrs.label ?? node.attrs.id}`,
@@ -322,12 +328,18 @@ export function RichTextEditor({ value, onChange, onSubmit, people, placeholder,
         suggestion: {
           char: "@",
           allowSpaces: true,
-          items: ({ query }) => rankMentions(peopleRef.current, query, groupsRef.current),
+          // The rows are worked out while rendering (people, categories, tags); the query and the range are what count here.
+          items: () => [],
           render: () => {
             const show = (props: SuggestionProps<User>) => {
               if (dismissedRef.current) return;
-              setMention({ items: props.items, command: props.command });
-              setHighlighted(0);
+              if (mentionRef.current?.query !== props.query) setHighlighted(0);
+              setMention({ query: props.query, range: props.range, command: props.command });
+              taggingRef.current?.setQuery(props.query);
+            };
+            const close = () => {
+              setMention(null);
+              taggingRef.current?.setQuery(null);
             };
             return {
               onStart: (props) => {
@@ -337,27 +349,35 @@ export function RichTextEditor({ value, onChange, onSubmit, people, placeholder,
               onUpdate: show,
               onExit: () => {
                 dismissedRef.current = false;
-                setMention(null);
+                close();
               },
               onKeyDown: ({ event }: SuggestionKeyDownProps) => {
                 const current = mentionRef.current;
-                if (!current || current.items.length === 0) return false;
+                const rows = rowsRef.current;
+                const scope = taggingRef.current?.scope;
+                if (!current) return false;
+                if (event.key === "Escape") {
+                  dismissedRef.current = true;
+                  close();
+                  return true;
+                }
+                // Backspace on nothing typed steps back out of a category before it takes the "@".
+                if (event.key === "Backspace" && current.query === "" && scope) {
+                  taggingRef.current?.setScope(null);
+                  setHighlighted(0);
+                  return true;
+                }
+                if (rows.length === 0) return false;
                 if (event.key === "ArrowDown") {
-                  setHighlighted((index) => (index + 1) % current.items.length);
+                  setHighlighted((index) => (index + 1) % rows.length);
                   return true;
                 }
                 if (event.key === "ArrowUp") {
-                  setHighlighted((index) => (index - 1 + current.items.length) % current.items.length);
+                  setHighlighted((index) => (index - 1 + rows.length) % rows.length);
                   return true;
                 }
                 if (event.key === "Enter" || event.key === "Tab") {
-                  const person = current.items[Math.min(highlightedRef.current, current.items.length - 1)]!;
-                  current.command({ id: person.id, label: person.displayName });
-                  return true;
-                }
-                if (event.key === "Escape") {
-                  dismissedRef.current = true;
-                  setMention(null);
+                  pickRef.current(rows[Math.min(highlightedRef.current, rows.length - 1)]!);
                   return true;
                 }
                 return false;
@@ -366,72 +386,14 @@ export function RichTextEditor({ value, onChange, onSubmit, people, placeholder,
           },
         },
       }),
-      // eslint-disable-next-line react-hooks/refs -- the refs are only read inside editor event callbacks, never during render
       EntityTag.configure({
         HTMLAttributes: { class: TAG_CLASS, "data-testid": "tag-chip-editor" },
         renderText: ({ node }) => tagText(node.attrs),
         // The attributes come merged (class, data-type, data-id, data-kind).
         renderHTML: ({ options, node }) => ["span", options.HTMLAttributes, tagText(node.attrs)],
         deleteTriggerWithBackspace: true,
-        suggestion: {
-          char: "#",
-          // Names have spaces in them. A line that runs on past a hashtag closes the picker once nothing matches (see tagListOpen).
-          allowSpaces: true,
-          items: () => [],
-          // Only in a composer that offers tags, and only where a tag can go.
-          allow: ({ state, range }) => {
-            if (!taggingRef.current) return false;
-            const type = state.schema.nodes.entityTag;
-            return !!type && !!state.doc.resolve(range.from).parent.type.contentMatch.matchType(type);
-          },
-          render: () => {
-            const show = (props: SuggestionProps<unknown, { id: string; label: string; kind: TagKind }>) => {
-              if (tagDismissedRef.current) return;
-              if (tagRef.current?.query !== props.query) setTagHighlighted(0);
-              setTag({ query: props.query, command: props.command });
-              taggingRef.current?.setQuery(props.query);
-            };
-            return {
-              onStart: (props) => {
-                tagDismissedRef.current = false;
-                show(props);
-              },
-              onUpdate: show,
-              onExit: () => {
-                tagDismissedRef.current = false;
-                setTag(null);
-                taggingRef.current?.setQuery(null);
-              },
-              onKeyDown: ({ event }: SuggestionKeyDownProps) => {
-                const current = tagRef.current;
-                const options = taggingRef.current?.options ?? [];
-                if (!current) return false;
-                if (event.key === "Escape") {
-                  tagDismissedRef.current = true;
-                  setTag(null);
-                  taggingRef.current?.setQuery(null);
-                  return true;
-                }
-                if (options.length === 0) return false;
-                if (event.key === "ArrowDown") {
-                  setTagHighlighted((index) => (index + 1) % options.length);
-                  return true;
-                }
-                if (event.key === "ArrowUp") {
-                  setTagHighlighted((index) => (index - 1 + options.length) % options.length);
-                  return true;
-                }
-                if (event.key === "Enter" || event.key === "Tab") {
-                  const option = options[Math.min(tagHighlightedRef.current, options.length - 1)]!;
-                  tagLabelsRef.current.set(tagKey(option), option.label);
-                  current.command({ id: option.id, label: option.label, kind: option.kind });
-                  return true;
-                }
-                return false;
-              },
-            };
-          },
-        },
+        // Tags are put in from the "@" picker. "#" stays a character: a hashtag is words.
+        suggestion: { char: "#", allow: () => false, items: () => [] },
       }),
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps -- placeholder is fixed for the life of a composer
@@ -597,38 +559,78 @@ export function RichTextEditor({ value, onChange, onSubmit, people, placeholder,
     setLinkCard(null);
   };
 
-  const chooseMention = (person: User) => {
-    mention?.command({ id: person.id, label: person.displayName });
-    setMention(null);
-  };
-
-  const chooseTag = (option: TagPickerOption) => {
-    tagLabelsRef.current.set(tagKey(option), option.label);
-    tag?.command({ id: option.id, label: option.label, kind: option.kind });
-    setTag(null);
-  };
-
-  /** The toolbar's Tag button: types the "#" that opens the picker, after a space if the word before needs one. */
-  const startTag = () => {
+  /** The toolbar's @ button: types the "@" that opens the picker, after a space if the word before needs one. */
+  const startPicker = () => {
     if (!editor) return;
     const { from } = editor.state.selection;
     const before = from > 1 ? editor.state.doc.textBetween(from - 1, from, " ", " ") : "";
-    editor.chain().focus().insertContent(before && !/\s/.test(before) ? " #" : "#").run();
+    editor.chain().focus().insertContent(before && !/\s/.test(before) ? " @" : "@").run();
   };
 
-  const tagOptions = tagging?.options ?? [];
-  // Open while there is something to show or still to come. A hashtag in a
-  // sentence ("#RMITGrad2027 was great") runs on past the first space; once it
-  // has and nothing matches, it is words, not a tag, and the picker steps aside.
-  const tagListOpen = !!tagging && !!tag && (tagOptions.length > 0 || tagging.loading || !/\s/.test(tag.query));
+  const setScope = (scope: PickerScope | null) => {
+    tagging?.setScope(scope);
+    setHighlighted(0);
+  };
+
+  const pick = (row: PickerRow) => {
+    if (!mention) return;
+    if (row.type === "category") return setScope(row.scope);
+    if (row.type === "person") {
+      mention.command({ id: row.person.id, label: row.person.displayName });
+      setMention(null);
+      return;
+    }
+    const { option } = row;
+    tagLabelsRef.current.set(tagKey(option), option.label);
+    editor
+      ?.chain()
+      .focus()
+      .insertContentAt(mention.range, [
+        { type: "entityTag", attrs: { id: option.id, label: option.label, kind: option.kind } },
+        { type: "text", text: " " },
+      ])
+      .run();
+    setMention(null);
+  };
+
+  // The rows. Without tagging: the people who fit. With it, before anything is
+  // typed: a few people, then the categories; typed: a few people, then a few
+  // of each kind; inside a category: that alone.
+  const scope = tagging ? tagging.scope : null;
+  const query = mention?.query ?? "";
+  const activePeople = people.filter((person) => person.deactivatedAt === null).length;
+  const pickerRows: PickerRow[] = (() => {
+    if (!mention) return [];
+    const person = (p: User): PickerRow => ({ type: "person", person: p });
+    if (!tagging || scope === "people") return rankMentions(people, query, groupMentions, tagging ? people.length : 6).map(person);
+    if (scope) return tagging.options.map((option): PickerRow => ({ type: "option", option }));
+    // "@all", "@task" and "@board" come up when typed; before that they wait under People.
+    const quick = rankMentions(people, query, groupMentions && query.trim() !== "", QUICK_PEOPLE).map(person);
+    if (query.trim() === "") {
+      return [
+        ...quick,
+        ...(activePeople > 0 ? [{ type: "category", scope: "people", count: activePeople } satisfies PickerRow] : []),
+        ...tagging.categories.map((category): PickerRow => ({ type: "category", scope: category.kind, count: category.count })),
+      ];
+    }
+    return [...quick, ...tagging.options.map((option): PickerRow => ({ type: "option", option }))];
+  })();
+  React.useLayoutEffect(() => {
+    rowsRef.current = pickerRows;
+    pickRef.current = pick;
+  });
+  const pickerLoading = !!tagging?.loading && !!mention && scope !== "people";
+  // Open while there is something to show or still to come. An "@" in a
+  // sentence runs on past the first space; once nothing fits, it is words.
+  const pickerOpen = !!mention && (pickerRows.length > 0 || pickerLoading || !!scope);
 
   /**
    * The picker opens above the box, unless whatever scrolls around the box
    * would cut it off there (a description at the top of a panel): then below.
    */
   const [mentionBelow, setMentionBelow] = React.useState(false);
-  const mentionOpen = (!!mention && mention.items.length > 0) || tagListOpen;
-  const mentionCount = tagListOpen ? Math.max(2, tagOptions.length + 1) : (mention?.items.length ?? 0);
+  const mentionOpen = pickerOpen;
+  const mentionCount = Math.max(2, pickerRows.length + (scope ? 1 : 0));
   React.useLayoutEffect(() => {
     if (!mentionOpen) return;
     const root = rootRef.current;
@@ -692,9 +694,9 @@ export function RichTextEditor({ value, onChange, onSubmit, people, placeholder,
           </PopoverAnchor>
           {editor && linkOpen && <LinkPopover editor={editor} onClose={() => setLinkOpen(false)} />}
         </Popover>
-        {tagging && (
-          <ToolButton label="Tag" onClick={startTag} testId="format-tag">
-            <Hash className="size-3.5" />
+        {(people.length > 0 || tagging) && (
+          <ToolButton label={tagging ? "Mention or tag" : "Mention"} onClick={startPicker} testId="format-mention">
+            <AtSign className="size-3.5" />
           </ToolButton>
         )}
         <ToolButton label="Separator" onClick={() => editor?.chain().focus().setHorizontalRule().run()} testId="format-rule">
@@ -789,88 +791,122 @@ export function RichTextEditor({ value, onChange, onSubmit, people, placeholder,
           </button>
         </div>
       )}
-      {tagListOpen && tag && (
-        <TagPickerList
-          options={tagOptions}
-          loading={!!tagging?.loading}
-          highlighted={Math.min(tagHighlighted, Math.max(0, tagOptions.length - 1))}
+      {pickerOpen && (
+        <Picker
+          rows={pickerRows}
+          scope={scope}
+          loading={pickerLoading}
+          highlighted={Math.min(highlighted, Math.max(0, pickerRows.length - 1))}
           below={mentionBelow}
-          onHighlight={setTagHighlighted}
-          onChoose={chooseTag}
+          onHighlight={setHighlighted}
+          onPick={pick}
+          onBack={() => setScope(null)}
         />
-      )}
-      {!tagListOpen && mention && mention.items.length > 0 && (
-        <ul
-          className={cn("absolute right-0 left-0 z-30 max-h-56 overflow-y-auto rounded-xl border border-border/70 bg-popover p-1 shadow-lg", mentionBelow ? "top-full mt-1" : "bottom-full mb-1")}
-          role="listbox"
-          aria-label="People to mention"
-          data-testid="mention-list"
-        >
-          {mention.items.map((person, index) => (
-            <li key={person.id}>
-              <button
-                type="button"
-                role="option"
-                aria-selected={index === highlighted}
-                onMouseDown={(event) => {
-                  // Choosing must not blur the editor first.
-                  event.preventDefault();
-                  chooseMention(person);
-                }}
-                // Deliberately mousemove, not mouseenter: the list opens under
-                // wherever the cursor was left, and an idle mouse must not steal
-                // the highlight from the keyboard.
-                onMouseMove={() => setHighlighted(index)}
-                className={cn("flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13px]", index === highlighted ? "bg-accent" : "hover:bg-accent/60")}
-              >
-                {isGroupRow(person) ? (
-                  <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary/12 text-primary" aria-hidden>
-                    <Users className="size-3" />
-                  </span>
-                ) : (
-                  <UserAvatar user={person} size="xs" tooltip={false} />
-                )}
-                <span className="min-w-0 flex-1 truncate">{person.displayName}</span>
-                {person.jobTitle && <span className="hidden truncate text-2xs text-muted-foreground sm:block">{person.jobTitle}</span>}
-              </button>
-            </li>
-          ))}
-        </ul>
       )}
     </div>
   );
 }
 
-/** The "#" picker: rows grouped by kind, and a line saying a search is on its way. */
-function TagPickerList({ options, loading, highlighted, below, onHighlight, onChoose }: { options: readonly TagPickerOption[]; loading: boolean; highlighted: number; below: boolean; onHighlight: (index: number) => void; onChoose: (option: TagPickerOption) => void }) {
+const SCOPE_HEADINGS: Record<PickerScope, string> = { people: "People", ...TAG_KIND_HEADINGS };
+
+/**
+ * The "@" picker: people first, then categories (before anything is typed) or
+ * things to tag grouped by kind, and a line saying a search is on its way.
+ * Inside a category, a back row and that alone.
+ */
+function Picker({
+  rows,
+  scope,
+  loading,
+  highlighted,
+  below,
+  onHighlight,
+  onPick,
+  onBack,
+}: {
+  rows: readonly PickerRow[];
+  scope: PickerScope | null;
+  loading: boolean;
+  highlighted: number;
+  below: boolean;
+  onHighlight: (index: number) => void;
+  onPick: (row: PickerRow) => void;
+  onBack: () => void;
+}) {
+  const rowClass = (index: number) => cn("flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13px]", index === highlighted ? "bg-accent" : "hover:bg-accent/60");
+  // Choosing must not blur the editor first. Deliberately mousemove, not
+  // mouseenter: the list opens under wherever the cursor was left, and an idle
+  // mouse must not steal the highlight from the keyboard.
+  const handlers = (row: PickerRow, index: number) => ({
+    onMouseDown: (event: React.MouseEvent) => {
+      event.preventDefault();
+      onPick(row);
+    },
+    onMouseMove: () => onHighlight(index),
+  });
   return (
     <div
       className={cn("absolute right-0 left-0 z-30 max-h-72 overflow-y-auto rounded-xl border border-border/70 bg-popover p-1 shadow-lg", below ? "top-full mt-1" : "bottom-full mb-1")}
       role="listbox"
-      aria-label="Things to tag"
+      aria-label="People and things to tag"
       aria-busy={loading || undefined}
-      data-testid="tag-list"
+      data-testid="mention-list"
+      data-scope={scope ?? undefined}
     >
-      {options.map((option, index) => {
+      {scope && (
+        <button
+          type="button"
+          onMouseDown={(event) => {
+            event.preventDefault();
+            onBack();
+          }}
+          className="flex w-full items-center gap-1 rounded-lg px-1.5 py-1 text-left text-2xs font-medium text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+          data-testid="tag-scope-back"
+        >
+          <ChevronLeft className="size-3.5" aria-hidden /> {SCOPE_HEADINGS[scope]}
+        </button>
+      )}
+      {rows.map((row, index) => {
+        const previous = rows[index - 1];
+        // A line between the people and what follows them, when nothing else heads it.
+        const rule = !scope && previous?.type === "person" && row.type === "category";
+        if (row.type === "person") {
+          const { person } = row;
+          return (
+            <button key={person.id} type="button" role="option" aria-selected={index === highlighted} data-testid="mention-option" {...handlers(row, index)} className={rowClass(index)}>
+              {isGroupRow(person) ? (
+                <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary/12 text-primary" aria-hidden>
+                  <Users className="size-3" />
+                </span>
+              ) : (
+                <UserAvatar user={person} size="xs" tooltip={false} />
+              )}
+              <span className="min-w-0 flex-1 truncate">{person.displayName}</span>
+              {person.jobTitle && <span className="hidden truncate text-2xs text-muted-foreground sm:block">{person.jobTitle}</span>}
+            </button>
+          );
+        }
+        if (row.type === "category") {
+          const Icon = row.scope === "people" ? Users : TAG_ICONS[row.scope];
+          return (
+            <React.Fragment key={`category:${row.scope}`}>
+              {rule && <div aria-hidden className="mx-2 my-1 h-px bg-border/70" />}
+              <button type="button" role="option" aria-selected={index === highlighted} data-testid="tag-category" data-kind={row.scope} {...handlers(row, index)} className={rowClass(index)}>
+                <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="min-w-0 flex-1 truncate">{SCOPE_HEADINGS[row.scope]}</span>
+                {row.count !== null && <span className="text-2xs text-muted-foreground tabular-nums">{row.count}</span>}
+                <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+              </button>
+            </React.Fragment>
+          );
+        }
+        const { option } = row;
         const Icon = TAG_ICONS[option.kind];
-        const heading = index === 0 || options[index - 1]!.kind !== option.kind;
+        const heading = !scope && (previous?.type !== "option" || previous.option.kind !== option.kind);
         return (
           <React.Fragment key={`${option.kind}:${option.id}`}>
-            {heading && <div className="px-2 pt-1.5 pb-0.5 text-2xs font-medium text-muted-foreground">{option.kind === "asset" ? "Assets on this task" : option.kind === "block" ? "Blocks on this task" : `${TAG_KIND_WORDS[option.kind]}s`}</div>}
-            <button
-              type="button"
-              role="option"
-              aria-selected={index === highlighted}
-              data-testid="tag-option"
-              data-kind={option.kind}
-              onMouseDown={(event) => {
-                // Choosing must not blur the editor first.
-                event.preventDefault();
-                onChoose(option);
-              }}
-              onMouseMove={() => onHighlight(index)}
-              className={cn("flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13px]", index === highlighted ? "bg-accent" : "hover:bg-accent/60")}
-            >
+            {heading && <div className="px-2 pt-1.5 pb-0.5 text-2xs font-medium text-muted-foreground">{TAG_KIND_HEADINGS[option.kind]}</div>}
+            <button type="button" role="option" aria-selected={index === highlighted} data-testid="tag-option" data-kind={option.kind} {...handlers(row, index)} className={rowClass(index)}>
               <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
               <span className="min-w-0 flex-1 truncate">{option.label}</span>
               {option.context && <span className="hidden max-w-[45%] truncate text-2xs text-muted-foreground sm:block">{option.context}</span>}
@@ -883,7 +919,7 @@ function TagPickerList({ options, loading, highlighted, below, onHighlight, onCh
           <Loader2 className="size-3.5 animate-spin" aria-hidden /> Searching…
         </div>
       ) : (
-        options.length === 0 && (
+        rows.length === 0 && (
           <div className="px-2 py-1.5 text-2xs text-muted-foreground" data-testid="tag-list-empty">
             No matches
           </div>
