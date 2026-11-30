@@ -18,6 +18,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.180.1",
+    date: "2026-11-30",
+    title: "Tidier composer toolbar",
+    changes: [
+      "The update toolbar fits on one row. Headings, lists and the rest are in small menus.",
+      "The @ menu opens on whichever side has more room and can be taller. It also scrolls to follow the arrow keys.",
+    ],
+  },
+  {
     version: "0.180.0",
     date: "2026-11-30",
     title: "One @ for people and tags",

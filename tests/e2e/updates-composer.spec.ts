@@ -65,6 +65,7 @@ test.describe("writing an update", () => {
     await expect(page.getByTestId("format-bold")).toHaveAttribute("aria-pressed", "true");
 
     await composer(page).fill("Heading here");
+    await page.getByTestId("format-heading-menu").click();
     await page.getByTestId("format-h1").click();
     await expect(composer(page).locator("h1")).toHaveText("Heading here");
 
@@ -73,6 +74,7 @@ test.describe("writing an update", () => {
     await composer(page).press("Enter");
     await page.keyboard.type("two");
     await composer(page).selectText();
+    await page.getByTestId("format-list-menu").click();
     await page.getByTestId("format-numbers").click();
     await expect(composer(page).locator("ol li")).toHaveCount(2);
 
@@ -142,6 +144,7 @@ test.describe("writing an update", () => {
   test("what was written is what is shown", async ({ page }) => {
     await composer(page).click();
     await page.keyboard.type("Cover plan");
+    await page.getByTestId("format-heading-menu").click();
     await page.getByTestId("format-h1").click();
     await composer(page).press("End");
     await composer(page).press("Enter");

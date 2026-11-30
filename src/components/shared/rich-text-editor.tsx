@@ -7,7 +7,7 @@ import Placeholder from "@tiptap/extension-placeholder";
 import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import type { SuggestionKeyDownProps, SuggestionProps } from "@tiptap/suggestion";
-import { AtSign, Bold, ChevronLeft, ChevronRight, ExternalLink, Heading1, Heading2, Indent, Italic, Link2, List, ListChecks, ListOrdered, Loader2, Minus, Outdent, Palette, Pencil, Trash2, Underline, Users } from "lucide-react";
+import { AtSign, Bold, ChevronLeft, ChevronRight, Ellipsis, ExternalLink, Heading, Heading1, Heading2, Indent, Italic, Link2, List, ListChecks, ListOrdered, Loader2, Minus, Outdent, Palette, Pencil, Trash2, Underline, Users } from "lucide-react";
 import * as React from "react";
 import { RICH_TEXT_COLOR_CLASSES } from "@/components/shared/rich-text";
 import { TAG_ICONS, TAG_KIND_HEADINGS, TAG_KIND_WORDS } from "@/components/shared/tag-chip";
@@ -219,6 +219,9 @@ type MentionState = { query: string; range: Range; command: (attrs: { id: string
 /** A row in the "@" picker: a person, a category to browse, or something to tag. */
 type PickerRow = { type: "person"; person: User } | { type: "category"; scope: PickerScope; count: number | null } | { type: "option"; option: TagPickerOption };
 
+/** The tallest the "@" picker grows, where there is room for it. */
+const PICKER_MAX_HEIGHT = 420;
+
 /** People shown before the categories, and beside what is typed: enough to reach someone quickly, few enough to keep the list short. */
 const QUICK_PEOPLE = 4;
 
@@ -256,7 +259,23 @@ type LinkCardState = { href: string; from: number; to: number; left: number; top
 export function RichTextEditor({ value, onChange, onSubmit, people, placeholder, rows = 3, ariaLabel, testId, autoFocus, className, fill, compact = false, checklist = false, groupMentions = false, tagging = null }: RichTextEditorProps) {
   const [mention, setMention] = React.useState<MentionState | null>(null);
   const [highlighted, setHighlighted] = React.useState(0);
-  const [colorsOpen, setColorsOpen] = React.useState(false);
+  // One toolbar menu open at a time: the headings, the lists, the colours, or the rest.
+  const [menu, setMenu] = React.useState<"heading" | "list" | "color" | "more" | null>(null);
+  const toolbarRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (!menu) return;
+    const away = (event: MouseEvent) => {
+      if (!toolbarRef.current?.contains(event.target as Node)) setMenu(null);
+    };
+    document.addEventListener("mousedown", away);
+    return () => document.removeEventListener("mousedown", away);
+  }, [menu]);
+  const toggleMenu = (which: NonNullable<typeof menu>) => setMenu((open) => (open === which ? null : which));
+  /** A menu's choice: done, and the menu closes. */
+  const run = (action: () => void) => () => {
+    action();
+    setMenu(null);
+  };
   const [linkOpen, setLinkOpen] = React.useState(false);
 
   // The extensions are created once, so anything they call goes through a ref.
@@ -628,7 +647,7 @@ export function RichTextEditor({ value, onChange, onSubmit, people, placeholder,
    * The picker opens above the box, unless whatever scrolls around the box
    * would cut it off there (a description at the top of a panel): then below.
    */
-  const [mentionBelow, setMentionBelow] = React.useState(false);
+  const [placement, setPlacement] = React.useState<{ below: boolean; maxHeight: number }>({ below: false, maxHeight: PICKER_MAX_HEIGHT });
   const mentionOpen = pickerOpen;
   const mentionCount = Math.max(2, pickerRows.length + (scope ? 1 : 0));
   React.useLayoutEffect(() => {
@@ -645,45 +664,71 @@ export function RichTextEditor({ value, onChange, onSubmit, people, placeholder,
       top = Math.max(top, r.top);
       bottom = Math.min(bottom, r.bottom);
     }
-    const needed = Math.min(224, mentionCount * 34 + 10) + 8;
+    // Above when it all fits there; otherwise the side with more room, as tall as that side allows.
+    const needed = Math.min(PICKER_MAX_HEIGHT, mentionCount * 34 + 10) + 8;
     const above = box.top - top;
     const below = bottom - box.bottom;
-    setMentionBelow(above < needed && below > above);
+    const goBelow = above < needed && below > above;
+    const room = (goBelow ? below : above) - 12;
+    setPlacement({ below: goBelow, maxHeight: Math.max(160, Math.min(PICKER_MAX_HEIGHT, room)) });
   }, [mentionOpen, mentionCount]);
 
   return (
     <div ref={rootRef} className={cn("rich-text-editor relative", fill && "flex min-h-0 flex-col", className)} style={compact ? ({ "--rte-min-height": "2.5rem" } as React.CSSProperties) : undefined} data-compact={compact || undefined}>
       <div className={cn("overflow-hidden rounded-lg border border-border bg-card transition-[border-color,box-shadow] duration-150 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20", fill && "flex min-h-0 flex-1 flex-col")}>
-      <div className={cn("flex flex-wrap items-center gap-0.5 border-b border-border/60 bg-surface/50 px-1.5 py-1", fill && "shrink-0", compact && "hidden")} role="toolbar" aria-label="Formatting">
+      {/* One row: what is used most stands on its own, the rest folds into small menus. */}
+      <div
+        ref={toolbarRef}
+        className={cn("flex flex-wrap items-center gap-0.5 border-b border-border/60 bg-surface/50 px-1.5 py-1", fill && "shrink-0", compact && "hidden")}
+        role="toolbar"
+        aria-label="Formatting"
+      >
         <ToolButton label="Bold" pressed={state.bold} onClick={() => editor?.chain().focus().toggleBold().run()} testId="format-bold">
           <Bold className="size-3.5" />
         </ToolButton>
         <ToolButton label="Italic" pressed={state.italic} onClick={() => editor?.chain().focus().toggleItalic().run()} testId="format-italic">
           <Italic className="size-3.5" />
         </ToolButton>
-        {/* The three sizes. Body is neither of them pressed, so it needs no
-            button of its own: pressing the one that is on turns it back. */}
-        <ToolButton label="Heading" pressed={state.h1} onClick={() => editor?.chain().focus().toggleHeading({ level: 1 }).run()} testId="format-h1">
-          <Heading1 className="size-3.5" />
-        </ToolButton>
-        <ToolButton label="Subheading" pressed={state.h2} onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()} testId="format-h2">
-          <Heading2 className="size-3.5" />
-        </ToolButton>
         <ToolButton label="Underline" pressed={state.underline} onClick={() => editor?.chain().focus().toggleUnderline().run()} testId="format-underline">
           <Underline className="size-3.5" />
         </ToolButton>
-        <span aria-hidden className="mx-0.5 h-4 w-px bg-border/70" />
-        <ToolButton label="Bulleted list" pressed={state.bullets} onClick={() => editor?.chain().focus().toggleBulletList().run()} testId="format-bullets">
-          <List className="size-3.5" />
-        </ToolButton>
-        <ToolButton label="Numbered list" pressed={state.numbers} onClick={() => editor?.chain().focus().toggleOrderedList().run()} testId="format-numbers">
-          <ListOrdered className="size-3.5" />
-        </ToolButton>
-        {checklist && (
-          <ToolButton label="Checklist" pressed={state.tasks} onClick={() => editor?.chain().focus().toggleTaskList().run()} testId="format-checklist">
-            <ListChecks className="size-3.5" />
+        <ToolMenu
+          open={menu === "heading"}
+          trigger={
+            <ToolButton label="Heading" pressed={state.h1 || state.h2 || menu === "heading"} onClick={() => toggleMenu("heading")} testId="format-heading-menu">
+              {state.h2 ? <Heading2 className="size-3.5" /> : state.h1 ? <Heading1 className="size-3.5" /> : <Heading className="size-3.5" />}
+            </ToolButton>
+          }
+        >
+          {/* Body is neither of them pressed: pressing the one that is on turns it back. */}
+          <ToolButton label="Heading" pressed={state.h1} onClick={run(() => editor?.chain().focus().toggleHeading({ level: 1 }).run())} testId="format-h1">
+            <Heading1 className="size-3.5" />
           </ToolButton>
-        )}
+          <ToolButton label="Subheading" pressed={state.h2} onClick={run(() => editor?.chain().focus().toggleHeading({ level: 2 }).run())} testId="format-h2">
+            <Heading2 className="size-3.5" />
+          </ToolButton>
+        </ToolMenu>
+        <ToolMenu
+          open={menu === "list"}
+          trigger={
+            <ToolButton label="List" pressed={state.bullets || state.numbers || state.tasks || menu === "list"} onClick={() => toggleMenu("list")} testId="format-list-menu">
+              {state.numbers ? <ListOrdered className="size-3.5" /> : state.tasks ? <ListChecks className="size-3.5" /> : <List className="size-3.5" />}
+            </ToolButton>
+          }
+        >
+          <ToolButton label="Bulleted list" pressed={state.bullets} onClick={run(() => editor?.chain().focus().toggleBulletList().run())} testId="format-bullets">
+            <List className="size-3.5" />
+          </ToolButton>
+          <ToolButton label="Numbered list" pressed={state.numbers} onClick={run(() => editor?.chain().focus().toggleOrderedList().run())} testId="format-numbers">
+            <ListOrdered className="size-3.5" />
+          </ToolButton>
+          {checklist && (
+            <ToolButton label="Checklist" pressed={state.tasks} onClick={run(() => editor?.chain().focus().toggleTaskList().run())} testId="format-checklist">
+              <ListChecks className="size-3.5" />
+            </ToolButton>
+          )}
+        </ToolMenu>
+        <span aria-hidden className="mx-0.5 h-4 w-px bg-border/70" />
         <Popover open={linkOpen} onOpenChange={setLinkOpen}>
           <PopoverAnchor asChild>
             <span className="inline-flex">
@@ -699,56 +744,66 @@ export function RichTextEditor({ value, onChange, onSubmit, people, placeholder,
             <AtSign className="size-3.5" />
           </ToolButton>
         )}
-        <ToolButton label="Separator" onClick={() => editor?.chain().focus().setHorizontalRule().run()} testId="format-rule">
-          <Minus className="size-3.5" />
-        </ToolButton>
-        <span aria-hidden className="mx-0.5 h-4 w-px bg-border/70" />
-        {/* Tab and Shift-Tab do the same thing; these are here because nothing
-            about a toolbar says that Tab is a formatting key. */}
-        <ToolButton label="Move out" onClick={() => editor?.commands.keyboardShortcut("Shift-Tab")} testId="format-outdent">
-          <Outdent className="size-3.5" />
-        </ToolButton>
-        <ToolButton label="Move in" pressed={state.indent > 0} onClick={() => editor?.commands.keyboardShortcut("Tab")} testId="format-indent">
-          <Indent className="size-3.5" />
-        </ToolButton>
-        <span aria-hidden className="mx-0.5 h-4 w-px bg-border/70" />
-        <div className="relative">
-          <ToolButton label="Colour" onClick={() => setColorsOpen((open) => !open)} testId="format-color" pressed={colorsOpen || !!state.color}>
-            <Palette className="size-3.5" />
-          </ToolButton>
-          {colorsOpen && (
-            <div className="absolute top-full left-0 z-20 mt-1 flex items-center gap-1 rounded-lg border border-border/70 bg-popover p-1.5 shadow-lg" data-testid="color-palette">
-              {RICH_TEXT_COLORS.map((color) => (
-                <button
-                  key={color}
-                  type="button"
-                  aria-label={color}
-                  aria-pressed={state.color === color}
-                  data-testid={`color-${color}`}
-                  onClick={() => {
-                    setColorsOpen(false);
-                    editor?.chain().focus().setMark("textColor", { color }).run();
-                  }}
-                  className={cn(
-                    "size-4 rounded-full ring-offset-1 ring-offset-popover transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-ring",
-                    SWATCHES[color],
-                    state.color === color && "ring-2 ring-ring",
-                  )}
-                />
-              ))}
+        <ToolMenu
+          open={menu === "color"}
+          trigger={
+            <ToolButton label="Colour" onClick={() => toggleMenu("color")} testId="format-color" pressed={menu === "color" || !!state.color}>
+              <Palette className="size-3.5" />
+            </ToolButton>
+          }
+        >
+          <div className="flex items-center gap-1 px-0.5" data-testid="color-palette">
+            {RICH_TEXT_COLORS.map((color) => (
               <button
+                key={color}
                 type="button"
-                aria-label="No colour"
-                data-testid="color-none"
+                aria-label={color}
+                aria-pressed={state.color === color}
+                data-testid={`color-${color}`}
                 onClick={() => {
-                  setColorsOpen(false);
-                  editor?.chain().focus().unsetMark("textColor").run();
+                  setMenu(null);
+                  editor?.chain().focus().setMark("textColor", { color }).run();
                 }}
-                className="size-4 rounded-full border border-border bg-transparent transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-ring"
+                className={cn(
+                  "size-4 rounded-full ring-offset-1 ring-offset-popover transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-ring",
+                  SWATCHES[color],
+                  state.color === color && "ring-2 ring-ring",
+                )}
               />
-            </div>
-          )}
-        </div>
+            ))}
+            <button
+              type="button"
+              aria-label="No colour"
+              data-testid="color-none"
+              onClick={() => {
+                setMenu(null);
+                editor?.chain().focus().unsetMark("textColor").run();
+              }}
+              className="size-4 rounded-full border border-border bg-transparent transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-ring"
+            />
+          </div>
+        </ToolMenu>
+        <ToolMenu
+          open={menu === "more"}
+          align="end"
+          trigger={
+            <ToolButton label="More" pressed={menu === "more" || state.indent > 0} onClick={() => toggleMenu("more")} testId="format-more">
+              <Ellipsis className="size-3.5" />
+            </ToolButton>
+          }
+        >
+          {/* Tab and Shift-Tab do the same thing; these are here because nothing
+              about a toolbar says that Tab is a formatting key. */}
+          <ToolButton label="Move out" onClick={run(() => editor?.commands.keyboardShortcut("Shift-Tab"))} testId="format-outdent">
+            <Outdent className="size-3.5" />
+          </ToolButton>
+          <ToolButton label="Move in" pressed={state.indent > 0} onClick={run(() => editor?.commands.keyboardShortcut("Tab"))} testId="format-indent">
+            <Indent className="size-3.5" />
+          </ToolButton>
+          <ToolButton label="Separator" onClick={run(() => editor?.chain().focus().setHorizontalRule().run())} testId="format-rule">
+            <Minus className="size-3.5" />
+          </ToolButton>
+        </ToolMenu>
       </div>
 
       <div ref={contentRef} className={cn("relative", fill && "scrollbar-thin min-h-0 flex-1 overflow-y-auto")} onMouseOver={onContentMouseOver} onMouseLeave={onContentMouseLeave}>
@@ -797,7 +852,8 @@ export function RichTextEditor({ value, onChange, onSubmit, people, placeholder,
           scope={scope}
           loading={pickerLoading}
           highlighted={Math.min(highlighted, Math.max(0, pickerRows.length - 1))}
-          below={mentionBelow}
+          below={placement.below}
+          maxHeight={placement.maxHeight}
           onHighlight={setHighlighted}
           onPick={pick}
           onBack={() => setScope(null)}
@@ -820,6 +876,7 @@ function Picker({
   loading,
   highlighted,
   below,
+  maxHeight,
   onHighlight,
   onPick,
   onBack,
@@ -829,6 +886,7 @@ function Picker({
   loading: boolean;
   highlighted: number;
   below: boolean;
+  maxHeight: number;
   onHighlight: (index: number) => void;
   onPick: (row: PickerRow) => void;
   onBack: () => void;
@@ -844,9 +902,16 @@ function Picker({
     },
     onMouseMove: () => onHighlight(index),
   });
+  // The highlighted row stays in view as the arrow keys move past the edge of the list.
+  const listRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    listRef.current?.querySelector('[role="option"][aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [highlighted, rows.length]);
   return (
     <div
-      className={cn("absolute right-0 left-0 z-30 max-h-72 overflow-y-auto rounded-xl border border-border/70 bg-popover p-1 shadow-lg", below ? "top-full mt-1" : "bottom-full mb-1")}
+      ref={listRef}
+      style={{ maxHeight }}
+      className={cn("scrollbar-thin absolute right-0 left-0 z-30 overflow-y-auto overscroll-contain rounded-xl border border-border/70 bg-popover p-1 shadow-lg", below ? "top-full mt-1" : "bottom-full mb-1")}
       role="listbox"
       aria-label="People and things to tag"
       aria-busy={loading || undefined}
@@ -887,7 +952,7 @@ function Picker({
           );
         }
         if (row.type === "category") {
-          const Icon = row.scope === "people" ? Users : TAG_ICONS[row.scope];
+          const Icon = row.scope === "people" ? AtSign : TAG_ICONS[row.scope];
           return (
             <React.Fragment key={`category:${row.scope}`}>
               {rule && <div aria-hidden className="mx-2 my-1 h-px bg-border/70" />}
@@ -1046,6 +1111,20 @@ function LinkPopover({ editor, onClose }: { editor: Editor; onClose: () => void 
         </div>
       </div>
     </PopoverContent>
+  );
+}
+
+/** A toolbar button that opens a small row of more buttons under it. */
+function ToolMenu({ open, trigger, align = "start", children }: { open: boolean; trigger: React.ReactNode; align?: "start" | "end"; children: React.ReactNode }) {
+  return (
+    <div className="relative">
+      {trigger}
+      {open && (
+        <div role="group" className={cn("absolute top-full z-20 mt-1 flex items-center gap-0.5 rounded-lg border border-border/70 bg-popover p-1 shadow-lg", align === "end" ? "right-0" : "left-0")}>
+          {children}
+        </div>
+      )}
+    </div>
   );
 }
 
