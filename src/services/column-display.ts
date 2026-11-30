@@ -64,7 +64,8 @@ export function displayValue(column: BoardColumn, value: ColumnValue | undefined
     case "CHECKBOX":
       return value.checked ? "Checked" : "Unchecked";
     case "LINK":
-      return value.url || null;
+      // An in-app link by its kind alone: its name is the reader's to look up, not an export's to carry.
+      return value.target ? `#${value.target.kind}` : value.url || null;
     case "TAGS":
       return value.tags.join(", ") || null;
     case "STAKEHOLDER":

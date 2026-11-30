@@ -18,6 +18,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.181.0",
+    date: "2026-11-30",
+    title: "Links to things in the app",
+    changes: [
+      "A Links cell can now point to a task, board, team, tracker, sheet, asset or block instead of a web address. Choose In the app, then pick a category or search.",
+      "The cell shows the current name, and clicking it opens the item. Anyone who can't open it sees a locked chip with only its kind.",
+    ],
+  },
+  {
     version: "0.180.1",
     date: "2026-11-30",
     title: "Tidier composer toolbar",

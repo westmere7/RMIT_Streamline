@@ -92,6 +92,15 @@ async function setUp(db: SupabaseClient): Promise<Fixture> {
   for (const [i, name] of ["Kit banner", "Kit flyer"].entries()) await one(db.from("item_assets").insert({ item_id: task.id, board_id: shared.id, name, block_id: blockId, block_name: "E2E Tag kit", position: 10 + i, created_by: admin.id }).select("id").single());
   const hiddenBlockId = randomUUID();
   await one(db.from("item_assets").insert({ item_id: hidden.id, board_id: secretBoard.id, name: `${SECRET} line`, block_id: hiddenBlockId, block_name: `${SECRET} kit`, created_by: admin.id }).select("id").single());
+  // A Links cell on the shared task pointing at the kept board.
+  const linkColumn = await one(db.from("board_columns").insert({ board_id: shared.id, name: "E2E Tag link", type: "LINK", settings: { kind: "none" }, position: 9999, width: 170 }).select("id").single());
+  await one(
+    db
+      .from("item_column_values")
+      .insert({ item_id: task.id, column_id: linkColumn.id, value_json: { type: "LINK", url: "", text: null, target: { kind: "board", id: secretBoard.id } } })
+      .select("id")
+      .single(),
+  );
   const older = await one(db.from("comments").insert({ item_id: task.id, author_id: admin.id, body: `Earlier: {#block:${hiddenBlockId}}`, created_at: new Date(Date.now() - 3_600_000).toISOString() }).select("id").single());
   // Jun may write on the shared board (to try the picker), and on nothing kept.
   const junId = (await one(db.from("profiles").select("id").eq("email", "jun@rmit.local").single())).id as string;
@@ -109,6 +118,7 @@ async function tearDown(db: SupabaseClient) {
     await db.from("comments").delete().in("item_id", tasks.map((t) => t.id));
     await db.from("items").delete().in("id", tasks.map((t) => t.id));
   }
+  await db.from("board_columns").delete().eq("name", "E2E Tag link");
   await db.from("trackers").delete().eq("name", `${SECRET} tracker`);
   await db.from("boards").delete().in("slug", ["e2e-tag-secret-board", "e2e-tag-private-board"]);
   await db.from("teams").delete().eq("name", `${SECRET} team`);
@@ -187,17 +197,17 @@ test("tags in an update open for those who may see them and stay locked, unnamed
     expect(body).not.toContain(SECRET);
 
     // The admin may open every one of them, and sees their names: the older update's block too.
-    const chips = page.getByTestId("tag-chip");
+    const chips = page.getByTestId("comment").getByTestId("tag-chip");
     await expect(chips).toHaveCount(9, { timeout: 20_000 });
-    await expect(page.locator('[data-testid="tag-chip"][data-state="open"]')).toHaveCount(9, { timeout: 20_000 });
-    const keptBlock = page.locator(`[data-testid="tag-chip"][data-kind="block"][href]`);
+    await expect(page.locator('[data-testid="comment"] [data-testid="tag-chip"][data-state="open"]')).toHaveCount(9, { timeout: 20_000 });
+    const keptBlock = page.locator(`[data-testid="comment"] [data-testid="tag-chip"][data-kind="block"][href]`);
     await expect(keptBlock).toHaveText(`${SECRET} kit`);
     await expect(keptBlock).toHaveAttribute("href", /tab=assets/);
-    await expect(page.locator('[data-testid="tag-chip"][data-kind="task"]')).toHaveText(`${SECRET} hidden task`);
-    await expect(page.locator('[data-testid="tag-chip"][data-kind="team"]')).toHaveAttribute("href", `/workspace/rmit/teams/${f.teamId}`);
+    await expect(page.locator('[data-testid="comment"] [data-testid="tag-chip"][data-kind="task"]')).toHaveText(`${SECRET} hidden task`);
+    await expect(page.locator('[data-testid="comment"] [data-testid="tag-chip"][data-kind="team"]')).toHaveAttribute("href", `/workspace/rmit/teams/${f.teamId}`);
 
     // The asset opens in place: the Assets tab, that line open and in view.
-    await page.locator('[data-testid="tag-chip"][data-kind="asset"]').click();
+    await page.locator('[data-testid="comment"] [data-testid="tag-chip"][data-kind="asset"]').click();
     const line = page.locator(`[data-testid="assets-tab"] [data-asset-id="${f.assetId}"]`);
     await expect(line).toBeVisible({ timeout: 20_000 });
     await expect(line.getByTestId("asset-details")).toBeVisible();
@@ -205,7 +215,7 @@ test("tags in an update open for those who may see them and stay locked, unnamed
 
     // So does the block: the Assets tab, that block in view and lit for a moment.
     await page.goto(taskUrl);
-    const ownBlock = page.locator('button[data-testid="tag-chip"][data-kind="block"]');
+    const ownBlock = page.locator('[data-testid="comment"] button[data-testid="tag-chip"][data-kind="block"]');
     await expect(ownBlock).toHaveText("E2E Tag kit", { timeout: 30_000 });
     await ownBlock.click();
     const block = page.locator(`[data-testid="assets-tab"] [data-block-id="${f.blockId}"]`);
@@ -213,51 +223,67 @@ test("tags in an update open for those who may see them and stay locked, unnamed
     await expect(block).toHaveAttribute("data-flash", "true");
     await expect(block.getByTestId("asset-line")).toHaveCount(2);
 
+    // A Links cell pointing at the kept board: the admin reads its name and can open it.
+    await page.goto(taskUrl.replace("tab=updates", "tab=overview"));
+    const adminLink = page.getByTestId("link-target").getByTestId("tag-chip");
+    await expect(adminLink).toHaveText(`${SECRET} board`, { timeout: 30_000 });
+    await expect(adminLink).toHaveAttribute("href", /e2e-tag-secret-board/);
+
     // --- A member on none of it opens the same task.
     const juns = await browser.newContext();
     const jun = await juns.newPage();
     try {
       await signIn(jun, "jun@rmit.local", "Password123!");
       await jun.goto(taskUrl);
-      const junChips = jun.getByTestId("tag-chip");
+      const junChips = jun.getByTestId("comment").getByTestId("tag-chip");
       await expect(junChips).toHaveCount(9, { timeout: 60_000 });
       // Seven locked (the kept task's block among them), settled (not loading), and this task's asset and block open.
-      await expect(jun.locator('[data-testid="tag-chip"][data-state="locked"]')).toHaveCount(7, { timeout: 30_000 });
-      await expect(jun.locator('[data-testid="tag-chip"][data-kind="asset"]')).toHaveAttribute("data-state", "open");
-      await expect(jun.locator('[data-testid="tag-chip"][data-kind="asset"]')).toHaveText("E2E Tag poster");
-      await expect(jun.locator('[data-testid="tag-chip"][data-kind="block"][data-state="open"]')).toHaveText("E2E Tag kit");
-      const lockedBlock = jun.locator('[data-testid="tag-chip"][data-kind="block"][data-state="locked"]');
+      await expect(jun.locator('[data-testid="comment"] [data-testid="tag-chip"][data-state="locked"]')).toHaveCount(7, { timeout: 30_000 });
+      await expect(jun.locator('[data-testid="comment"] [data-testid="tag-chip"][data-kind="asset"]')).toHaveAttribute("data-state", "open");
+      await expect(jun.locator('[data-testid="comment"] [data-testid="tag-chip"][data-kind="asset"]')).toHaveText("E2E Tag poster");
+      await expect(jun.locator('[data-testid="comment"] [data-testid="tag-chip"][data-kind="block"][data-state="open"]')).toHaveText("E2E Tag kit");
+      const lockedBlock = jun.locator('[data-testid="comment"] [data-testid="tag-chip"][data-kind="block"][data-state="locked"]');
       await expect(lockedBlock).toHaveText("Block");
       await lockedBlock.focus();
       await expect(jun.getByRole("tooltip").filter({ hasText: "You don't have access to this block's task, or it was deleted." })).toHaveCount(1);
       await lockedBlock.blur();
 
       // A locked chip is never a link, names only its kind, and says why.
-      const lockedBoard = jun.locator('[data-testid="tag-chip"][data-kind="board"]').first();
+      const lockedBoard = jun.locator('[data-testid="comment"] [data-testid="tag-chip"][data-kind="board"]').first();
       await expect(lockedBoard).toHaveAttribute("aria-disabled", "true");
       await expect(lockedBoard).toHaveText("Board");
-      expect(await jun.locator('a[data-testid="tag-chip"][data-state="locked"]').count()).toBe(0);
+      expect(await jun.locator('[data-testid="comment"] a[data-testid="tag-chip"][data-state="locked"]').count()).toBe(0);
       await lockedBoard.hover();
       await expect(jun.getByRole("tooltip")).toContainText("You don't have access to this board, or it was deleted.");
       // Moved away the way a pointer moves (a single jump leaves Radix thinking it is on its way to the tooltip).
       await jun.mouse.move(600, 600, { steps: 12 });
       // The reason reaches the keyboard too: a locked chip takes focus.
-      const lockedTask = jun.locator('[data-testid="tag-chip"][data-kind="task"]');
+      const lockedTask = jun.locator('[data-testid="comment"] [data-testid="tag-chip"][data-kind="task"]');
       await lockedTask.focus();
       await expect(jun.getByRole("tooltip").filter({ hasText: "You don't have access to this task's board, or it was deleted." })).toHaveCount(1);
       await lockedTask.blur();
-      const lockedTeam = jun.locator('[data-testid="tag-chip"][data-kind="team"]');
+      const lockedTeam = jun.locator('[data-testid="comment"] [data-testid="tag-chip"][data-kind="team"]');
       await lockedTeam.focus();
       await expect(jun.getByRole("tooltip").filter({ hasText: "You don't have access to this team, or it was deleted." })).toHaveCount(1);
       await lockedTeam.blur();
       // Clicking does nothing. (Forced: Playwright itself treats an aria-disabled element as not clickable.)
       const before = jun.url();
-      await jun.locator('[data-testid="tag-chip"][data-kind="team"]').click({ force: true });
+      await jun.locator('[data-testid="comment"] [data-testid="tag-chip"][data-kind="team"]').click({ force: true });
       await jun.waitForTimeout(500);
       expect(jun.url()).toBe(before);
 
       // Nothing kept from Jun is named anywhere on the page.
       await expect(jun.locator("body")).not.toContainText(SECRET);
+
+      // The same Links cell is locked for Jun: the kind, no link, no name.
+      await jun.goto(taskUrl.replace("tab=updates", "tab=overview"));
+      const junLink = jun.getByTestId("link-target").getByTestId("tag-chip");
+      await expect(junLink).toHaveAttribute("data-state", "locked", { timeout: 30_000 });
+      await expect(junLink).toHaveText("Board");
+      expect(await jun.locator('a[data-testid="tag-chip"]').filter({ hasText: SECRET }).count()).toBe(0);
+      await expect(jun.locator("body")).not.toContainText(SECRET);
+      await jun.goto(taskUrl);
+      await expect(jun.getByTestId("comment-input")).toBeVisible({ timeout: 60_000 });
 
       // Jun's own picker offers none of it: not in any category browsed,
       await jun.getByTestId("comment-input").click();

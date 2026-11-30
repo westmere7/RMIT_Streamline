@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import * as React from "react";
 import type { PickerScope, RichTextTagging } from "@/components/shared/rich-text-editor";
 import type { RichTextTags, TagChipView } from "@/components/shared/tag-chip";
+import type { TagAssetRow, TagBlockRow, TagRepository, TagTaskRow } from "@/data/repositories";
 import { browseTagOptions, localTagOptions, orderTagOptions, resolveTag, TAG_BROWSE_LIMIT, tagCategories, taskOptions, type TagLinks, type TagLookups, type TagWorld } from "@/features/comments/tag-model";
 import { useServices } from "@/features/data/data-context";
 import { useItemAssets } from "@/features/items/asset-hooks";
@@ -64,6 +65,104 @@ function useTagLinks(): TagLinks {
     }),
     [ws],
   );
+}
+
+// ---------------------------------------------------------------------------
+// One link at a time (a Links cell), read together
+
+/** At most this many ids in one read, as the repositories cap them. */
+const BATCH = 60;
+
+/**
+ * Gathers the ids asked for within a moment into one read: a board with a
+ * Links column asks once per kind, not once per cell. A row that does not come
+ * back (gone, or kept from the reader by RLS) is null.
+ */
+function batcher<T>(read: (ids: string[]) => Promise<T[]>, key: (row: T) => string) {
+  let waiting = new Map<string, Array<{ resolve: (row: T | null) => void; reject: (error: unknown) => void }>>();
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const flush = async () => {
+    const batch = waiting;
+    waiting = new Map();
+    timer = null;
+    const ids = [...batch.keys()];
+    for (let start = 0; start < ids.length; start += BATCH) {
+      const chunk = ids.slice(start, start + BATCH);
+      try {
+        const rows = new Map((await read(chunk)).map((row) => [key(row), row]));
+        for (const id of chunk) for (const waiter of batch.get(id) ?? []) waiter.resolve(rows.get(id) ?? null);
+      } catch (error) {
+        for (const id of chunk) for (const waiter of batch.get(id) ?? []) waiter.reject(error);
+      }
+    }
+  };
+  return (id: string) =>
+    new Promise<T | null>((resolve, reject) => {
+      waiting.set(id, [...(waiting.get(id) ?? []), { resolve, reject }]);
+      timer ??= setTimeout(() => void flush(), 15);
+    });
+}
+
+const batchers = new WeakMap<TagRepository, { task: (id: string) => Promise<TagTaskRow | null>; asset: (id: string) => Promise<TagAssetRow | null>; block: (id: string) => Promise<TagBlockRow | null> }>();
+function batchersFor(repo: TagRepository) {
+  let found = batchers.get(repo);
+  if (!found) {
+    found = {
+      task: batcher((ids) => repo.tasksByIds(ids), (row) => row.id),
+      asset: batcher((ids) => repo.assetsByIds(ids), (row) => row.id),
+      block: batcher((ids) => repo.blocksByIds(ids), (row) => row.blockId),
+    };
+    batchers.set(repo, found);
+  }
+  return found;
+}
+
+/** What one in-app link shows this reader, and, for an asset or a block, the line to bring into view on its task. */
+export interface TagTargetView {
+  view: TagChipView;
+  focus: { itemId: string; assetId: string } | null;
+}
+
+/**
+ * One in-app link (a Links cell): the same rules as a tag in an update. Tasks,
+ * assets and blocks are read by id, batched across the page; boards and teams
+ * come from the workspace; trackers and sheets from the shared lean reads.
+ * An asset or a block opens on its task's Assets tab, whichever task it is.
+ */
+export function useTagTarget(ref: TagRef | null): TagTargetView | null {
+  const services = useServices();
+  const repo = services.repos.tags;
+  const available = repo.available;
+  const kind = ref?.kind ?? null;
+  const id = ref?.id ?? "";
+  const { world, trackersLoaded } = useTagWorld(kind === "tracker" || kind === "sheet");
+  const links = useTagLinks();
+  const byId = kind === "task" || kind === "asset" || kind === "block" ? kind : null;
+  const row = useQuery<TagTaskRow | TagAssetRow | TagBlockRow | null>({
+    queryKey: ["tag-target", byId, id],
+    queryFn: (): Promise<TagTaskRow | TagAssetRow | TagBlockRow | null> =>
+      byId === "task" ? batchersFor(repo).task(id) : byId === "asset" ? batchersFor(repo).asset(id) : batchersFor(repo).block(id),
+    enabled: available && !!byId && !!id,
+    staleTime: 60_000,
+  });
+  return React.useMemo<TagTargetView | null>(() => {
+    if (!ref) return null;
+    if (!available) return { view: { state: "plain", kind: ref.kind }, focus: null };
+    const settled = row.isError ? null : row.data;
+    const one = <T,>(key: string, data: T | null | undefined): ReadonlyMap<string, T> | undefined => (data === undefined ? undefined : new Map(data ? [[key, data]] : []));
+    const lookups: TagLookups = {
+      itemId: "",
+      ownAssets: [],
+      tasks: byId === "task" ? one(ref.id, row.isError ? null : (settled as TagTaskRow | null | undefined)) : new Map(),
+      assets: byId === "asset" ? one(ref.id, row.isError ? null : (settled as TagAssetRow | null | undefined)) : new Map(),
+      blocks: byId === "block" ? one(ref.id, row.isError ? null : (settled as TagBlockRow | null | undefined)) : new Map(),
+      trackersLoaded,
+    };
+    const view = resolveTag(ref, world, lookups, links);
+    const target = settled as TagAssetRow | TagBlockRow | null | undefined;
+    const focus = view.state === "open" && target && (ref.kind === "asset" || ref.kind === "block") ? { itemId: target.itemId, assetId: ref.id } : null;
+    return { view, focus };
+  }, [ref, available, row.data, row.isError, byId, world, links, trackersLoaded]);
 }
 
 /**

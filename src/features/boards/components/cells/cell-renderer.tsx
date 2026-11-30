@@ -4,7 +4,7 @@ import { Check, ExternalLink, FileText, Link2, Pencil, Undo2 } from "lucide-reac
 import * as React from "react";
 import { PriorityPill, PrioritySignal } from "@/components/shared/priority-signal";
 import { AvatarStack, PersonHover, UserAvatar } from "@/components/shared/user-avatar";
-import type { BoardColumn, ColumnValue, ColumnValueOf, DateState, Item } from "@/domain";
+import type { BoardColumn, ColumnValue, ColumnValueOf, DateState, Item, LinkTarget } from "@/domain";
 import { dateTrio, readDateState, assetsRecapSettings, columnLabels, columnTagOptions, formatHours, dropdownStyle, countdownRemaining, countdownSettings, dateTimeSettings, emptyValueFor, formatAssetsRecap, formatDateTime, formatProgress, formatProgressNumber, progressColumnValue, progressCounts, progressPercent, progressSettings, formatPlainDate, formatTimeOfDay, isProgressLabel, isStuckLabel, priorityStrength, readCountdown, recapAssets, statusRoleIds, type CountdownTone } from "@/domain";
 import { LabelPicker } from "@/features/boards/components/pickers/label-picker";
 import { PersonPicker } from "@/features/boards/components/pickers/person-picker";
@@ -30,6 +30,9 @@ import { useWorkspace } from "@/features/workspace/workspace-context";
 import { formatDateRange, formatShortDate, isOverdue, isToday, todayISO } from "@/lib/dates/dates";
 import { normalizeLinkHref } from "@/lib/rich-text";
 import { useBoardUiStore } from "@/stores/board-ui-store";
+import { TagChip } from "@/components/shared/tag-chip";
+import { TagTargetPicker } from "@/features/comments/tag-target-picker";
+import { useTagTarget } from "@/features/comments/tags";
 import { useClockTick } from "@/hooks/use-clock";
 import { cn } from "@/lib/utils";
 import { CellShell, PopoverCell, useCellStretchMode } from "./cell-shell";
@@ -1136,22 +1139,28 @@ export function CheckboxCell({ item, column, value, onChange, readOnly, width }:
 
 export function LinkCell({ item, column, value, onChange, readOnly, width }: CellProps) {
   const v = valueOf("LINK", value);
+  const target = v.target ?? null;
   const [url, setUrl] = React.useState(v.url);
   const [text, setText] = React.useState(v.text ?? "");
+  // A web address, or something in the app. The editor opens on whichever the cell holds.
+  const [mode, setMode] = React.useState<"web" | "app">(target ? "app" : "web");
   // Only an address worth opening gets the open button: web and email, with a
   // bare "example.com" read as https. javascript:, data: and the rest stay text.
   const openHref = v.url ? normalizeLinkHref(v.url) : null;
   // An image kept inline (a screenshot in local mode) is a megabyte of base64: said by its text, never read out.
-  const spoken = v.url.startsWith("data:") ? v.text || "an inline image" : v.url;
+  const spoken = target ? `a ${target.kind} in the app` : v.url.startsWith("data:") ? v.text || "an inline image" : v.url;
+  const empty: ColumnValue = { type: "LINK", url: "", text: null };
   return (
     <PopoverCell
       width={width ?? column.width}
       disabled={readOnly}
       align={columnAlign(column.type)}
       ariaLabel={`${column.name}: ${spoken || "empty"} for ${item.name}`}
-      contentClassName="w-72 p-2"
+      contentClassName="w-80 p-2"
       trigger={
-        v.url ? (
+        target ? (
+          <LinkTargetChip target={target} />
+        ) : v.url ? (
           // The text is not the link: clicking anywhere in the cell edits it,
           // like every other cell, and the icon is what opens the address. With
           // the value centred, an anchor across the middle would swallow the
@@ -1180,53 +1189,128 @@ export function LinkCell({ item, column, value, onChange, readOnly, width }: Cel
       }
     >
       {(close) => (
-        <form
-          className="space-y-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            onChange({ type: "LINK", url: url.trim(), text: text.trim() || null });
-            close();
-          }}
-        >
-          <input
-            autoFocus
-            aria-label="URL"
-            placeholder="https://"
-            value={url}
-            onFocus={() => {
-              setUrl(v.url);
-              setText(v.text ?? "");
-            }}
-            onChange={(e) => setUrl(e.target.value)}
-            className="h-9 w-full rounded-lg border border-border px-2.5 text-[13px] outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
-          />
-          <input
-            aria-label="Link text"
-            placeholder="Display text (optional)"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            className="h-9 w-full rounded-lg border border-border px-2.5 text-[13px] outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
-          />
-          <div className="flex justify-end gap-2">
-            {v.url && (
+        <div className="space-y-2">
+          <div className="grid grid-cols-2 gap-0.5 rounded-lg bg-muted p-0.5 text-xs font-medium" role="tablist" aria-label="Link to">
+            {(["web", "app"] as const).map((which) => (
               <button
+                key={which}
                 type="button"
-                onClick={() => {
-                  onChange({ type: "LINK", url: "", text: null });
+                role="tab"
+                aria-selected={mode === which}
+                onClick={() => setMode(which)}
+                className={cn("h-7 rounded-md transition-colors", mode === which ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}
+                data-testid={`link-mode-${which}`}
+              >
+                {which === "web" ? "Web link" : "In the app"}
+              </button>
+            ))}
+          </div>
+          {mode === "app" ? (
+            <>
+              <TagTargetPicker
+                itemId={item.id}
+                onPick={(picked) => {
+                  onChange({ type: "LINK", url: "", text: null, target: picked });
                   close();
                 }}
-                className="mr-auto h-7 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent"
-              >
-                Remove
-              </button>
-            )}
-            <button type="submit" className="h-7 rounded-md bg-foreground px-2.5 text-xs font-medium text-background">
-              Save
-            </button>
-          </div>
-        </form>
+              />
+              {target && (
+                <div className="flex justify-start">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onChange(empty);
+                      close();
+                    }}
+                    className="h-7 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent"
+                    data-testid="link-remove"
+                  >
+                    Remove
+                  </button>
+                </div>
+              )}
+            </>
+          ) : (
+            <form
+              className="space-y-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                onChange(url.trim() ? { type: "LINK", url: url.trim(), text: text.trim() || null } : empty);
+                close();
+              }}
+            >
+              <input
+                autoFocus
+                aria-label="URL"
+                placeholder="https://"
+                value={url}
+                onFocus={() => {
+                  setUrl(v.url);
+                  setText(v.text ?? "");
+                }}
+                onChange={(e) => setUrl(e.target.value)}
+                className="h-9 w-full rounded-lg border border-border px-2.5 text-[13px] outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
+              />
+              <input
+                aria-label="Link text"
+                placeholder="Display text (optional)"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                className="h-9 w-full rounded-lg border border-border px-2.5 text-[13px] outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
+              />
+              <div className="flex justify-end gap-2">
+                {(v.url || target) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onChange(empty);
+                      close();
+                    }}
+                    className="mr-auto h-7 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent"
+                    data-testid="link-remove"
+                  >
+                    Remove
+                  </button>
+                )}
+                <button type="submit" className="h-7 rounded-md bg-foreground px-2.5 text-xs font-medium text-background">
+                  Save
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
       )}
     </PopoverCell>
+  );
+}
+
+/**
+ * An in-app link in a cell: its name and a link where the reader may open it,
+ * a locked chip naming only its kind where they may not. Clicking an open one
+ * goes there (an asset or block: its task's Assets tab, that line in view);
+ * clicking anywhere else in the cell edits it, as with a web link.
+ */
+function LinkTargetChip({ target }: { target: LinkTarget }) {
+  const shown = useTagTarget(target);
+  const setRequestedAsset = useBoardUiStore((s) => s.setRequestedAsset);
+  if (!shown) return null;
+  const open = shown.view.state === "open";
+  return (
+    <span
+      className="flex min-w-0 items-center px-1 text-xs"
+      data-testid="link-target"
+      onClick={
+        open
+          ? (event) => {
+              event.stopPropagation();
+              if (shown.focus) setRequestedAsset(shown.focus);
+            }
+          : undefined
+      }
+      onPointerDown={open ? (event) => event.stopPropagation() : undefined}
+    >
+      <TagChip tag={target} view={shown.view} />
+    </span>
   );
 }
 

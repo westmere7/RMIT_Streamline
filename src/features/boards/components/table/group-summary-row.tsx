@@ -166,7 +166,7 @@ function ColumnSummary({ column, items }: { column: BoardColumn; items: readonly
     case "RICH_TEXT":
     case "BRIEF":
     case "LINK": {
-      const filled = values.filter((v) => (v && "text" in v && v.text?.trim()) || (v?.type === "LINK" && v.url)).length;
+      const filled = values.filter((v) => (v && "text" in v && v.text?.trim()) || (v?.type === "LINK" && (v.url || v.target))).length;
       return <Progress done={filled} total={items.length} word="filled" />;
     }
 

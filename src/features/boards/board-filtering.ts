@@ -163,7 +163,7 @@ function cellSortKey(column: BoardColumn, value: ColumnValue | undefined, ctx: P
       // Ticked first when ascending.
       return value.checked ? 0 : 1;
     case "LINK":
-      return value.text?.trim() || value.url.trim() || null;
+      return value.text?.trim() || value.url.trim() || value.target?.kind || null;
     case "TAGS":
       return value.tags.length ? [...value.tags].sort((x, y) => x.localeCompare(y)).join(", ") : null;
     case "STAKEHOLDER":

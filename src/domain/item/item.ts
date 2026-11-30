@@ -2,6 +2,12 @@ import type { TShirtSize } from "@/domain/board/column";
 import type { EntityId, ISODate, Timestamps } from "@/domain/common/types";
 import type { ColumnType } from "@/domain/board/column";
 
+/** Something in the app a Links cell points at. The same kinds and the same form as a tag in an update ({#kind:id}). */
+export interface LinkTarget {
+  kind: "task" | "board" | "team" | "tracker" | "sheet" | "asset" | "block";
+  id: EntityId;
+}
+
 export interface Item extends Timestamps {
   id: EntityId;
   boardId: EntityId;
@@ -89,7 +95,12 @@ export type ColumnValue =
   | { type: "COUNTDOWN"; at: string | null; from?: string | null }
   | { type: "PRIORITY"; labelId: string | null }
   | { type: "CHECKBOX"; checked: boolean }
-  | { type: "LINK"; url: string; text: string | null }
+  /**
+   * A web address, or (`target`) something in the app: a task, board, team,
+   * tracker, sheet, asset or asset block, by id alone. Its name is looked up
+   * when shown, through what the reader may see, as with tags in updates.
+   */
+  | { type: "LINK"; url: string; text: string | null; target?: LinkTarget | null }
   | { type: "TAGS"; tags: string[] }
   /** Who the work is for. The name of one of the workspace's stakeholder groups (Settings → Departments). */
   | { type: "STAKEHOLDER"; group: string | null }
@@ -214,7 +225,7 @@ export function isEmptyValue(value: ColumnValue | undefined): boolean {
     case "CHECKBOX":
       return !value.checked;
     case "LINK":
-      return value.url.trim() === "";
+      return value.url.trim() === "" && !value.target;
     case "TAGS":
       return value.tags.length === 0;
     case "STAKEHOLDER":

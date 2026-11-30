@@ -217,7 +217,7 @@ function rankPeople(people: readonly User[], rawQuery: string, limit = 6): User[
 
 type MentionState = { query: string; range: Range; command: (attrs: { id: string; label: string }) => void };
 /** A row in the "@" picker: a person, a category to browse, or something to tag. */
-type PickerRow = { type: "person"; person: User } | { type: "category"; scope: PickerScope; count: number | null } | { type: "option"; option: TagPickerOption };
+export type PickerRow = { type: "person"; person: User } | { type: "category"; scope: PickerScope; count: number | null } | { type: "option"; option: TagPickerOption };
 
 /** The tallest the "@" picker grows, where there is room for it. */
 const PICKER_MAX_HEIGHT = 420;
@@ -868,15 +868,19 @@ const SCOPE_HEADINGS: Record<PickerScope, string> = { people: "People", ...TAG_K
 /**
  * The "@" picker: people first, then categories (before anything is typed) or
  * things to tag grouped by kind, and a line saying a search is on its way.
- * Inside a category, a back row and that alone.
+ * Inside a category, a back row and that alone. `inline` draws it in place
+ * (a Links cell's editor) instead of floating over the composer.
  */
-function Picker({
+export function Picker({
   rows,
   scope,
   loading,
   highlighted,
-  below,
+  below = false,
   maxHeight,
+  inline = false,
+  label = "People and things to tag",
+  testId = "mention-list",
   onHighlight,
   onPick,
   onBack,
@@ -885,8 +889,11 @@ function Picker({
   scope: PickerScope | null;
   loading: boolean;
   highlighted: number;
-  below: boolean;
+  below?: boolean;
   maxHeight: number;
+  inline?: boolean;
+  label?: string;
+  testId?: string;
   onHighlight: (index: number) => void;
   onPick: (row: PickerRow) => void;
   onBack: () => void;
@@ -911,11 +918,14 @@ function Picker({
     <div
       ref={listRef}
       style={{ maxHeight }}
-      className={cn("scrollbar-thin absolute right-0 left-0 z-30 overflow-y-auto overscroll-contain rounded-xl border border-border/70 bg-popover p-1 shadow-lg", below ? "top-full mt-1" : "bottom-full mb-1")}
+      className={cn(
+        "scrollbar-thin overflow-y-auto overscroll-contain",
+        inline ? "-mx-1" : cn("absolute right-0 left-0 z-30 rounded-xl border border-border/70 bg-popover p-1 shadow-lg", below ? "top-full mt-1" : "bottom-full mb-1"),
+      )}
       role="listbox"
-      aria-label="People and things to tag"
+      aria-label={label}
       aria-busy={loading || undefined}
-      data-testid="mention-list"
+      data-testid={testId}
       data-scope={scope ?? undefined}
     >
       {scope && (
