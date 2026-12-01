@@ -290,7 +290,11 @@ function SheetSection({ item, sheet, lines, canEdit, onSettings }: { item: Item;
         <ul className="space-y-1.5 px-1.5 py-2" data-testid="tracker-sheet-lines">
           {groups.map((group, g) => (
             <React.Fragment key={`${group.name}-${g}`}>
-              {group.name && <li className={cn("pr-1 pb-0.5 pl-[1.5rem] text-2xs font-semibold tracking-wide text-muted-foreground uppercase", g > 0 && "pt-1.5")}>{group.name}</li>}
+              {group.name && (
+                <li className={cn("pr-1 pb-0.5 pl-[1.5rem] text-2xs font-semibold tracking-wide text-muted-foreground uppercase", g > 0 && "pt-1.5")} data-testid="tracker-sheet-group">
+                  {group.name}
+                </li>
+              )}
               {group.lines.map((line) => (
                 <SheetLine
                   key={line.id}

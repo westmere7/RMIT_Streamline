@@ -18,6 +18,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.186.0",
+    date: "2026-12-01",
+    title: "More on a sheet cell's right-click",
+    changes: [
+      "Right-clicking a sheet cell names it (C12) and offers Cut, Copy, Paste, Clear, Fill down, Edit cell, Open link, Format (bold, italic, underline, link), Sort A → Z or Z → A, and Only rows with this value.",
+      "Rows above or below, headings, subheadings and columns are added from one Insert entry. People who can only read a sheet still get Copy, sorting and filtering.",
+      "Ctrl+X cuts in a sheet.",
+    ],
+  },
+  {
     version: "0.185.0",
     date: "2026-12-01",
     title: "Headings and subheadings in sheets",

@@ -1,6 +1,6 @@
 "use client";
 
-import { ALargeSmall, ArrowDownAZ, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUpAZ, Bold, Check, ChevronDown, Columns3, Copy, Eraser, ExternalLink, Filter, Hash, Italic, Link2, ListPlus, MoveHorizontal, Package, PanelTop, Pencil, PencilLine, Plus, Redo2, Rows3, Sigma, SlidersHorizontal, Snowflake, Trash2, Type, Underline, Undo2, WrapText } from "lucide-react";
+import { ALargeSmall, ArrowDownAZ, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUpAZ, Bold, Check, ChevronDown, ClipboardPaste, Columns3, Copy, Eraser, ExternalLink, Filter, Hash, Heading1, Heading2, Italic, Link2, ListPlus, MoveHorizontal, Package, PanelTop, Pencil, PencilLine, Plus, Redo2, Rows3, Scissors, Sigma, SlidersHorizontal, Snowflake, Trash2, Type, Underline, Undo2, WrapText } from "lucide-react";
 import { toast } from "sonner";
 import * as React from "react";
 import { flushSync } from "react-dom";
@@ -59,7 +59,7 @@ import { ASSET_ROLE_LABELS, PeopleCellView, PeopleEditor, assetFallbacks, assetR
 import { useWorkspaceList } from "@/features/workspace/list-hooks";
 import { useWorkspace } from "@/features/workspace/workspace-context";
 import { type CellAddress, type CellRange, clampAddress, formatCell, frozenOffsets, inRange, parseTsv, rangeBetween, rangeToTsv } from "@/features/trackers/grid-model";
-import { EMPTY_VIEW, clearVisible, effectiveSummary, fillDown, fillRange, formatNumber, isViewActive, isViewFiltering, jumpTarget, pasteVisible, projectSheet, selectionStats, summaryKindsFor, type SheetView } from "@/features/trackers/sheet-view";
+import { EMPTY_VIEW, clearVisible, effectiveSummary, displayValue, fillDown, fillRange, formatNumber, isViewActive, isViewFiltering, jumpTarget, pasteVisible, projectSheet, selectionStats, summaryKindsFor, type SheetView } from "@/features/trackers/sheet-view";
 import { FilterValuesDialog, HeaderViewMarks, SheetViewBar, SummaryCell } from "@/features/trackers/tracker-grid-extras";
 import { Chip, ChipColorPicker } from "@/features/trackers/chip";
 import { STATUS_COLORS, TEMPLATE_STYLE, chipColor, nextChipColor, resolveOptionColors } from "@/features/trackers/tracker-template";
@@ -67,6 +67,7 @@ import { cn } from "@/lib/utils";
 import { normalizeLinkHref } from "@/lib/rich-text";
 import { MobileRowEditor } from "@/features/trackers/mobile-row-editor";
 import { ListEditor } from "@/features/trackers/list-editor";
+import { useMenuFocusGuard } from "@/components/layout/row-menu";
 import { type BarCell, type CellTarget, CellValueBar } from "@/features/trackers/cell-value-bar";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { TrackerService } from "@/services/tracker-service";
@@ -625,6 +626,12 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
       copySelection();
       return;
     }
+    if (mod && e.key.toLowerCase() === "x") {
+      e.preventDefault();
+      if (canEdit) cellMenu.cut();
+      else copySelection();
+      return;
+    }
     if (mod && e.key.toLowerCase() === "v") {
       // The paste event carries the data; when it does not fire (no focus in some browsers) fall back to the async API.
       void navigator.clipboard
@@ -811,6 +818,36 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
   const barAddress = !range ? null : range.top === range.bottom && range.left === range.right ? cellName({ row: range.top, col: range.left }) : `${cellName({ row: range.top, col: range.left })}:${cellName({ row: range.bottom, col: range.right })}`;
   // The types of the picked rows, each once, for the Row type button.
   const pickedKinds: TrackerRowKind[] = range ? [...new Set(rows.slice(range.top, range.bottom + 1).map((r) => r.kind))] : [];
+  // What a right-click on a cell can do, beside the row's own entries.
+  const activeCell = active ? cellOf(active) : null;
+  const activeValue = activeCell && activeCell.row.kind === "data" ? activeCell.row.cells[activeCell.column.id] : undefined;
+  const cellMenu = {
+    canEdit,
+    cellName: active ? cellName(active) : null,
+    many: !!range && (range.top !== range.bottom || range.left !== range.right),
+    cut: () => {
+      if (!range) return;
+      copySelection();
+      commit((s) => clearVisible(s, visibleRowsOf(s), range));
+    },
+    paste: () => {
+      if (!navigator.clipboard?.readText) {
+        toast.info("Use Ctrl+V to paste here");
+        return;
+      }
+      navigator.clipboard
+        .readText()
+        .then((text) => pasteText(text))
+        .catch(() => toast.info("Use Ctrl+V to paste here"));
+    },
+    edit: canEdit && activeCell && activeCell.row.kind === "data" && activeCell.column.type !== "checkbox" ? () => active && startEdit(active) : null,
+    format: (key: "bold" | "italic" | "underline") => formatting.toggle(key),
+    link: formatting.link,
+    openHref: safeLink(activeCell?.row.formats?.[activeCell.column.id]) ?? (activeCell?.column.type === "url" && typeof activeValue === "string" && activeValue.trim() ? normalizeLinkHref(activeValue) : null),
+    sort: (direction: "asc" | "desc") => activeCell && setSheetView((v) => ({ ...v, sort: { columnId: activeCell.column.id, direction } })),
+    filterByValue: activeCell && activeCell.row.kind === "data" ? () => setSheetView((v) => ({ ...v, filters: { ...v.filters, [activeCell.column.id]: [displayValue(activeCell.column, activeValue)] } })) : null,
+    insertColumn: (side: "left" | "right") => active && commit((s) => TrackerService.insertColumn(s, side === "left" ? active.col : active.col + 1)),
+  };
   const activeDataRow = active ? (rows[active.row]?.kind === "data" ? rows[active.row]! : null) : null;
 
   return (
@@ -953,8 +990,8 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
                 onToggleCheckbox={(c) => toggleCheckbox({ row: r, col: c })}
                 onAddOption={addOptionAt}
                 rowMenu={
-                  canEdit
-                    ? {
+                  {
+                        ...cellMenu,
                         insertAbove: () => insertAbove(r),
                         insertBelow: () => insertBelow(r),
                         insertSection: (kind) => insertAbove(r, kind),
@@ -966,7 +1003,6 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
                         copy: () => copySelection(),
                         selectedCount: selectedRowIds().length || 1,
                       }
-                    : null
                 }
               />
             ))}
@@ -1497,6 +1533,23 @@ function OptionsForm({ column, onSave, onClose }: { column: TrackerColumn; onSav
 // ---- rows ---------------------------------------------------------------------
 
 interface RowMenuHandlers {
+  /** False for someone who can only read the sheet: copy, sort, filter and links only. */
+  canEdit: boolean;
+  /** The picked cell, as the sheet names it ("C12"), and whether more than one is picked. */
+  cellName: string | null;
+  many: boolean;
+  cut: () => void;
+  paste: () => void;
+  /** Opens the picked cell's editor; null where it has none (a heading, a tick box). */
+  edit: (() => void) | null;
+  format: (key: "bold" | "italic" | "underline") => void;
+  link: () => void;
+  /** The picked cell's link, to open in a new tab. */
+  openHref: string | null;
+  sort: (direction: "asc" | "desc") => void;
+  /** Shows only the rows with the picked cell's value in its column. */
+  filterByValue: (() => void) | null;
+  insertColumn: (side: "left" | "right") => void;
   insertAbove: () => void;
   insertBelow: () => void;
   insertSection: (kind: TrackerRowKind) => void;
@@ -1573,6 +1626,8 @@ const GridRow = React.memo(function GridRow({
   users,
   fallbacks,
 }: GridRowProps) {
+  // Edit cell and Link… open something that takes the focus: held until the menu has let go of it.
+  const menuFocus = useMenuFocusGuard();
   const rowSelected = !!range && range.top <= index && index <= range.bottom;
   const inActiveRow = view.crosshair && active?.row === index;
   const gutter = (
@@ -1592,7 +1647,7 @@ const GridRow = React.memo(function GridRow({
 
   const content =
     row.kind !== "data" ? (
-      <tr style={{ height: rowHeight }} aria-rowindex={index + 2} className="group/row" data-testid="grid-section-row" data-r={index}>
+      <tr style={{ height: rowHeight }} aria-rowindex={index + 2} className="group/row" data-testid="grid-section-row" data-r={index} data-kind={row.kind}>
         {gutter}
         <SectionCell row={row} span={columns.length + 1} canEdit={canEdit} selected={rowSelected} onChange={onLabelChange} onMouseDown={(e) => onMouseDownCell(0, e)} />
       </tr>
@@ -1638,55 +1693,152 @@ const GridRow = React.memo(function GridRow({
 
   if (!rowMenu) return content;
   const n = rowMenu.selectedCount;
+  const editable = rowMenu.canEdit;
+  const dataRow = row.kind === "data";
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{content}</ContextMenuTrigger>
-      <ContextMenuContent className="w-56">
+      <ContextMenuContent className="w-60" data-testid="cell-context-menu" onCloseAutoFocus={menuFocus.onCloseAutoFocus}>
         <ContextMenuLabel>
-          Row {index + 1}
-          {n > 1 ? ` · ${n} selected` : ""}
+          {dataRow && rowMenu.cellName ? rowMenu.cellName : `Row ${index + 1}`}
+          {rowMenu.many ? " · several cells" : ""}
         </ContextMenuLabel>
+        {editable && (
+          <ContextMenuItem onSelect={rowMenu.cut}>
+            <Scissors /> Cut
+            <span className="ml-auto text-2xs text-muted-foreground">Ctrl+X</span>
+          </ContextMenuItem>
+        )}
         <ContextMenuItem onSelect={rowMenu.copy}>
           <Copy /> Copy
+          <span className="ml-auto text-2xs text-muted-foreground">Ctrl+C</span>
         </ContextMenuItem>
-        <ContextMenuItem onSelect={rowMenu.clear}>Clear contents</ContextMenuItem>
-        <ContextMenuItem onSelect={rowMenu.fillDown}>
-          <ArrowDownToLine /> Fill down
-          <span className="ml-auto text-2xs text-muted-foreground">Ctrl+D</span>
-        </ContextMenuItem>
-        <ContextMenuSeparator />
-        <ContextMenuItem onSelect={rowMenu.insertAbove}>
-          <Plus /> Insert row above
-        </ContextMenuItem>
-        <ContextMenuItem onSelect={rowMenu.insertBelow}>
-          <Plus /> Insert row below
-        </ContextMenuItem>
-        <ContextMenuItem onSelect={rowMenu.duplicate}>
-          <Rows3 /> Duplicate row{n > 1 ? "s" : ""}
-        </ContextMenuItem>
-        <ContextMenuSub>
-          <ContextMenuSubTrigger>Row type</ContextMenuSubTrigger>
-          <ContextMenuSubContent>
-            {ROW_KINDS.map((kind) => (
-              <ContextMenuItem key={kind} onSelect={() => rowMenu.setKind(kind)} className="items-start">
-                <Check className={cn("mt-0.5 size-3.5", row.kind === kind ? "opacity-100" : "opacity-0")} />
-                <RowKindText kind={kind} />
+        {editable && (
+          <ContextMenuItem onSelect={rowMenu.paste}>
+            <ClipboardPaste /> Paste
+            <span className="ml-auto text-2xs text-muted-foreground">Ctrl+V</span>
+          </ContextMenuItem>
+        )}
+        {editable && (
+          <>
+            <ContextMenuItem onSelect={rowMenu.clear}>
+              <Eraser /> Clear contents
+              <span className="ml-auto text-2xs text-muted-foreground">Delete</span>
+            </ContextMenuItem>
+            <ContextMenuItem onSelect={rowMenu.fillDown}>
+              <ArrowDownToLine /> Fill down
+              <span className="ml-auto text-2xs text-muted-foreground">Ctrl+D</span>
+            </ContextMenuItem>
+          </>
+        )}
+        {(rowMenu.edit || rowMenu.openHref || (editable && dataRow)) && <ContextMenuSeparator />}
+        {rowMenu.edit && (
+          <ContextMenuItem onSelect={() => menuFocus.run(rowMenu.edit!)}>
+            <Pencil /> Edit cell
+            <span className="ml-auto text-2xs text-muted-foreground">Enter</span>
+          </ContextMenuItem>
+        )}
+        {rowMenu.openHref && (
+          <ContextMenuItem onSelect={() => openLink(rowMenu.openHref!)}>
+            <ExternalLink /> Open link
+          </ContextMenuItem>
+        )}
+        {editable && dataRow && (
+          <ContextMenuSub>
+            <ContextMenuSubTrigger>
+              <Type /> Format
+            </ContextMenuSubTrigger>
+            <ContextMenuSubContent className="w-44">
+              <ContextMenuItem onSelect={() => rowMenu.format("bold")}>
+                <Bold /> Bold
+                <span className="ml-auto text-2xs text-muted-foreground">Ctrl+B</span>
               </ContextMenuItem>
-            ))}
-          </ContextMenuSubContent>
-        </ContextMenuSub>
-        <ContextMenuItem onSelect={() => rowMenu.insertSection("section")} className="items-start">
-          <span className="size-3.5" />
-          <RowKindText kind="section" label="Insert heading above" />
-        </ContextMenuItem>
-        <ContextMenuItem onSelect={() => rowMenu.insertSection("subsection")} className="items-start">
-          <span className="size-3.5" />
-          <RowKindText kind="subsection" label="Insert subheading above" />
-        </ContextMenuItem>
-        <ContextMenuSeparator />
-        <ContextMenuItem variant="destructive" onSelect={rowMenu.remove}>
-          <Trash2 /> Delete row{n > 1 ? "s" : ""}
-        </ContextMenuItem>
+              <ContextMenuItem onSelect={() => rowMenu.format("italic")}>
+                <Italic /> Italic
+                <span className="ml-auto text-2xs text-muted-foreground">Ctrl+I</span>
+              </ContextMenuItem>
+              <ContextMenuItem onSelect={() => rowMenu.format("underline")}>
+                <Underline /> Underline
+                <span className="ml-auto text-2xs text-muted-foreground">Ctrl+U</span>
+              </ContextMenuItem>
+              <ContextMenuItem onSelect={() => menuFocus.run(rowMenu.link)}>
+                <Link2 /> Link…
+                <span className="ml-auto text-2xs text-muted-foreground">Ctrl+K</span>
+              </ContextMenuItem>
+            </ContextMenuSubContent>
+          </ContextMenuSub>
+        )}
+        {dataRow && (
+          <>
+            <ContextMenuSeparator />
+            <ContextMenuItem onSelect={() => rowMenu.sort("asc")}>
+              <ArrowDownAZ /> Sort A → Z
+            </ContextMenuItem>
+            <ContextMenuItem onSelect={() => rowMenu.sort("desc")}>
+              <ArrowUpAZ /> Sort Z → A
+            </ContextMenuItem>
+            {rowMenu.filterByValue && (
+              <ContextMenuItem onSelect={rowMenu.filterByValue}>
+                <Filter /> Only rows with this value
+              </ContextMenuItem>
+            )}
+          </>
+        )}
+        {editable && (
+          <>
+            <ContextMenuSeparator />
+            <ContextMenuSub>
+              <ContextMenuSubTrigger>
+                <Plus /> Insert
+              </ContextMenuSubTrigger>
+              <ContextMenuSubContent className="w-52">
+                <ContextMenuItem onSelect={rowMenu.insertAbove}>
+                  <Plus /> Row above
+                </ContextMenuItem>
+                <ContextMenuItem onSelect={rowMenu.insertBelow}>
+                  <Plus /> Row below
+                </ContextMenuItem>
+                <ContextMenuItem onSelect={() => rowMenu.insertSection("section")}>
+                  <Heading1 /> Heading above
+                </ContextMenuItem>
+                <ContextMenuItem onSelect={() => rowMenu.insertSection("subsection")}>
+                  <Heading2 /> Subheading above
+                </ContextMenuItem>
+                {dataRow && (
+                  <>
+                    <ContextMenuSeparator />
+                    <ContextMenuItem onSelect={() => rowMenu.insertColumn("left")}>
+                      <Columns3 /> Column left
+                    </ContextMenuItem>
+                    <ContextMenuItem onSelect={() => rowMenu.insertColumn("right")}>
+                      <Columns3 /> Column right
+                    </ContextMenuItem>
+                  </>
+                )}
+              </ContextMenuSubContent>
+            </ContextMenuSub>
+            <ContextMenuItem onSelect={rowMenu.duplicate}>
+              <Rows3 /> Duplicate row{n > 1 ? "s" : ""}
+            </ContextMenuItem>
+            <ContextMenuSub>
+              <ContextMenuSubTrigger>
+                <PanelTop /> Row type
+              </ContextMenuSubTrigger>
+              <ContextMenuSubContent className="w-60">
+                {ROW_KINDS.map((kind) => (
+                  <ContextMenuItem key={kind} onSelect={() => rowMenu.setKind(kind)} className="items-start">
+                    <Check className={cn("mt-0.5 size-3.5", row.kind === kind ? "opacity-100" : "opacity-0")} />
+                    <RowKindText kind={kind} />
+                  </ContextMenuItem>
+                ))}
+              </ContextMenuSubContent>
+            </ContextMenuSub>
+            <ContextMenuSeparator />
+            <ContextMenuItem variant="destructive" onSelect={rowMenu.remove}>
+              <Trash2 /> Delete row{n > 1 ? "s" : ""}
+            </ContextMenuItem>
+          </>
+        )}
       </ContextMenuContent>
     </ContextMenu>
   );
