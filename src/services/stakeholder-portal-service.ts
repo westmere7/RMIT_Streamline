@@ -625,7 +625,8 @@ export class StakeholderPortalService {
    */
   async internalBoard(input: { workspaceId: EntityId; boards: readonly Board[]; scope: PortalScope; viewerName: string | null }): Promise<InternalPortalPayload> {
     const { workspaceId, scope } = input;
-    const boards = input.boards.filter((board) => board.workspaceId === workspaceId && board.archivedAt === null && !board.system);
+    // The team boards, and Task Allocation for those who can see it: a booking still waiting there is work too.
+    const boards = input.boards.filter((board) => board.workspaceId === workspaceId && board.archivedAt === null && (!board.system || board.system === "TASK_ALLOCATION"));
     const [perBoard, links, users, departments, teams, workspace, members] = await Promise.all([
       Promise.all(
         boards.map(async (board) => {
@@ -690,7 +691,10 @@ export class StakeholderPortalService {
     }
 
     const teamOf = (item: Item): PortalTeamOption | null => {
-      const team = contexts.get(item.boardId)?.board.teamId ? teamById.get(contexts.get(item.boardId)!.board.teamId!) : undefined;
+      const board = contexts.get(item.boardId)?.board;
+      // Still waiting on Task Allocation: no team yet, as the portal has it.
+      if (board?.system) return null;
+      const team = board?.teamId ? teamById.get(board.teamId) : undefined;
       return team ? { id: team.id, name: team.name, color: team.color, count: 0 } : null;
     };
 
@@ -774,7 +778,8 @@ export class StakeholderPortalService {
     return {
       ...payload,
       totals,
-      awaiting: { ids: [], teamName: null },
+      // The team holding them meanwhile, as Requests says it.
+      awaiting: { ids: tasks.filter((entry) => entry.task.awaitingAllocation).map((entry) => entry.task.id), teamName: teams.find((team) => team.id === boards.find((board) => board.system === "TASK_ALLOCATION")?.teamId)?.name ?? null },
       // Read through the reader's session: the tasks they can edit show "Sent back" (policies/0040).
       // Only booked tasks can be; a portal still opens if this cannot be read.
       sentBack: { ids: await this.repos.bookingSendBacks.openItemIds(inScope.filter((item) => item.bookedVia).map((item) => item.id)).catch(() => []) },

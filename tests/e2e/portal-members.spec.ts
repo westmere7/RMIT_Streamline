@@ -143,6 +143,18 @@ test.describe("the portal for members", () => {
     await expect(panel.getByRole("button", { name: "More actions for this task" })).toBeVisible();
     await panel.getByRole("button", { name: "Close panel" }).click();
 
+    // All work lists it too, still waiting, and opens it in the app's panel there.
+    await page.goto("/rmit/portal?scope=all");
+    const waiting = page.getByTestId("internal-portal-board").locator('[data-testid="item-row"][data-item-name="Members see this"]').first();
+    await expect(waiting).toBeVisible({ timeout: 30_000 });
+    await expect(waiting.getByTestId("waiting-allocation-chip")).toBeVisible();
+    await waiting.hover();
+    await waiting.getByRole("button", { name: "Open Members see this" }).click();
+    const fromAll = page.getByRole("dialog", { name: "Members see this" });
+    await expect(fromAll).toBeVisible({ timeout: 20_000 });
+    await expect(fromAll.getByRole("button", { name: "More actions for this task" })).toBeVisible();
+    await fromAll.getByRole("button", { name: "Close panel" }).click();
+
     // A member who does not allocate: the same request in the portal's read-only panel.
     await page.goto("/workspace/rmit");
     await switchAccount(page, "Jun");

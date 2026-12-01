@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.190.2",
+    date: "2026-12-01",
+    title: "All work shows what's waiting",
+    changes: [
+      "The portal's All work now lists bookings still on Task Allocation, marked Waiting allocation, so admins and allocators see everything in one place. Open one to allocate it there.",
+    ],
+  },
+  {
     version: "0.190.1",
     date: "2026-12-01",
     title: "A PIC with assets stays",

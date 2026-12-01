@@ -24,27 +24,40 @@ describe("the internal portal", () => {
   const read = (from: readonly Board[], scope: { teamId?: string | null } = {}) =>
     services.portals.internalBoard({ workspaceId: SEED_WORKSPACE_ID, boards: from, scope: { stakeholderId: null, teamId: scope.teamId ?? null, range: EVERY_PORTAL_RANGE }, viewerName: "Danh" });
 
-  it("lists every open task on the team boards it is given, and none from the built-in boards", async () => {
+  it("lists every open task on the team boards and Task Allocation, and none from the other built-in boards", async () => {
     const payload = await read(boards);
-    const team = boards.filter((b) => !b.system && !b.archivedAt);
+    const shownBoards = boards.filter((b) => (!b.system || b.system === "TASK_ALLOCATION") && !b.archivedAt);
     const expected = new Set<string>();
-    for (const board of team) for (const item of await repos.items.listByBoard(board.id)) if (!item.parentItemId && !item.archivedAt) expected.add(item.id);
+    for (const board of shownBoards) for (const item of await repos.items.listByBoard(board.id)) if (!item.parentItemId && !item.archivedAt) expected.add(item.id);
     const shown = Object.keys(payload.boardOfItem);
     expect(shown.length).toBeGreaterThan(0);
     // Linked copies are shown once, so never more than the open top-level tasks.
     expect(shown.length).toBeLessThanOrEqual(expected.size);
     expect(shown.every((id) => expected.has(id))).toBe(true);
-    const system = new Set(boards.filter((b) => b.system).map((b) => b.id));
-    expect(Object.values(payload.boardOfItem).some((boardId) => system.has(boardId))).toBe(false);
+    const otherSystem = new Set(boards.filter((b) => b.system && b.system !== "TASK_ALLOCATION").map((b) => b.id));
+    expect(Object.values(payload.boardOfItem).some((boardId) => otherSystem.has(boardId))).toBe(false);
     // Each row names the board it really lives on.
     for (const [itemId, boardId] of Object.entries(payload.boardOfItem).slice(0, 5)) expect((await repos.items.getById(itemId))?.boardId).toBe(boardId);
     expect(payload.items.length).toBeGreaterThanOrEqual(shown.length);
-    // Each row's team is its board's, for grouping and Kanban lanes by team.
+    // Each row's team is its board's, for grouping and Kanban lanes by team; none yet while it waits.
     for (const [itemId, boardId] of Object.entries(payload.boardOfItem).slice(0, 10)) {
       const board = boards.find((b) => b.id === boardId)!;
-      expect(payload.teamOfItem?.[itemId]?.id ?? null).toBe(board.teamId);
+      expect(payload.teamOfItem?.[itemId]?.id ?? null).toBe(board.system ? null : board.teamId);
     }
     expect(payload.context.teams.length).toBeGreaterThan(0);
+  });
+
+  it("shows what is still on Task Allocation as Waiting allocation, with the team holding it", async () => {
+    const queue = boards.find((b) => b.system === "TASK_ALLOCATION")!;
+    const waiting = (await repos.items.listByBoard(queue.id)).filter((item) => !item.parentItemId && !item.archivedAt);
+    expect(waiting.length).toBeGreaterThan(0);
+    const payload = await read(boards);
+    expect(new Set(payload.awaiting.ids)).toEqual(new Set(waiting.map((item) => item.id)));
+    expect(waiting.every((item) => payload.boardOfItem[item.id] === queue.id && payload.teamOfItem?.[item.id] === null)).toBe(true);
+    if (queue.teamId) expect(payload.awaiting.teamName).toBe((await repos.teams.getById(queue.teamId))?.name ?? null);
+    // A reader who cannot open Task Allocation is not handed it, and sees none of them.
+    const without = await read(boards.filter((b) => b.id !== queue.id));
+    expect(without.awaiting.ids).toEqual([]);
   });
 
   it("reads only the boards it is handed, so a board the reader cannot open stays out", async () => {

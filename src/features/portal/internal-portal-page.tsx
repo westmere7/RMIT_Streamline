@@ -52,8 +52,11 @@ export function InternalPortalPage() {
   const searching = useDebouncedValue(search.trim(), 250).length > 0;
   const range = searching ? EVERY_PORTAL_RANGE : chosenRange;
 
-  // The boards this reader can open: the same rule the sidebar uses.
-  const boards = React.useMemo(() => ws.boards.filter((board) => board.archivedAt === null && !board.system && canViewBoard(ws.permissions, board)), [ws.boards, ws.permissions]);
+  // The boards this reader can open (the sidebar's rule), Task Allocation among them: its bookings show as Waiting allocation.
+  const boards = React.useMemo(
+    () => ws.boards.filter((board) => board.archivedAt === null && (!board.system || board.system === "TASK_ALLOCATION") && canViewBoard(ws.permissions, board)),
+    [ws.boards, ws.permissions],
+  );
   const boardsKey = boards.map((board) => board.id).join(",");
 
   const queryKey = ["internal-portal", ws.workspace.id, boardsKey, stakeholderId, teamId, formatPortalRange(range)];

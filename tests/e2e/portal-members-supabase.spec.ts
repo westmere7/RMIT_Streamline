@@ -116,3 +116,31 @@ test("All work for admins and allocators; a plain member and a Guest seat never 
   await expect(page.getByTestId("portal-member-bar")).toHaveCount(0);
   await expect(page.getByTestId("internal-portal-board")).toHaveCount(0);
 });
+
+test("All work lists what is still on Task Allocation, under each allocator's own access", async ({ page }) => {
+  test.setTimeout(240_000);
+  const db = service();
+  const workspace = (await db.from("workspaces").select("id").eq("slug", "rmit").single()).data!;
+  const queue = (await db.from("boards").select("id").eq("workspace_id", workspace.id).eq("system", "TASK_ALLOCATION").single()).data!;
+  const waiting = (await db.from("items").select("id, name").eq("board_id", queue.id).is("parent_item_id", null).is("archived_at", null).limit(1)).data ?? [];
+  test.skip(waiting.length === 0, "Nothing is waiting on Task Allocation on this stack");
+  const name = waiting[0]!.name as string;
+
+  // A plain member made an allocator for this run (an editor's seat on Task Allocation), and put back after.
+  const allocator = (await db.from("profiles").select("id").eq("email", "amv.alloc@rmit.local").single()).data!;
+  const seat = (await db.from("board_members").select("id").eq("board_id", queue.id).eq("user_id", allocator.id).maybeSingle()).data;
+  if (!seat) await db.from("board_members").insert({ board_id: queue.id, user_id: allocator.id, role: "EDITOR" });
+  try {
+    for (const [email, password] of [["emily@rmit.local", "Password123!"], ["amv.alloc@rmit.local", "Password123!"]] as const) {
+      await page.evaluate(() => window.localStorage.clear()).catch(() => undefined);
+      await page.context().clearCookies();
+      await signInPage(page, email, password);
+      await page.goto("/rmit/portal?scope=all&range=all");
+      const row = page.getByTestId("internal-portal-board").locator(`[data-testid="item-row"][data-item-name="${name.replace(/"/g, '\\"')}"]`).first();
+      await expect(row, email).toBeVisible({ timeout: 90_000 });
+      await expect(row.getByTestId("waiting-allocation-chip"), email).toBeVisible();
+    }
+  } finally {
+    if (!seat) await db.from("board_members").delete().eq("board_id", queue.id).eq("user_id", allocator.id);
+  }
+});
