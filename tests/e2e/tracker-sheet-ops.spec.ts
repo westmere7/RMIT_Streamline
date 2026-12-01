@@ -39,7 +39,7 @@ async function dataRun(page: Page, count: number): Promise<number> {
     const rows = [...document.querySelectorAll<HTMLElement>("tbody tr[data-r]")];
     for (let i = 0; i + n <= rows.length; i++) {
       const run = rows.slice(i, i + n);
-      if (run.every((tr) => tr.querySelector('td[data-c="0"]') && tr.querySelector('td[data-c="0"]')!.textContent!.trim() !== "")) return Number(run[0]!.dataset.r);
+      if (run.every((tr) => tr.dataset.kind === "data" && tr.querySelector('td[data-c="0"]') && tr.querySelector('td[data-c="0"]')!.textContent!.trim() !== "")) return Number(run[0]!.dataset.r);
     }
     return -1;
   }, count);

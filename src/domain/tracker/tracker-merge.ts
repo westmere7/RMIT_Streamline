@@ -1,4 +1,5 @@
-import type { TrackerCellFormat, TrackerCellValue, TrackerColumn, TrackerRow, TrackerSheet } from "@/domain/tracker/tracker";
+import type { TrackerCellFormat, TrackerCellValue, TrackerColumn, TrackerRow, TrackerSheet, TrackerSpanEnd } from "@/domain/tracker/tracker";
+import { clearCoveredCells } from "@/domain/tracker/cell-spans";
 
 /**
  * Two people editing one sheet, merged instead of overwritten.
@@ -95,11 +96,24 @@ function mergeRow(b: TrackerRow, m: TrackerRow, t: TrackerRow): TrackerRow {
     if (value && Object.keys(value).length) formats[id] = value;
   }
   const kind = pick(b.kind, m.kind, t.kind);
-  // A band holds a label and no cells, whichever side typed into it.
-  const row: TrackerRow = { id: m.id, kind, cells: kind === "data" ? cells : {} };
-  if (kind === "data" && Object.keys(formats).length) row.formats = formats;
-  const label = pick(b.label, m.label, t.label);
-  if (label !== undefined) row.label = label;
+  // A band (sheet/asset header) holds a label and no cells, whichever side typed into it.
+  const band = kind === "section";
+  const row: TrackerRow = { id: m.id, kind, cells: band ? {} : cells };
+  if (!band && Object.keys(formats).length) row.formats = formats;
+  if (band) {
+    const label = pick(b.label, m.label, t.label);
+    if (label !== undefined) row.label = label;
+  }
+  // Merges starting in the row, each by its first column.
+  const spans: Record<string, TrackerSpanEnd> = {};
+  const bs = b.spans ?? {};
+  const ms = m.spans ?? {};
+  const ts = t.spans ?? {};
+  for (const id of new Set([...Object.keys(bs), ...Object.keys(ms), ...Object.keys(ts)])) {
+    const value = pick(bs[id], ms[id], ts[id]);
+    if (value) spans[id] = value;
+  }
+  if (!band && Object.keys(spans).length) row.spans = spans;
   return row;
 }
 
@@ -122,7 +136,8 @@ export function mergeSheets<S extends Grid>(base: Grid, mine: S, theirs: Grid): 
   return {
     ...mine,
     columns,
-    rows,
+    // One side merging cells while the other typed under them: the merge stands and nothing hides beneath it.
+    rows: clearCoveredCells(rows, columns),
     frozenColumns: Math.min(pick(base.frozenColumns, mine.frozenColumns, theirs.frozenColumns), columns.length),
     assetMapping: pick(base.assetMapping ?? null, mine.assetMapping ?? null, theirs.assetMapping ?? null),
   };

@@ -9,7 +9,7 @@ async function openDemoTracker(page: Page) {
 
 const grid = (page: Page) => page.getByTestId("tracker-grid");
 /** The n-th data row (bands are skipped) and one of its cells; col is the column index, the gutter is skipped. */
-const dataRow = (page: Page, n: number) => grid(page).locator("tbody tr:not([data-testid=grid-section-row])").nth(n);
+const dataRow = (page: Page, n: number) => grid(page).locator('tbody tr[data-kind="data"]').nth(n);
 const cell = (page: Page, row: number, col: number) => dataRow(page, row).locator("td").nth(col + 1);
 
 test.describe("asset tracker grid", () => {
@@ -74,7 +74,7 @@ test.describe("asset tracker grid", () => {
     await dialog.getByLabel("COMPLETED").check();
     await page.getByTestId("apply-filter").click();
     await expect(page.getByTestId("filter-chip")).toContainText("STATUS: COMPLETED");
-    const statuses = await grid(page).locator("tbody tr:not([data-testid=grid-section-row]) td:nth-child(6)").allTextContents();
+    const statuses = await grid(page).locator('tbody tr[data-kind="data"] td:nth-child(6)').allTextContents();
     expect(statuses.length).toBeGreaterThan(0);
     for (const s of statuses) expect(s).toContain("COMPLETED");
 

@@ -202,7 +202,8 @@ describe("headings and subheadings, through real saves", () => {
     const rows = (await services.trackers.getSheet(sheet.id)).rows;
     // "Paid" was only a subheading: the line gets a Paid heading, so it shows in a Paid group.
     expect(rows.filter((r) => r.kind === "section" && r.label === "Paid")).toHaveLength(1);
-    expect(rows.filter((r) => r.kind === "subsection" && r.label === "Paid")).toHaveLength(1);
+    // The sheet header stays, its text in its first cell (merged across the row).
+    expect(rows.filter((r) => r.kind === "subsection" && Object.values(r.cells).includes("Paid"))).toHaveLength(1);
     expect((await lines()).find((l) => l.name === "Ad")!.blockName).toBe("Paid");
   });
 });

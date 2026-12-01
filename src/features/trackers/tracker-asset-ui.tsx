@@ -46,6 +46,9 @@ import {
   type TrackerColumn,
   type TrackerSheet,
   type User,
+  headerLabelOf,
+  evaluateFormulas,
+  shareMergedCells,
 } from "@/domain";
 import { Switch } from "@/components/ui/switch";
 import { TrackerService } from "@/services/tracker-service";
@@ -1262,7 +1265,10 @@ function SheetPreview({
   };
   const ignored = new Set(mapping.ignoreRows ?? []);
   const spotted = new Set(bandIds);
-  const filled = sheet.rows.map((row, index) => ({ row, index })).filter(({ row }) => row.kind !== "data" || Object.values(row.cells).some((v) => v !== null && v !== "" && v !== false));
+  // As the sheet reads: formulas as their values, a merge down rows in each of them.
+  const filled = evaluateFormulas(shareMergedCells(sheet.rows, sheet.columns), sheet.columns)
+    .map((row, index) => ({ row, index }))
+    .filter(({ row }) => row.kind !== "data" || Object.values(row.cells).some((v) => v !== null && v !== "" && v !== false));
   const full = !!onPick || !!rowSelect;
   const shownRows = filled.slice(0, full ? 300 : 14);
   const selectable = (id: string, canSelect = true) =>
@@ -1344,8 +1350,8 @@ function SheetPreview({
               <tr key={row.id} data-testid="preview-band" {...selectable(row.id, spotted.has(row.id))} className={cn(rowSelect && spotted.has(row.id) && "cursor-pointer hover:bg-primary/10", picked(row.id))}>
                 <td className="border-t border-border/40 px-1 text-center text-[10px] text-muted-foreground">{index + 1}</td>
                 <td colSpan={sheet.columns.length} className={cn("border-t border-border/40 bg-surface/70 px-2 py-1 font-semibold", rowSelect?.selected.has(row.id) && "bg-primary/25")}>
-                  {row.label || (row.kind === "section" ? "Heading" : "Subheading")}
-                  <span className="ml-1.5 text-[10px] font-normal text-muted-foreground">{spotted.has(row.id) ? "becomes a heading" : row.kind === "section" ? "heading · a group of assets" : "subheading · sheet only"}</span>
+                  {(row.kind === "section" ? row.label : headerLabelOf(row, sheet.columns)) || (row.kind === "section" ? "Sheet/asset header" : "Sheet header")}
+                  <span className="ml-1.5 text-[10px] font-normal text-muted-foreground">{spotted.has(row.id) ? "becomes a sheet/asset header" : row.kind === "section" ? "sheet/asset header · a group of assets" : "sheet header · sheet only"}</span>
                 </td>
               </tr>
             ) : (

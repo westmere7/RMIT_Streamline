@@ -54,7 +54,7 @@ import type {
   WorkspaceMemberStatus,
   WorkspaceRole,
 } from "@/domain";
-import { defaultNotificationPreferences, normaliseAssetRates, normaliseSizeScale, normaliseWorkTypes, normaliseTicketPrefix, normalizeAssetMapping } from "@/domain";
+import { defaultNotificationPreferences, normaliseAssetRates, normaliseSizeScale, normaliseWorkTypes, normaliseTicketPrefix, normalizeAssetMapping, upgradeHeaderRows } from "@/domain";
 
 /**
  * Row shapes for `supabase/migrations/*.sql` and the mappers between them and the
@@ -568,7 +568,7 @@ export function toTrackerSheet(row: TrackerSheetRow): TrackerSheet {
     name: row.name,
     position: row.position,
     columns: row.columns ?? [],
-    rows: row.rows ?? [],
+    rows: upgradeHeaderRows(row.rows ?? [], row.columns ?? []),
     frozenColumns: row.frozen_columns,
     itemId: row.item_id ?? null,
     assetMapping: normalizeAssetMapping(row.asset_mapping, row.columns ?? []),

@@ -1,5 +1,5 @@
 import type { EntityId, TrackerCellFormat, TrackerCellValue, TrackerColumn, TrackerNumberFormat, TrackerRow, TrackerSheet, TrackerSummaryKind } from "@/domain";
-import { cleanCellFormat, isBlankCell, personNames } from "@/domain";
+import { cellColumn, cleanCellFormat, holdsCells, isBlankCell, isFormula, personNames, shiftFormula } from "@/domain";
 import { formatCell, type CellAddress, type CellRange } from "@/features/trackers/grid-model";
 import { TrackerService, type CellEdit } from "@/services/tracker-service";
 
@@ -307,7 +307,7 @@ export function fillDownEdits(sheet: TrackerSheet, rows: TrackerRow[], range: { 
     for (let c = range.left; c <= range.right; c++) {
       const column = sheet.columns[c];
       if (!column) continue;
-      edits.push({ rowId: target.id, columnId: column.id, value: source.cells[column.id] ?? null });
+      edits.push({ rowId: target.id, columnId: column.id, value: movedFormula(sheet, source.cells[column.id] ?? null, source.id, target.id, column.id, column.id) });
     }
   }
   return edits;
@@ -328,15 +328,16 @@ export function fillDown(sheet: TrackerSheet, rows: TrackerRow[], range: { top: 
  * values. Bands are skipped, both in what is copied and where it lands.
  */
 export function fillRangeEdits(
-  sheet: Pick<TrackerSheet, "columns">,
+  sheet: Pick<TrackerSheet, "columns"> & Partial<Pick<TrackerSheet, "rows">>,
   rows: TrackerRow[],
   source: CellRange,
   target: CellRange,
 ): { edits: CellEdit[]; formats: Array<{ rowId: EntityId; columnId: EntityId; format: TrackerCellFormat | null }> } {
   const edits: CellEdit[] = [];
   const formats: Array<{ rowId: EntityId; columnId: EntityId; format: TrackerCellFormat | null }> = [];
-  const put = (row: TrackerRow, column: TrackerColumn, value: TrackerCellValue | undefined, format: TrackerCellFormat | undefined) => {
-    edits.push({ rowId: row.id, columnId: column.id, value: value === undefined || value === null ? null : TrackerService.coerce(column, value) });
+  const put = (row: TrackerRow, column: TrackerColumn, value: TrackerCellValue | undefined, format: TrackerCellFormat | undefined, from?: { rowId: EntityId; columnId: EntityId }) => {
+    const moved = from && value !== undefined ? movedFormula(sheet, value, from.rowId, row.id, from.columnId, column.id) : value;
+    edits.push({ rowId: row.id, columnId: column.id, value: moved === undefined || moved === null ? null : TrackerService.coerce(column, moved) });
     formats.push({ rowId: row.id, columnId: column.id, format: format ?? null });
   };
   // The next value of a run, k cells past its end (k = 0 is the first new cell); backwards when filling up or left.
@@ -365,7 +366,7 @@ export function fillRangeEdits(
       if (!column) continue;
       const values = sourceRows.map((r) => r.cells[column.id]);
       const styles = sourceRows.map((r) => r.formats?.[column.id]);
-      landing.forEach((row, k) => put(row, column, next(values, k, !down), cycle(styles, k, !down)));
+      landing.forEach((row, k) => put(row, column, next(values, k, !down), cycle(styles, k, !down), { rowId: cycle(sourceRows, k, !down).id, columnId: column.id }));
     }
     return { edits, formats };
   }
@@ -379,10 +380,21 @@ export function fillRangeEdits(
     const styles = sourceCols.map((c) => row.formats?.[c.id]);
     landingCols.forEach((c, k) => {
       const column = sheet.columns[c];
-      if (column) put(row, column, next(values, k, !right), cycle(styles, k, !right));
+      if (column) put(row, column, next(values, k, !right), cycle(styles, k, !right), { rowId: row.id, columnId: cycle(sourceCols, k, !right).id });
     });
   }
   return { edits, formats };
+}
+
+/**
+ * A value carried from one cell to another by a fill: a formula's references
+ * move with it, as in Excel ($ parts stay); anything else is carried as it is.
+ */
+function movedFormula(sheet: Pick<TrackerSheet, "columns"> & Partial<Pick<TrackerSheet, "rows">>, value: TrackerCellValue, fromRow: EntityId, toRow: EntityId, fromCol: EntityId, toCol: EntityId): TrackerCellValue {
+  if (!isFormula(value) || !sheet.rows) return value;
+  const rowAt = (id: EntityId) => sheet.rows!.findIndex((r) => r.id === id);
+  const colAt = (id: EntityId) => sheet.columns.findIndex((c) => c.id === id);
+  return shiftFormula(value, sheet.rows, sheet.columns, rowAt(toRow) - rowAt(fromRow), colAt(toCol) - colAt(fromCol));
 }
 
 function range(from: number, to: number): number[] {
@@ -440,22 +452,22 @@ export function pasteVisible(sheet: TrackerSheet, rows: TrackerRow[], at: CellAd
   const edits: CellEdit[] = [];
   for (let r = target.top; r <= target.bottom; r++) {
     const row = visible[r];
-    if (!row || row.kind !== "data") continue;
+    if (!row || !holdsCells(row)) continue;
     for (let c = target.left; c <= target.right && c < next.columns.length; c++) {
       const column = next.columns[c]!;
       const raw = single ? block[0]![0]! : (block[r - target.top]?.[c - target.left] ?? "");
-      edits.push({ rowId: row.id, columnId: column.id, value: TrackerService.coerce(column, raw) });
+      edits.push({ rowId: row.id, columnId: column.id, value: TrackerService.coerce(cellColumn(row, column), raw) });
     }
   }
   return TrackerService.applyEdits(next, edits);
 }
 
-/** Clears every visible data cell in the range. */
+/** Clears every visible cell in the range (data and sheet header rows). */
 export function clearVisible(sheet: TrackerSheet, rows: TrackerRow[], range: CellRange): TrackerSheet {
   const edits: CellEdit[] = [];
   for (let r = range.top; r <= range.bottom; r++) {
     const row = rows[r];
-    if (!row || row.kind !== "data") continue;
+    if (!row || !holdsCells(row)) continue;
     for (let c = range.left; c <= range.right; c++) {
       const column = sheet.columns[c];
       if (column && column.id in row.cells) edits.push({ rowId: row.id, columnId: column.id, value: null });

@@ -32,8 +32,8 @@ test.describe("sheet cell menu", () => {
       await expect(menu(page).getByRole("menuitem", { name: new RegExp(`^${entry.replace(/[→]/g, ".")}`) })).toHaveCount(1);
     await menu(page).getByRole("menuitem", { name: /^Insert/ }).hover();
     const inserts = page.getByRole("menu").last();
-    await expect(inserts.getByRole("menuitem", { name: "Heading above", exact: true })).toBeVisible();
-    await expect(inserts.getByRole("menuitem", { name: "Subheading above", exact: true })).toBeVisible();
+    await expect(inserts.getByRole("menuitem", { name: "Sheet/asset header above", exact: true })).toBeVisible();
+    await expect(inserts.getByRole("menuitem", { name: "Sheet header above", exact: true })).toBeVisible();
     await expect(inserts.getByTestId("row-kind-hint")).toHaveCount(0);
   });
 

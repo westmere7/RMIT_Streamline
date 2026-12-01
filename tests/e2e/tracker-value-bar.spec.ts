@@ -95,14 +95,18 @@ test.describe("sheet value bar", () => {
     await expect(input).toHaveValue("Traffic");
     await expect(cell(page, 2, objective)).toHaveText("Traffic");
 
-    // A band is one cell across the row.
+    // A sheet header's text sits in its first cell, merged across the row: edited as text.
     await page.locator('tbody tr[data-r="1"] td:not([role=rowheader])').first().click();
-    await expect(bar(page)).toHaveAttribute("data-type", "band");
-    const name = page.getByLabel("Subheading", { exact: true });
+    await expect(bar(page)).toHaveAttribute("data-type", "text");
+    const name = page.getByTestId("cell-value-input");
     await expect(name).toHaveValue("Display");
     await name.fill("Display ads");
     await name.press("Enter");
     await expect(page.locator('tbody tr[data-r="1"]')).toContainText("Display ads");
+    // A sheet/asset header is one cell across the row, with its label.
+    await page.locator('tbody tr[data-r="0"] td:not([role=rowheader])').first().click();
+    await expect(bar(page)).toHaveAttribute("data-type", "band");
+    await expect(page.getByLabel("Sheet/asset header", { exact: true })).toBeVisible();
   });
 
   test("several cells: one shared value, Multiple values overridden in one go, and mixed types left alone", async ({ page }) => {
@@ -148,10 +152,10 @@ test.describe("sheet value bar", () => {
     await cell(page, 2, objective).click();
     await expect(kindButton).toHaveText(/Data row/);
     await heading.click();
-    await expect(kindButton).toHaveText(/Heading/);
-    await expect(bar(page)).toContainText("Heading");
+    await expect(kindButton).toHaveText(/Sheet\/asset header/);
+    await expect(bar(page)).toContainText("Sheet/asset header");
 
-    // Rows 1 to 3: a heading, a subheading and a data row.
+    // Rows 1 to 3: a sheet/asset header, a sheet header and a data row.
     await cell(page, 2, objective).click({ modifiers: ["Shift"] });
     await expect(kindButton).toHaveText(/Mixed rows/);
     await kindButton.click();
@@ -164,11 +168,12 @@ test.describe("sheet value bar", () => {
     await expect(page.getByTestId("row-type-subsection")).toContainText("Shows in the sheet only");
     await page.keyboard.press("Escape");
 
-    // A data row made a subheading: the button follows.
+    // A data row made a sheet header: the button follows, and the row keeps its cells.
     await cell(page, 3, objective).click();
     await kindButton.click();
     await page.getByTestId("row-type-subsection").click();
+    await expect(page.locator('tbody tr[data-r="3"]')).toHaveAttribute("data-kind", "subsection");
     await page.locator('tbody tr[data-r="3"] td:not([role=rowheader])').first().click();
-    await expect(kindButton).toHaveText(/Subheading/);
+    await expect(kindButton).toHaveText(/^\s*Sheet header/);
   });
 });

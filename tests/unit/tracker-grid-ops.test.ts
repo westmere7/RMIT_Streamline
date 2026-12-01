@@ -168,28 +168,41 @@ describe("duplicateRows", () => {
 });
 
 describe("setRowKind and setRowLabel", () => {
-  it("turns a data row into a band labelled with its first typed text, dropping its cells", () => {
-    const { sheet, snapshot } = frozenSheet([col("a", "A"), col("n", "N", "number"), col("b", "B")], [data("r", { n: 5, a: "  ", b: "Label me" }), data("e", { n: 7 })]);
-    const next = TrackerService.setRowKind(sheet, ["r", "e"], "section");
-    expect(next.rows[0]).toEqual({ id: "r", kind: "section", label: "Label me", cells: {} });
-    // Numbers are never promoted; with nothing to promote the label is empty.
-    expect(next.rows[1]).toEqual({ id: "e", kind: "section", label: "", cells: {} });
+  it("turns a data row into a sheet/asset header: its values join into the label, in column order, and its cells go", () => {
+    const { sheet, snapshot } = frozenSheet([col("a", "A"), col("n", "N", "number"), col("b", "B")], [data("r", { n: 5, a: "  ", b: "Label me" }), data("e", { n: 7 }), data("x", {})]);
+    const next = TrackerService.setRowKind(sheet, ["r", "e", "x"], "section");
+    expect(next.rows[0]).toEqual({ id: "r", kind: "section", label: "5 · Label me", cells: {} });
+    expect(next.rows[1]).toEqual({ id: "e", kind: "section", label: "7", cells: {} });
+    expect(next.rows[2]).toEqual({ id: "x", kind: "section", label: "", cells: {} });
+    // The editor's own text for each row wins (People as names).
+    expect(TrackerService.setRowKind(sheet, ["r"], "section", { r: "Shown text" }).rows[0]!.label).toBe("Shown text");
     expect(sheet).toEqual(snapshot);
   });
 
-  it("was a bug, fixed: promotes the first cell typed, not the leftmost column's cell", () => {
+  it("joins in column order, not the order cells were typed", () => {
     // Column B was typed into before column A, so it comes first in the cells object.
     const { sheet } = frozenSheet([col("a", "A"), col("b", "B")], [data("r", { b: "right", a: "left" })]);
     const next = TrackerService.setRowKind(sheet, ["r"], "section");
-    expect(next.rows[0]!.label).toBe("left");
+    expect(next.rows[0]!.label).toBe("left · right");
   });
 
-  it("turns a band back into an empty data row without its label, and keeps the label between band kinds", () => {
+  it("turns a sheet/asset header into a data row with its label in the first column, or a sheet header merged across the row", () => {
     const { sheet } = standard();
     const toData = TrackerService.setRowKind(sheet, ["b1"], "data");
-    expect(toData.rows[0]).toEqual({ id: "b1", kind: "data", cells: {} });
+    expect(toData.rows[0]).toEqual({ id: "b1", kind: "data", cells: { name: "Phase 1" } });
     const toSub = TrackerService.setRowKind(sheet, ["b1"], "subsection");
-    expect(toSub.rows[0]).toEqual({ id: "b1", kind: "subsection", label: "Phase 1", cells: {} });
+    expect(toSub.rows[0]).toEqual({ id: "b1", kind: "subsection", cells: { name: "Phase 1" }, spans: { name: { col: "due" } } });
+  });
+
+  it("keeps a data row's cells and formats when it becomes a sheet header, and back", () => {
+    const { sheet } = frozenSheet(
+      [col("a", "A"), col("n", "N", "number"), col("d", "D", "checkbox"), col("b", "B")],
+      [{ id: "r", kind: "data", cells: { a: "Name", n: 3, d: true, b: "x" }, formats: { a: { bold: true } } }],
+    );
+    const header = TrackerService.setRowKind(sheet, ["r"], "subsection");
+    expect(header.rows[0]).toMatchObject({ id: "r", kind: "subsection", cells: { a: "Name", n: 3, d: "Yes", b: "x" }, formats: { a: { bold: true } } });
+    const back = TrackerService.setRowKind(header, ["r"], "data");
+    expect(back.rows[0]).toMatchObject({ kind: "data", cells: { a: "Name", n: 3, d: true, b: "x" } });
   });
 
   it("relabels a band, ignores unknown ids, and (current behaviour) also labels a data row", () => {
@@ -651,10 +664,13 @@ describe("grid helpers on a reshaped sheet", () => {
     expect(frozenOffsets([], 3, 40)).toEqual([]);
   });
 
-  it("pasting skips bands and grows the sheet with fresh unique rows", () => {
+  it("pasting skips sheet/asset headers, fills sheet header cells as text, and grows the sheet with fresh unique rows", () => {
     const { sheet } = standard();
-    const next = pasteBlock(sheet, { row: 3, col: 0 }, [["a"], ["band row"], ["c"], ["d"], ["e"]], null);
-    expect(next.rows[4]!.cells).toEqual({});
+    // A sheet header's number cell takes text; a sheet/asset header takes nothing.
+    expect(pasteBlock(sheet, { row: 4, col: 2 }, [["Qty"]], null).rows[4]!.cells).toEqual({ qty: "Qty" });
+    expect(pasteBlock(sheet, { row: 0, col: 0 }, [["x"]], null).rows[0]).toEqual(sheet.rows[0]);
+    const next = pasteBlock(sheet, { row: 3, col: 0 }, [["a"], ["Web"], ["c"], ["d"], ["e"]], null);
+    expect(next.rows[4]!.cells).toEqual({ name: "Web" });
     expect(next.rows).toHaveLength(8);
     expect(allUnique(ids(next.rows))).toBe(true);
     expect(rangeToTsv(next, { top: 3, left: 0, bottom: 7, right: 0 }).split("\n")).toEqual(["a", "Web", "c", "d", "e"]);

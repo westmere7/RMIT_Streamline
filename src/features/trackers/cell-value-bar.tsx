@@ -23,6 +23,8 @@ export interface CellTarget {
 export interface BarCell {
   row: TrackerRow;
   column: TrackerColumn;
+  /** The cell's formula as typed (A1 references), when it holds one; `row` holds its value. */
+  formula?: string;
 }
 
 export interface CellValueBarProps {
@@ -91,9 +93,13 @@ export function CellValueBar({ address, cells, band, canEdit, users, onWrite: wr
 
   let field: React.ReactNode;
   let kind = "";
-  if (cells.length === 0 && band) {
+  if (cells.length === 1 && cells[0]!.formula) {
+    // A formula is edited as text, as in Excel's formula bar.
+    kind = "formula";
+    field = <TextValue key={`${selection}:${cells[0]!.formula}`} value={cells[0]!.formula} label={cells[0]!.column.name} editable={editable || (canEdit && cells.length === 1)} onWrite={onWrite} onDone={onDone} />;
+  } else if (cells.length === 0 && band) {
     kind = "band";
-    field = <TextValue key={key} value={band.label ?? ""} label={band.kind === "subsection" ? "Subheading" : "Heading"} editable={canEdit} onWrite={(label) => onLabel(band.id, label)} onDone={onDone} />;
+    field = <TextValue key={key} value={band.label ?? ""} label="Sheet/asset header" editable={canEdit} onWrite={(label) => onLabel(band.id, label)} onDone={onDone} />;
   } else if (cells.length === 0) field = <span className="px-2 text-[13px] text-muted-foreground/70">Pick a cell</span>;
   else if (!column) {
     kind = "mixed";
@@ -119,7 +125,7 @@ export function CellValueBar({ address, cells, band, canEdit, users, onWrite: wr
     else field = <TextValue key={key} value={value === null || mixed ? "" : String(value)} placeholder={mixed ? MULTIPLE : undefined} label={column.name} multiline={column.type === "longText"} numeric={column.type === "number"} editable={editable} onWrite={onWrite} onDone={onDone} />;
   }
 
-  const label = cells.length === 0 && band ? (band.kind === "subsection" ? "Subheading" : "Heading") : column ? (many ? `${column.name} · ${cells.length} cells` : column.name) : many ? `${cells.length} cells` : null;
+  const label = cells.length === 0 && band ? "Sheet/asset header" : column ? (many ? `${column.name} · ${cells.length} cells` : column.name) : many ? `${cells.length} cells` : null;
   return (
     <div className="flex min-h-12 items-center gap-3 border-b bg-surface/50 px-3 py-1.5">
       {/* The cells' value: on a phone the row editor does this, so only the search stays. */}

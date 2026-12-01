@@ -18,6 +18,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.187.0",
+    date: "2026-12-01",
+    title: "Merged cells, sheet headers and formulas",
+    changes: [
+      "Merge cells in a sheet, across a row or down rows, from the toolbar or a right-click. Only the top-left value is kept, and the sheet asks before clearing any other.",
+      "A merge down data rows is shared by them: three banners under one merged Quantity of 3 are 9 on the task, and a merged Sizes cell is in each one's spec. When a merge would add, remove or change a task's assets, the sheet says so first.",
+      "On a sheet holding a task's assets, a merge can't cover a column the assets read beyond its first column, and the Assets tab can't change a merged or formula cell (change it in the sheet). Unmerging keeps each row's value.",
+      "Row types are now Data row, Sheet header (keeps its cells, styled as a header, sheet only) and Sheet/asset header (names a group in the Assets tab). Making a row with values a sheet/asset header asks first: they merge into its label.",
+      "Formulas: type = in a cell for SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, IF, ROUND, ABS and CONCAT, with + - * / ^ % & and comparisons. The functions are suggested as you type; click or drag over cells to add them. Each reference is coloured, and the cells it reads are outlined in the same colour. References follow their cells, fill down moves them as Excel does, and the value bar shows the formula.",
+      "Excel exports keep merged cells and formulas; imports bring merged cells in as merges.",
+    ],
+  },
+  {
     version: "0.186.0",
     date: "2026-12-01",
     title: "More on a sheet cell's right-click",

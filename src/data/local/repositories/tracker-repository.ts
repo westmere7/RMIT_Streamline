@@ -1,4 +1,5 @@
 import type { Tracker, TrackerInput, TrackerSheet, TrackerSheetInput } from "@/domain";
+import { upgradeHeaderRows } from "@/domain";
 import type { TrackerRepository } from "@/data/repositories";
 import { NotFoundError } from "@/data/repositories";
 import { newId, nowIso } from "@/lib/ids";
@@ -144,7 +145,7 @@ export class LocalTrackerRepository implements TrackerRepository {
 
 /** Sheets stored before a sheet could hold a task's assets. */
 function withLink(sheet: TrackerSheet): TrackerSheet {
-  return { ...sheet, itemId: sheet.itemId ?? null, assetMapping: sheet.assetMapping ?? null };
+  return { ...sheet, rows: upgradeHeaderRows(sheet.rows, sheet.columns), itemId: sheet.itemId ?? null, assetMapping: sheet.assetMapping ?? null };
 }
 
 /**

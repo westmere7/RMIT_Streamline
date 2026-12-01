@@ -1,5 +1,5 @@
 import type { TrackerCellFormat, TrackerCellValue, TrackerColumn, TrackerRow, TrackerSheet, TrackerSheetInput, TrackerTextSize } from "@/domain";
-import { TRACKER_TEXT_SIZE_PT, cleanCellFormat, columnLetter, personNames } from "@/domain";
+import { TRACKER_TEXT_SIZE_PT, cellColumn, cleanCellFormat, columnLetter, coveredCellKeys, evaluateFormulas, formulaToA1, isFormula as isSheetFormula, personNames, sheetSpans } from "@/domain";
 import { effectiveSummary, excelNumberFormat } from "@/features/trackers/sheet-view";
 import { STATUS_COLORS, TEMPLATE_STYLE, YES_NO_COLORS, resolveOptionColors } from "@/features/trackers/tracker-template";
 import { newId } from "@/lib/ids";
@@ -83,23 +83,35 @@ function writeSheet(workbook: import("exceljs").Workbook, sheet: TrackerSheet): 
   });
   header.height = 22;
 
+  const covered = coveredCellKeys(sheet.rows, sheet.columns);
+  // Formulas go in as Excel formulas (a row lower: the column names take row 1), with their values.
+  const values = evaluateFormulas(sheet.rows, sheet.columns);
   sheet.rows.forEach((row, index) => {
     const r = ws.getRow(index + 2);
-    if (row.kind !== "data") {
+    if (row.kind === "section") {
       const cell = r.getCell(1);
       cell.value = row.label ?? "";
-      const section = row.kind === "section";
-      cell.font = { name: FONT, bold: true, color: { argb: `FF${section ? TEMPLATE_STYLE.sectionText : TEMPLATE_STYLE.subsectionText}` } };
-      for (let c = 1; c <= lastCol; c++) r.getCell(c).fill = { type: "pattern", pattern: "solid", fgColor: { argb: `FF${section ? TEMPLATE_STYLE.sectionFill : TEMPLATE_STYLE.subsectionFill}` } };
+      cell.font = { name: FONT, bold: true, color: { argb: `FF${TEMPLATE_STYLE.sectionText}` } };
+      for (let c = 1; c <= lastCol; c++) r.getCell(c).fill = { type: "pattern", pattern: "solid", fgColor: { argb: `FF${TEMPLATE_STYLE.sectionFill}` } };
       if (lastCol > 1) ws.mergeCells(index + 2, 1, index + 2, lastCol);
       return;
     }
-    sheet.columns.forEach((column, i) => {
+    const header = row.kind === "subsection";
+    sheet.columns.forEach((sheetColumn, i) => {
+      const column = cellColumn(row, sheetColumn);
       const cell = r.getCell(i + 1);
-      cell.font = { name: FONT };
+      cell.font = header ? { name: FONT, bold: true, color: { argb: `FF${TEMPLATE_STYLE.subsectionText}` } } : { name: FONT };
+      if (header) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: `FF${TEMPLATE_STYLE.subsectionFill}` } };
       cell.alignment = { vertical: "top", wrapText: column.type === "longText" };
-      const value = row.cells[column.id];
+      const stored = covered.has(`${row.id}:${column.id}`) ? undefined : row.cells[column.id];
+      const value = isSheetFormula(stored) ? values[index]!.cells[column.id] : stored;
       const format = row.formats?.[column.id];
+      if (isSheetFormula(stored)) {
+        const result = value === undefined || value === null ? undefined : typeof value === "string" && value.startsWith("#") ? { error: value } : value;
+        cell.value = { formula: formulaToA1(stored, sheet.rows, sheet.columns, 1).replace(/^=/, ""), ...(result !== undefined ? { result } : {}) } as import("exceljs").CellFormulaValue;
+        applyCellFormat(cell, format);
+        return;
+      }
       if (value === undefined || value === null || value === "") {
         applyCellFormat(cell, format);
         return;
@@ -138,6 +150,9 @@ function writeSheet(workbook: import("exceljs").Workbook, sheet: TrackerSheet): 
       applyCellFormat(cell, format);
     });
   });
+
+  // Merged cells, as merged cells.
+  for (const rect of sheetSpans(sheet.rows, sheet.columns)) ws.mergeCells(rect.top + 2, rect.left + 1, rect.bottom + 2, rect.right + 1);
 
   // Excel's own filter buttons on the header, so the exported file sorts and filters out of the box.
   if (sheet.rows.length > 0) ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: sheet.rows.length + 1, column: lastCol } };
@@ -298,7 +313,15 @@ function readSheet(ws: import("exceljs").Worksheet): Omit<TrackerSheetInput, "tr
   const numberHits = new Map<number, number>();
   const filled = new Map<number, number>();
   const styled: Array<{ row: TrackerRow; columnId: string; font: Partial<import("exceljs").Font> | undefined; linked: boolean }> = [];
+  // Which of our rows each workbook row became (totals rows become none), for its merged cells.
+  const byExcelRow = new Map<number, TrackerRow>();
+  let lastRow: { r: number; length: number } | null = null;
+  const noteRow = () => {
+    if (lastRow && rows.length > lastRow.length) byExcelRow.set(lastRow.r, rows[rows.length - 1]!);
+  };
   for (let r = headerRowNumber + 1; r <= rowCount; r++) {
+    noteRow();
+    lastRow = { r, length: rows.length };
     const excelRow = ws.getRow(r);
     const values = collectRow(ws, r, lastColumn, true);
     // A row merged across the table is a phase/channel band; exceljs repeats the
@@ -328,11 +351,14 @@ function readSheet(ws: import("exceljs").Worksheet): Omit<TrackerSheetInput, "tr
       continue;
     }
     const cells: TrackerRow["cells"] = {};
-    const dataRow: TrackerRow = { id: newId(), kind: "data", cells };
+    // A row in the sheet header colours is a sheet header: its cells are text, and they say nothing of the column types.
+    const header = !!fill && fill.slice(2).toUpperCase() === TEMPLATE_STYLE.subsectionFill;
+    const dataRow: TrackerRow = { id: newId(), kind: header ? "subsection" : "data", cells };
     values.forEach((value, i) => {
       if (value === null || value === "") return;
       const column = columns[i]!;
-      cells[column.id] = value;
+      cells[column.id] = header && typeof value !== "string" ? String(value) : value;
+      if (header) return;
       filled.set(i, (filled.get(i) ?? 0) + 1);
       const cell = excelRow.getCell(i + 1);
       if (cell.type === 4 || cell.value instanceof Date) dateHits.set(i, (dateHits.get(i) ?? 0) + 1);
@@ -358,6 +384,7 @@ function readSheet(ws: import("exceljs").Worksheet): Omit<TrackerSheetInput, "tr
   });
   // Now the types are known, coerce every stored value.
   for (const row of rows) {
+    if (row.kind !== "data") continue;
     for (const [columnId, value] of Object.entries(row.cells)) {
       const column = columns.find((c) => c.id === columnId)!;
       const coerced = TrackerService.coerce(column, value);
@@ -365,6 +392,9 @@ function readSheet(ws: import("exceljs").Worksheet): Omit<TrackerSheetInput, "tr
       else row.cells[columnId] = coerced;
     }
   }
+
+  noteRow();
+  importMerges(ws, columns, rows, byExcelRow, merges);
 
   // Bold, italic and underline as they are; sizes against the sheet's usual
   // one. A link's own underline is the link's, not the cell's.
@@ -436,6 +466,44 @@ function numberFormatFromExcel(ws: import("exceljs").Worksheet, column: number, 
 function fillArgb(cell: import("exceljs").Cell): string | null {
   const fill = cell.fill as { type?: string; fgColor?: { argb?: string } } | undefined;
   return fill?.type === "pattern" ? (fill.fgColor?.argb ?? null) : null;
+}
+
+/**
+ * The workbook's other merged cells, as merges: in one row or down rows of
+ * one kind that sit together here. Only the top-left value is kept (exceljs
+ * repeats it in every merged cell); a merge down data rows is then shared by
+ * them, as the workbook shows it.
+ */
+function importMerges(ws: import("exceljs").Worksheet, columns: TrackerColumn[], rows: TrackerRow[], byExcelRow: ReadonlyMap<number, TrackerRow>, bands: ReadonlySet<number>): void {
+  const model = (ws as unknown as { model?: { merges?: string[] } }).model;
+  const index = new Map(rows.map((row, i) => [row, i]));
+  for (const range of model?.merges ?? []) {
+    const m = range.match(/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/);
+    if (!m) continue;
+    const top = Number(m[2]);
+    const bottom = Number(m[4]);
+    const left = letterIndex(m[1]!);
+    const right = letterIndex(m[3]!);
+    if (top === bottom && bands.has(top)) continue;
+    if (right >= columns.length || left < 0 || bottom < top || right < left || (top === bottom && left === right)) continue;
+    const block: TrackerRow[] = [];
+    for (let r = top; r <= bottom; r++) {
+      const row = byExcelRow.get(r);
+      if (row) block.push(row);
+    }
+    if (block.length !== bottom - top + 1) continue;
+    const kind = block[0]!.kind;
+    if (kind === "section" || block.some((row) => row.kind !== kind)) continue;
+    if (block.some((row, i) => i > 0 && index.get(row) !== index.get(block[i - 1]!)! + 1)) continue;
+    const anchor = columns[left]!.id;
+    block[0]!.spans = { ...(block[0]!.spans ?? {}), [anchor]: { col: columns[right]!.id, ...(block.length > 1 ? { row: block[block.length - 1]!.id } : {}) } };
+    block.forEach((row, i) => {
+      for (let c = left; c <= right; c++) {
+        if (i === 0 && c === left) continue;
+        delete row.cells[columns[c]!.id];
+      }
+    });
+  }
 }
 
 /** Rows merged across most of the table are section bands. */

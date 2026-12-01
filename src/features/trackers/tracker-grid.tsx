@@ -1,6 +1,6 @@
 "use client";
 
-import { ALargeSmall, ArrowDownAZ, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUpAZ, Bold, Check, ChevronDown, ClipboardPaste, Columns3, Copy, Eraser, ExternalLink, Filter, Hash, Heading1, Heading2, Italic, Link2, ListPlus, MoveHorizontal, Package, PanelTop, Pencil, PencilLine, Plus, Redo2, Rows3, Scissors, Sigma, SlidersHorizontal, Snowflake, Trash2, Type, Underline, Undo2, WrapText } from "lucide-react";
+import { ALargeSmall, ArrowDownAZ, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUpAZ, Bold, Check, ChevronDown, ClipboardPaste, Columns3, Copy, Eraser, ExternalLink, Filter, Hash, Heading1, Heading2, Italic, Link2, ListPlus, MoveHorizontal, Package, PanelTop, Pencil, PencilLine, Plus, Redo2, Rows3, Scissors, Sigma, SlidersHorizontal, Snowflake, TableCellsMerge, TableCellsSplit, Trash2, Type, Underline, Undo2, WrapText } from "lucide-react";
 import { toast } from "sonner";
 import * as React from "react";
 import { flushSync } from "react-dom";
@@ -42,7 +42,27 @@ import {
   TRACKER_TEXT_SIZE_LABELS,
   TRACKER_TEXT_SIZE_PX,
   ASSET_ROLES,
+  cellColumn,
   columnLetter,
+  evaluateFormulas,
+  FORMULA_FUNCTION_HINTS,
+  formulaRefSpans,
+  formulaSuggestions,
+  formulaToA1,
+  isFormula,
+  growToSpans,
+  hasMergeIn,
+  headerLabelOf,
+  holdsCells,
+  mergeCells,
+  rectAt,
+  shareMergedCells,
+  sheetAssetLines,
+  sheetSpans,
+  spanMap,
+  spansCrossFrozen,
+  unmergeCells,
+  type CellRect,
   type TrackerNumberFormat,
   type TrackerSummaryKind,
   type TrackerCellFormat,
@@ -68,6 +88,7 @@ import { normalizeLinkHref } from "@/lib/rich-text";
 import { MobileRowEditor } from "@/features/trackers/mobile-row-editor";
 import { ListEditor } from "@/features/trackers/list-editor";
 import { useMenuFocusGuard } from "@/components/layout/row-menu";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { type BarCell, type CellTarget, CellValueBar } from "@/features/trackers/cell-value-bar";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { TrackerService } from "@/services/tracker-service";
@@ -97,6 +118,7 @@ export interface TrackerGridProps {
 type Drag =
   | { kind: "cells"; moves: "anchor" | "active"; row: number; col: number }
   | { kind: "fill"; source: CellRange; target: CellRange }
+  | { kind: "ref"; from: CellAddress; to: CellAddress }
   | { kind: "cols" }
   | { kind: "rows" }
   | { kind: "moveCols"; left: number; right: number; clicked: number; to: number | null; moved: boolean; x: number }
@@ -113,11 +135,14 @@ function fillTargetOf(source: CellRange, row: number, col: number): CellRange {
   return { ...source, left: Math.min(source.left, col), right: Math.max(source.right, col) };
 }
 
-/** Which sides of a range a cell sits on: 1 top, 2 right, 4 bottom, 8 left. */
-function edgesOf(range: CellRange | null, row: number, col: number): number {
-  if (!range || !inRange(range, row, col)) return 0;
-  return (row === range.top ? 1 : 0) | (col === range.right ? 2 : 0) | (row === range.bottom ? 4 : 0) | (col === range.left ? 8 : 0);
+/** Which sides of a range a cell sits on (1 top, 2 right, 4 bottom, 8 left); a merged cell runs from (top, left) to (bottom, right). */
+function spanEdges(range: CellRange | null, top: number, left: number, bottom: number, right: number): number {
+  if (!range || !inRange(range, top, left)) return 0;
+  return (top === range.top ? 1 : 0) | (right === range.right ? 2 : 0) | (bottom === range.bottom ? 4 : 0) | (left === range.left ? 8 : 0);
 }
+
+/** How a cell is laid out: covered by a merge ("skip"), the top-left of one, or a plain cell (null). */
+type CellLayout = "skip" | { rows: number; cols: number } | null;
 
 function edgeShadows(edges: number, width: number, color: string): string[] {
   const out: string[] = [];
@@ -161,6 +186,10 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
   const [fillPreview, setFillPreview] = React.useState<CellRange | null>(null);
   const [dropLine, setDropLine] = React.useState<{ left: number; top: number; width: number; height: number } | null>(null);
   const [linkDraft, setLinkDraft] = React.useState<string | null>(null);
+  // While a formula is typed in a cell, clicking or dragging over cells puts their reference in it (FormulaInput).
+  const formulaInput = React.useRef<FormulaInput | null>(null);
+  // The formula being typed in a cell, so the cells it reads are outlined in its references' colours.
+  const [formulaDraft, setFormulaDraft] = React.useState<string | null>(null);
   const view = useUiStore((s) => s.trackerView);
   const setView = useUiStore((s) => s.setTrackerView);
   const rowHeight = ROW_HEIGHTS[view.density];
@@ -171,10 +200,68 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
   const [sheetView, setSheetView] = React.useState<SheetView>(EMPTY_VIEW);
   const [filterColumnId, setFilterColumnId] = React.useState<string | null>(null);
   const searchRef = React.useRef<HTMLInputElement>(null);
-  const projection = React.useMemo(() => projectSheet(sheet, sheetView), [sheet, sheetView]);
+  // Rows as they read: a merge running down data rows gives each its value, so
+  // sorting, filtering and the footer count it in every row it covers.
+  // Formulas read as their values for the same reasons.
+  const readRows = (s: TrackerSheet) => evaluateFormulas(shareMergedCells(s.rows, s.columns), s.columns);
+  const shared = React.useMemo(() => ({ ...sheet, rows: readRows(sheet) }), [sheet]);
+  const projection = React.useMemo(() => projectSheet(shared, sheetView), [shared, sheetView]);
   const rows = projection.rows;
   const filtering = isViewFiltering(sheetView);
-  const visibleRowsOf = (s: TrackerSheet) => projectSheet(s, sheetView).rows;
+  /** The rows in the order shown, holding what is stored (formulas, not their values), for edits made on what is shown. */
+  const visibleRowsOf = (s: TrackerSheet) => {
+    const stored = new Map(shareMergedCells(s.rows, s.columns).map((r) => [r.id, r]));
+    return projectSheet({ ...s, rows: readRows(s) }, sheetView).rows.map((r) => stored.get(r.id) ?? r);
+  };
+  // Each formula as typed (A1), by row then column: what its cell shows when edited.
+  const formulasByRow = React.useMemo(() => {
+    const map = new Map<string, Record<string, string>>();
+    for (const row of sheet.rows)
+      for (const [columnId, value] of Object.entries(row.cells))
+        if (isFormula(value)) map.set(row.id, { ...(map.get(row.id) ?? {}), [columnId]: formulaToA1(value, sheet.rows, sheet.columns) });
+    return map;
+  }, [sheet.rows, sheet.columns]);
+  /** "B3" or "B3:D7", as a formula refers to the cells (by their place in the sheet, whatever the view). */
+  const blockName = (block: CellRange) => {
+    const at = (row: number, col: number) => `${columnLetter(col)}${(projection.sourceIndex[row] ?? row) + 1}`;
+    const a = at(block.top, block.left);
+    const b = at(block.bottom, block.right);
+    return a === b ? a : `${a}:${b}`;
+  };
+  const formulaOf = (address: CellAddress) => {
+    const row = rows[address.row];
+    const column = sheet.columns[address.col];
+    return row && column ? formulasByRow.get(row.id)?.[column.id] : undefined;
+  };
+  // Merges as shown: one whose rows a sort or filter has parted shows as separate cells, each with the value it reads.
+  const allRects = React.useMemo(() => sheetSpans(sheet.rows, sheet.columns), [sheet.rows, sheet.columns]);
+  const viewRects = React.useMemo(() => {
+    if (allRects.length === 0) return [] as CellRect[];
+    const at = new Map(rows.map((r, i) => [r.id, i]));
+    const out: CellRect[] = [];
+    for (const rect of allRects) {
+      const pos = sheet.rows.slice(rect.top, rect.bottom + 1).map((r) => at.get(r.id));
+      if (pos.some((p, i) => p === undefined || (i > 0 && p !== pos[i - 1]! + 1))) continue;
+      out.push({ ...rect, top: pos[0]!, bottom: pos[pos.length - 1]! });
+    }
+    return out;
+  }, [allRects, rows, sheet.rows]);
+  const viewSpans = React.useMemo(() => spanMap(viewRects), [viewRects]);
+  const columnCount = sheet.columns.length;
+  const rowLayouts = React.useMemo(
+    () =>
+      rows.map((_, r): CellLayout[] | null => {
+        let any = false;
+        const layout = Array.from({ length: columnCount }, (_, c): CellLayout => {
+          const rect = rectAt(viewSpans, r, c);
+          if (!rect) return null;
+          any = true;
+          return rect.top === r && rect.left === c ? { rows: rect.bottom - rect.top + 1, cols: rect.right - rect.left + 1 } : "skip";
+        });
+        return any ? layout : null;
+      }),
+    [rows, columnCount, viewSpans],
+  );
   const dataRowCount = (list: TrackerRow[]) => list.filter((r) => r.kind === "data").length;
 
   const ws = useWorkspace();
@@ -203,11 +290,30 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
   const frozen = Math.min(sheet.frozenColumns, columns.length);
   const offsets = frozenOffsets(columns, frozen, GUTTER);
   const totalWidth = GUTTER + columns.reduce((sum, c) => sum + c.width, 0) + 40;
-  const range: CellRange | null = active ? rangeBetween(active, anchor ?? active) : null;
+  // A selection takes in every merge it touches, as in Excel; whole columns or rows stay as picked (they move and size as they are).
+  const picked: CellRange | null = active ? rangeBetween(active, anchor ?? active) : null;
+  const wholeLines = !!picked && ((picked.top === 0 && picked.bottom === rows.length - 1) || (picked.left === 0 && picked.right === sheet.columns.length - 1));
+  const range: CellRange | null = picked && !wholeLines ? growToSpans(viewRects, picked) : picked;
 
   const focusGrid = () => containerRef.current?.focus({ preventScroll: true });
+  /**
+   * A cell a merge covers is its top-left cell; stepping right or down out of
+   * a merge's top-left lands past the merge, as in Excel.
+   */
+  const snapToSpan = (to: CellAddress, from: CellAddress | null): CellAddress => {
+    let next = to;
+    for (let i = 0; i < 8; i++) {
+      const rect = rectAt(viewSpans, next.row, next.col);
+      if (!rect || (rect.top === next.row && rect.left === next.col)) return next;
+      const leaving = !!from && rect.top <= from.row && from.row <= rect.bottom && rect.left <= from.col && from.col <= rect.right;
+      if (leaving && next.col > from!.col && rect.right + 1 < columns.length) next = { row: next.row, col: rect.right + 1 };
+      else if (leaving && next.row > from!.row && rect.bottom + 1 < rows.length) next = { row: rect.bottom + 1, col: next.col };
+      else return { row: rect.top, col: rect.left };
+    }
+    return next;
+  };
   const select = (address: CellAddress, extend = false) => {
-    const next = clampAddress({ rows, columns }, address);
+    const next = snapToSpan(clampAddress({ rows, columns }, address), active);
     setActive(next);
     if (!extend) setAnchor(next);
   };
@@ -269,6 +375,14 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
         d.col = col;
         if (d.moves === "anchor") setAnchor({ row, col });
         else setActive({ row, col });
+        return;
+      }
+      case "ref": {
+        const to = { row: hit.row ?? d.to.row, col: hit.col ?? d.to.col };
+        if (to.row === d.to.row && to.col === d.to.col) return;
+        d.to = to;
+        const block = rangeBetween(d.from, to);
+        formulaInput.current?.insert(blockName(block), true);
         return;
       }
       case "fill": {
@@ -421,6 +535,14 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
 
   const onCellMouseDown = (r: number, c: number, e: React.MouseEvent) => {
     if (editing && editing.row === r && editing.col === c) return;
+    // Composing a formula: the cell clicked (or the block dragged over) goes into it, and the editor keeps the keys.
+    if (editing && e.button === 0 && formulaInput.current?.picking()) {
+      e.preventDefault();
+      const block = { top: r, bottom: r, left: c, right: c };
+      formulaInput.current.insert(blockName(block), false);
+      beginDrag({ kind: "ref", from: { row: r, col: c }, to: { row: r, col: c } }, e);
+      return;
+    }
     if (e.button !== 0) {
       if (!range || !inRange(range, r, c)) select({ row: r, col: c });
       return;
@@ -463,7 +585,7 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
     range
       ? rows
           .slice(range.top, range.bottom + 1)
-          .filter((r) => r.kind === "data")
+          .filter(holdsCells)
           .flatMap((r) => columns.slice(range.left, range.right + 1).map((c) => ({ rowId: r.id, columnId: c.id })))
       : [];
   const applyFormat = (patch: Partial<TrackerCellFormat>) => {
@@ -479,7 +601,11 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
     },
     size: (size: TrackerTextSize) => applyFormat({ size: size === "md" ? undefined : size }),
     /** Back to the grid once a toolbar menu has closed (an open menu holds the focus itself). */
-    refocus: focusGrid,
+    // Only when the focus went nowhere: a menu closes after its animation, by when a cell may be being typed in.
+    refocus: () => {
+      const container = containerRef.current;
+      if (container && !container.contains(document.activeElement)) focusGrid();
+    },
     link: () => {
       if (range) setLinkDraft(activeFormat.link ?? "");
     },
@@ -490,15 +616,16 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
   const startEdit = (address: CellAddress, initial?: string) => {
     if (!canEdit) return;
     const target = cellOf(address);
-    if (!target || target.row.kind !== "data") return;
-    if (target.column.type === "checkbox") {
+    if (!target || !holdsCells(target.row)) return;
+    const column = cellColumn(target.row, target.column);
+    if (column.type === "checkbox") {
       toggleCheckbox(address);
       return;
     }
     // Rendered at once, so the editor is mounted and focused before the next
     // key: typing "5", Tab, "6" quickly otherwise lands the 6 on the grid while
     // it still thinks nothing is being edited, and it is lost.
-    flushSync(() => setEditing({ row: address.row, col: address.col, initial: target.column.type === "person" ? undefined : initial }));
+    flushSync(() => setEditing({ row: address.row, col: address.col, initial: column.type === "person" ? undefined : initial }));
   };
 
   const toggleCheckbox = (address: CellAddress) => {
@@ -515,9 +642,12 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
     // next cell instead of falling on the page while the editor goes.
     flushSync(() => {
       setEditing(null);
-      if (target && target.row.kind === "data") {
-        const value = TrackerService.coerce(target.column, raw);
-        if (value !== (target.row.cells[target.column.id] ?? null)) commit((s) => TrackerService.applyEdits(s, [{ rowId: target.row.id, columnId: target.column.id, value }]));
+      if (target && holdsCells(target.row)) {
+        const value = TrackerService.coerce(cellColumn(target.row, target.column), raw);
+        // An unchanged formula is no edit, nor is a formula's own value typed back over it... unless it was a formula: then the value replaces it.
+        const formula = formulaOf(address);
+        const unchanged = formula !== undefined ? raw.trim() === formula : value === (target.row.cells[target.column.id] ?? null);
+        if (!unchanged) commit((s) => TrackerService.applyEdits(s, [{ rowId: target.row.id, columnId: target.column.id, value }]));
       }
       if (move === "down") select({ row: address.row + 1, col: address.col });
       if (move === "up") select({ row: address.row - 1, col: address.col });
@@ -542,8 +672,8 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
     const edits = targets.flatMap(({ rowId, columnId }) => {
       const row = sheet.rows.find((r) => r.id === rowId);
       const column = columns.find((c) => c.id === columnId);
-      if (!row || !column || row.kind !== "data") return [];
-      const value = TrackerService.coerce(column, raw);
+      if (!row || !column || !holdsCells(row)) return [];
+      const value = TrackerService.coerce(cellColumn(row, column), raw);
       return value === (row.cells[column.id] ?? null) ? [] : [{ rowId, columnId, value }];
     });
     if (edits.length > 0) commit((s) => TrackerService.applyEdits(s, edits));
@@ -748,8 +878,102 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
     deleteRows: () => range && commit((s) => TrackerService.deleteRows(s, selectedRowIds())),
     clear: () => range && commit((s) => clearVisible(s, visibleRowsOf(s), range)),
     fillDown: fillSelection,
-    setKind: (kind: TrackerRowKind) => range && commit((s) => TrackerService.setRowKind(s, selectedRowIds(), kind)),
-    freeze: () => active && commit((s) => ({ ...s, frozenColumns: s.frozenColumns === active.col + 1 ? 0 : active.col + 1 })),
+    setKind: (kind: TrackerRowKind) => range && requestKind(selectedRowIds(), kind),
+    freeze: () => active && freezeAt(frozen === active.col + 1 ? 0 : active.col + 1),
+    merge: () => mergeSelection(),
+    unmerge: () => unmergeSelection(),
+  };
+
+  // ---- merging and row types --------------------------------------------------
+
+  const freezeAt = (count: number) => {
+    if (spansCrossFrozen(sheet, count)) return void toast.error("A merged cell crosses there. Unmerge it first.");
+    commit((s) => ({ ...s, frozenColumns: count }));
+  };
+
+  type BlockIds = { top: string; bottom: string; left: string; right: string };
+  const [pendingMerge, setPendingMerge] = React.useState<{ ids: BlockIds; cleared: number; assets: string | null } | null>(null);
+  const [pendingKind, setPendingKind] = React.useState<{ ids: string[]; labels: Record<string, string>; filled: string[] } | null>(null);
+  const blockIdsOf = (r: CellRange): BlockIds | null => {
+    const top = rows[r.top];
+    const bottom = rows[r.bottom];
+    const left = columns[r.left];
+    const right = columns[r.right];
+    return top && bottom && left && right ? { top: top.id, bottom: bottom.id, left: left.id, right: right.id } : null;
+  };
+  // Positions in the sheet itself, found again by id when the edit is applied (another save may have moved things).
+  const blockIn = (s: TrackerSheet, ids: BlockIds) => {
+    const p = { top: s.rows.findIndex((r) => r.id === ids.top), bottom: s.rows.findIndex((r) => r.id === ids.bottom), left: s.columns.findIndex((c) => c.id === ids.left), right: s.columns.findIndex((c) => c.id === ids.right) };
+    return p.top < 0 || p.bottom < 0 || p.left < 0 || p.right < 0 ? null : p;
+  };
+  const applyMerge = (ids: BlockIds) =>
+    commit((s) => {
+      const p = blockIn(s, ids);
+      const result = p ? mergeCells(s, p.top, p.bottom, p.left, p.right) : null;
+      return result && !("refused" in result) ? result.sheet : s;
+    });
+  const mergeSelection = () => {
+    if (!canEdit || !range) return;
+    // Rows next to each other in a sorted or filtered view may not be in the sheet.
+    if (isViewActive(sheetView)) return void toast.info("Clear the sort, search and filters to merge cells.");
+    const ids = blockIdsOf(range);
+    const p = ids ? blockIn(sheet, ids) : null;
+    if (!ids || !p) return;
+    const result = mergeCells(sheet, p.top, p.bottom, p.left, p.right);
+    if ("refused" in result) return void toast.error(result.refused);
+    const assets = assetImpact(sheet, result.sheet);
+    if (result.cleared > 0 || assets) setPendingMerge({ ids, cleared: result.cleared, assets });
+    else applyMerge(ids);
+  };
+  const unmergeSelection = () => {
+    if (!canEdit || !range) return;
+    const ids = blockIdsOf(range);
+    if (!ids) return;
+    commit((s) => {
+      const p = blockIn(s, ids);
+      return p ? unmergeCells(s, p.top, p.bottom, p.left, p.right) : s;
+    });
+  };
+  const selectionMerged = !!range && hasMergeIn(viewRects, range.top, range.bottom, range.left, range.right);
+
+  // The references of the formula being typed, as blocks of the rows shown (a reference is to the sheet's own rows, whatever the view).
+  const refOutlines = React.useMemo(() => {
+    if (!formulaDraft) return [];
+    const shownAt = new Map(projection.sourceIndex.map((source, shown) => [source, shown]));
+    const out: Array<{ top: number; bottom: number; left: number; right: number; color: string }> = [];
+    for (const span of formulaRefSpans(formulaDraft, sheet.rows.length)) {
+      const shown: number[] = [];
+      for (let r = span.block.top; r <= Math.min(span.block.bottom, sheet.rows.length - 1); r++) {
+        const at = shownAt.get(r);
+        if (at !== undefined) shown.push(at);
+      }
+      if (!shown.length || span.block.left >= sheet.columns.length) continue;
+      // A merged cell is outlined whole.
+      const block = growToSpans(viewRects, { top: Math.min(...shown), bottom: Math.max(...shown), left: span.block.left, right: Math.min(span.block.right, sheet.columns.length - 1) });
+      out.push({ ...block, color: span.color });
+    }
+    return out;
+  }, [formulaDraft, projection.sourceIndex, sheet.rows.length, sheet.columns.length, viewRects]);
+  const canMerge = !!range && (range.top !== range.bottom || range.left !== range.right);
+
+  /**
+   * A sheet/asset header is a band: a row with values asks first, since they
+   * merge into its label and its cells are wiped. Other changes go straight in.
+   */
+  const requestKind = (ids: string[], kind: TrackerRowKind) => {
+    if (!canEdit || ids.length === 0) return;
+    if (kind !== "section") return commit((s) => TrackerService.setRowKind(s, ids, kind));
+    const labels: Record<string, string> = {};
+    const filled: string[] = [];
+    for (const id of ids) {
+      const row = shared.rows.find((r) => r.id === id);
+      if (!row || row.kind === "section") continue;
+      const label = headerLabelOf(row, sheet.columns, (c, v) => formatCell(cellColumn(row, c), v));
+      labels[id] = label;
+      if (label) filled.push(id);
+    }
+    if (filled.length === 0) return commit((s) => TrackerService.setRowKind(s, ids, kind, labels));
+    setPendingKind({ ids, labels, filled });
   };
 
   // Keep the active cell in view when the keyboard moves it under the sticky
@@ -807,20 +1031,26 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
   if (range)
     for (let r = range.top; r <= range.bottom; r++) {
       const row = rows[r];
-      if (!row || row.kind !== "data") continue;
+      if (!row || !holdsCells(row)) continue;
       for (let c = range.left; c <= range.right; c++) {
         const column = columns[c];
-        if (column) barCells.push({ row, column });
+        // A merged cell is its top-left cell; the cells it covers are not edited.
+        const rect = rectAt(viewSpans, r, c);
+        if (rect && (rect.top !== r || rect.left !== c)) continue;
+        if (column) barCells.push({ row, column: cellColumn(row, column), formula: formulasByRow.get(row.id)?.[column.id] });
       }
     }
-  const barBand = active && barCells.length === 0 && rows[active.row]?.kind !== "data" ? (rows[active.row] ?? null) : null;
+  const barBand = active && barCells.length === 0 && rows[active.row]?.kind === "section" ? (rows[active.row] ?? null) : null;
   const cellName = (address: CellAddress) => `${columnLetter(address.col)}${(sourceOf(address.row) ?? address.row) + 1}`;
-  const barAddress = !range ? null : range.top === range.bottom && range.left === range.right ? cellName({ row: range.top, col: range.left }) : `${cellName({ row: range.top, col: range.left })}:${cellName({ row: range.bottom, col: range.right })}`;
+
+  // One merged cell is named by its top-left cell, as in Excel.
+  const oneMerge = !!range && viewRects.some((m) => m.top === range.top && m.bottom === range.bottom && m.left === range.left && m.right === range.right);
+  const barAddress = !range ? null : (range.top === range.bottom && range.left === range.right) || oneMerge ? cellName({ row: range.top, col: range.left }) : `${cellName({ row: range.top, col: range.left })}:${cellName({ row: range.bottom, col: range.right })}`;
   // The types of the picked rows, each once, for the Row type button.
   const pickedKinds: TrackerRowKind[] = range ? [...new Set(rows.slice(range.top, range.bottom + 1).map((r) => r.kind))] : [];
   // What a right-click on a cell can do, beside the row's own entries.
   const activeCell = active ? cellOf(active) : null;
-  const activeValue = activeCell && activeCell.row.kind === "data" ? activeCell.row.cells[activeCell.column.id] : undefined;
+  const activeValue = activeCell && holdsCells(activeCell.row) ? activeCell.row.cells[activeCell.column.id] : undefined;
   const cellMenu = {
     canEdit,
     cellName: active ? cellName(active) : null,
@@ -840,7 +1070,9 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
         .then((text) => pasteText(text))
         .catch(() => toast.info("Use Ctrl+V to paste here"));
     },
-    edit: canEdit && activeCell && activeCell.row.kind === "data" && activeCell.column.type !== "checkbox" ? () => active && startEdit(active) : null,
+    edit: canEdit && activeCell && holdsCells(activeCell.row) && cellColumn(activeCell.row, activeCell.column).type !== "checkbox" ? () => active && startEdit(active) : null,
+    merge: canEdit && canMerge ? mergeSelection : null,
+    unmerge: canEdit && selectionMerged ? unmergeSelection : null,
     format: (key: "bold" | "italic" | "underline") => formatting.toggle(key),
     link: formatting.link,
     openHref: safeLink(activeCell?.row.formats?.[activeCell.column.id]) ?? (activeCell?.column.type === "url" && typeof activeValue === "string" && activeValue.trim() ? normalizeLinkHref(activeValue) : null),
@@ -863,6 +1095,7 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
         onUndo={onUndo}
         onRedo={onRedo}
         actions={toolbar}
+        merging={{ can: canMerge, merged: selectionMerged }}
         format={activeFormat}
         formatting={formatting}
         onEditRow={canEdit && activeDataRow ? () => setRowEditorOpen(true) : null}
@@ -941,7 +1174,7 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
                   onInsert={(side) => commit((s) => TrackerService.insertColumn(s, side === "left" ? index : index + 1))}
                   onMove={(delta) => commit((s) => TrackerService.moveColumn(s, column.id, index + delta))}
                   onDelete={() => commit((s) => TrackerService.deleteColumn(s, column.id))}
-                  onFreeze={() => commit((s) => ({ ...s, frozenColumns: s.frozenColumns === index + 1 ? 0 : index + 1 }))}
+                  onFreeze={() => freezeAt(frozen === index + 1 ? 0 : index + 1)}
                 />
               ))}
               <th className="sticky top-0 z-20 border-b border-white/15" style={{ backgroundColor: `#${TEMPLATE_STYLE.headerFill}` }}>
@@ -966,10 +1199,14 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
                 row={row}
                 index={r}
                 columns={columns}
+                layout={rowLayouts[r] ?? null}
                 frozen={frozen}
                 offsets={offsets}
                 range={range}
                 fillPreview={fillPreview}
+                formulas={formulasByRow.get(row.id)}
+                formulaInput={formulaInput}
+                onFormulaDraft={setFormulaDraft}
                 active={active}
                 editing={editing?.row === r ? editing : null}
                 canEdit={canEdit}
@@ -996,7 +1233,7 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
                         insertBelow: () => insertBelow(r),
                         insertSection: (kind) => insertAbove(r, kind),
                         duplicate: () => commit((s) => TrackerService.duplicateRows(s, selectedRowIds().length ? selectedRowIds() : [row.id])),
-                        setKind: (kind) => commit((s) => TrackerService.setRowKind(s, selectedRowIds().length ? selectedRowIds() : [row.id], kind)),
+                        setKind: (kind) => requestKind(selectedRowIds().length ? selectedRowIds() : [row.id], kind),
                         remove: () => commit((s) => TrackerService.deleteRows(s, selectedRowIds().length ? selectedRowIds() : [row.id])),
                         clear: () => range && commit((s) => clearVisible(s, visibleRowsOf(s), range)),
                         fillDown: fillSelection,
@@ -1029,6 +1266,7 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
           </tfoot>
         </table>
         {dropLine && <div aria-hidden className="pointer-events-none absolute z-40 rounded-full bg-ring" style={dropLine} data-testid="grid-drop-line" />}
+        {editing && formulaDraft && <RefOutlines container={containerRef} blocks={refOutlines} />}
         {canEdit && (
           <div className="sticky left-0 px-3 py-2">
             <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => commit((s) => TrackerService.insertRows(s, s.rows.length, 5))} data-testid="add-rows">
@@ -1051,6 +1289,45 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
         {range && (range.top !== range.bottom || range.left !== range.right) && <SelectionStats sheet={sheet} rows={rows.slice(range.top, range.bottom + 1)} left={range.left} right={range.right} />}
         {canEdit && <span className="ml-auto hidden lg:inline">Type to edit · Drag the corner to fill · Drag picked headers to move · Right-click for more</span>}
       </div>
+      <ConfirmDialog
+        open={!!pendingMerge}
+        onOpenChange={(open) => !open && setPendingMerge(null)}
+        title="Merge cells?"
+        description={
+          pendingMerge
+            ? [pendingMerge.cleared > 0 ? `Only the top-left value is kept. ${pendingMerge.cleared} other value${pendingMerge.cleared === 1 ? " is" : "s are"} cleared.` : "", pendingMerge.assets ?? ""].filter(Boolean).join(" ")
+            : undefined
+        }
+        confirmLabel="Merge"
+        destructive
+        onConfirm={() => {
+          if (pendingMerge) applyMerge(pendingMerge.ids);
+          setPendingMerge(null);
+          focusGrid();
+        }}
+      />
+      <ConfirmDialog
+        open={!!pendingKind}
+        onOpenChange={(open) => !open && setPendingKind(null)}
+        title={pendingKind && pendingKind.ids.length > 1 ? `Turn ${pendingKind.ids.length} rows into sheet/asset headers?` : "Turn this row into a sheet/asset header?"}
+        description={
+          pendingKind
+            ? pendingKind.ids.length === 1
+              ? `Its values merge into one label, “${pendingKind.labels[pendingKind.filled[0]!]}”, and its cells are wiped.`
+              : `${pendingKind.filled.length} of them have values. Each row's values merge into one label and its cells are wiped.`
+            : undefined
+        }
+        confirmLabel="Merge and wipe"
+        destructive
+        onConfirm={() => {
+          if (pendingKind) {
+            const { ids, labels } = pendingKind;
+            commit((s) => TrackerService.setRowKind(s, ids, "section", labels));
+          }
+          setPendingKind(null);
+          focusGrid();
+        }}
+      />
       <LinkDialog
         value={linkDraft}
         onClose={() => {
@@ -1084,10 +1361,32 @@ type EditMove = "down" | "up" | "right" | "left" | "none";
 
 /**
  * What each kind of row is called, and what it does to a task's assets when
- * the sheet holds them: a data row is an asset, a heading names the group of
- * the rows under it, a subheading is a title in the sheet only.
+ * the sheet holds them: a data row is an asset, a sheet/asset header names the
+ * group of the rows under it, a sheet header is a row of headings in the sheet only.
  */
-export const ROW_KIND_LABELS: Record<TrackerRowKind, string> = { data: "Data row", section: "Heading", subsection: "Subheading" };
+/**
+ * What an edit does to the task a linked sheet holds the assets of, in a
+ * sentence ("The task gets 1 more asset."), or null when its assets read the
+ * same. A merge running down rows shares its value with them, so merging can
+ * add assets (a name now in a row that had none) or change several at once.
+ */
+function assetImpact(before: TrackerSheet, after: TrackerSheet): string | null {
+  if (!before.itemId || !before.assetMapping) return null;
+  const was = sheetAssetLines(before, before.assetMapping);
+  const now = sheetAssetLines(after, before.assetMapping);
+  const key = (l: (typeof was)[number]) => JSON.stringify({ ...l, position: 0 });
+  const old = new Map(was.map((l) => [l.rowId, key(l)]));
+  const gone = was.filter((l) => !now.some((n) => n.rowId === l.rowId)).length;
+  const added = now.filter((l) => !old.has(l.rowId)).length;
+  const changed = now.filter((l) => old.has(l.rowId) && old.get(l.rowId) !== key(l)).length;
+  const parts: string[] = [];
+  if (added) parts.push(`gets ${added} more asset${added === 1 ? "" : "s"}`);
+  if (gone) parts.push(`loses ${gone} asset${gone === 1 ? "" : "s"}`);
+  if (changed) parts.push(`has ${changed} asset${changed === 1 ? "" : "s"} changed`);
+  return parts.length ? `The task ${parts.join(", ")}.` : null;
+}
+
+export const ROW_KIND_LABELS: Record<TrackerRowKind, string> = { data: "Data row", section: "Sheet/asset header", subsection: "Sheet header" };
 export const ROW_KIND_HINTS: Record<TrackerRowKind, string> = { data: "An asset in the Assets tab", section: "Names a group in the Assets tab", subsection: "Shows in the sheet only" };
 
 /** A row type in a menu: its name, and under it what it does in the Assets tab. */
@@ -1553,6 +1852,10 @@ interface RowMenuHandlers {
   insertAbove: () => void;
   insertBelow: () => void;
   insertSection: (kind: TrackerRowKind) => void;
+  /** Merges the picked cells; null when one cell is picked. */
+  merge: (() => void) | null;
+  /** Takes apart the merges among the picked cells; null when there are none. */
+  unmerge: (() => void) | null;
   duplicate: () => void;
   setKind: (kind: TrackerRowKind) => void;
   remove: () => void;
@@ -1566,6 +1869,12 @@ interface GridRowProps {
   row: TrackerRow;
   index: number;
   columns: TrackerColumn[];
+  /** Merged cells on this row, by column (see CellLayout); null when it has none. */
+  layout: CellLayout[] | null;
+  /** The row's formulas as typed, by column. */
+  formulas: Record<string, string> | undefined;
+  formulaInput: React.RefObject<FormulaInput | null>;
+  onFormulaDraft: (text: string | null) => void;
   frozen: number;
   offsets: number[];
   range: CellRange | null;
@@ -1601,6 +1910,10 @@ const GridRow = React.memo(function GridRow({
   row,
   index,
   columns,
+  layout,
+  formulas,
+  formulaInput,
+  onFormulaDraft,
   frozen,
   offsets,
   range,
@@ -1645,48 +1958,61 @@ const GridRow = React.memo(function GridRow({
     </td>
   );
 
+  const header = row.kind === "subsection";
   const content =
-    row.kind !== "data" ? (
+    row.kind === "section" ? (
       <tr style={{ height: rowHeight }} aria-rowindex={index + 2} className="group/row" data-testid="grid-section-row" data-r={index} data-kind={row.kind}>
         {gutter}
         <SectionCell row={row} span={columns.length + 1} canEdit={canEdit} selected={rowSelected} onChange={onLabelChange} onMouseDown={(e) => onMouseDownCell(0, e)} />
       </tr>
     ) : (
-      <tr style={{ height: view.wrap ? undefined : rowHeight, minHeight: rowHeight }} aria-rowindex={index + 2} className="group/row" data-r={index}>
+      <tr style={{ height: view.wrap ? undefined : rowHeight, minHeight: rowHeight }} aria-rowindex={index + 2} className="group/row" data-r={index} data-kind={row.kind}>
         {gutter}
-        {columns.map((column, c) => (
-          <GridCell
-            key={column.id}
-            column={column}
-            col={c}
-            value={row.cells[column.id]}
-            format={row.formats?.[column.id]}
-            frozen={c < frozen}
-            isFrozenEdge={c === frozen - 1}
-            left={offsets[c]}
-            selected={!!range && inRange(range, index, c)}
-            edges={edgesOf(range, index, c)}
-            fillEdges={edgesOf(fillPreview, index, c)}
-            handle={canEdit && !!range && range.bottom === index && range.right === c && !editing}
-            active={!!active && active.row === index && active.col === c}
-            crosshair={view.crosshair && !!active && (active.row === index || active.col === c)}
-            gridLines={view.gridLines}
-            wrap={view.wrap}
-            striped={striped}
-            rowHeight={rowHeight}
-            users={users}
-            fallback={fallbacks.get(column.id)}
-            editing={editing?.col === c ? editing : null}
-            canEdit={canEdit}
-            onMouseDown={(e) => onMouseDownCell(c, e)}
-            onMouseEnter={() => onMouseEnterCell(c)}
-            onDoubleClick={() => onDoubleClickCell(c)}
-            onCommit={(raw, move) => onCommitEdit(c, raw, move)}
-            onCancel={onCancelEdit}
-            onToggle={() => onToggleCheckbox(c)}
-            onAddOption={(option) => onAddOption(c, option)}
-          />
-        ))}
+        {columns.map((column, c) => {
+          const cell = layout?.[c] ?? null;
+          if (cell === "skip") return null;
+          const lastRow = index + (cell ? cell.rows - 1 : 0);
+          const lastCol = c + (cell ? cell.cols - 1 : 0);
+          return (
+            <GridCell
+              key={column.id}
+              column={header ? cellColumn(row, column) : column}
+              col={c}
+              rowSpan={cell?.rows ?? 1}
+              colSpan={cell?.cols ?? 1}
+              header={header}
+              formula={formulas?.[column.id]}
+              formulaInput={formulaInput}
+              onFormulaDraft={onFormulaDraft}
+              value={row.cells[column.id]}
+              format={row.formats?.[column.id]}
+              frozen={c < frozen}
+              isFrozenEdge={lastCol === frozen - 1}
+              left={offsets[c]}
+              selected={!!range && inRange(range, index, c)}
+              edges={spanEdges(range, index, c, lastRow, lastCol)}
+              fillEdges={spanEdges(fillPreview, index, c, lastRow, lastCol)}
+              handle={canEdit && !!range && range.bottom === lastRow && range.right === lastCol && !editing}
+              active={!!active && active.row === index && active.col === c}
+              crosshair={view.crosshair && !!active && (active.row === index || active.col === c)}
+              gridLines={view.gridLines}
+              wrap={view.wrap}
+              striped={striped}
+              rowHeight={rowHeight * (cell?.rows ?? 1)}
+              users={users}
+              fallback={header ? undefined : fallbacks.get(column.id)}
+              editing={editing?.col === c ? editing : null}
+              canEdit={canEdit}
+              onMouseDown={(e) => onMouseDownCell(c, e)}
+              onMouseEnter={() => onMouseEnterCell(c)}
+              onDoubleClick={() => onDoubleClickCell(c)}
+              onCommit={(raw, move) => onCommitEdit(c, raw, move)}
+              onCancel={onCancelEdit}
+              onToggle={() => onToggleCheckbox(c)}
+              onAddOption={(option) => onAddOption(c, option)}
+            />
+          );
+        })}
         <td className={cn(view.gridLines && "border-b")} />
       </tr>
     );
@@ -1695,12 +2021,13 @@ const GridRow = React.memo(function GridRow({
   const n = rowMenu.selectedCount;
   const editable = rowMenu.canEdit;
   const dataRow = row.kind === "data";
+  const cellsRow = holdsCells(row);
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{content}</ContextMenuTrigger>
       <ContextMenuContent className="w-60" data-testid="cell-context-menu" onCloseAutoFocus={menuFocus.onCloseAutoFocus}>
         <ContextMenuLabel>
-          {dataRow && rowMenu.cellName ? rowMenu.cellName : `Row ${index + 1}`}
+          {cellsRow && rowMenu.cellName ? rowMenu.cellName : `Row ${index + 1}`}
           {rowMenu.many ? " · several cells" : ""}
         </ContextMenuLabel>
         {editable && (
@@ -1731,7 +2058,7 @@ const GridRow = React.memo(function GridRow({
             </ContextMenuItem>
           </>
         )}
-        {(rowMenu.edit || rowMenu.openHref || (editable && dataRow)) && <ContextMenuSeparator />}
+        {(rowMenu.edit || rowMenu.openHref || (editable && cellsRow)) && <ContextMenuSeparator />}
         {rowMenu.edit && (
           <ContextMenuItem onSelect={() => menuFocus.run(rowMenu.edit!)}>
             <Pencil /> Edit cell
@@ -1743,7 +2070,7 @@ const GridRow = React.memo(function GridRow({
             <ExternalLink /> Open link
           </ContextMenuItem>
         )}
-        {editable && dataRow && (
+        {editable && cellsRow && (
           <ContextMenuSub>
             <ContextMenuSubTrigger>
               <Type /> Format
@@ -1767,6 +2094,16 @@ const GridRow = React.memo(function GridRow({
               </ContextMenuItem>
             </ContextMenuSubContent>
           </ContextMenuSub>
+        )}
+        {editable && cellsRow && rowMenu.merge && (
+          <ContextMenuItem onSelect={rowMenu.merge}>
+            <TableCellsMerge /> Merge cells
+          </ContextMenuItem>
+        )}
+        {editable && cellsRow && rowMenu.unmerge && (
+          <ContextMenuItem onSelect={rowMenu.unmerge}>
+            <TableCellsSplit /> Unmerge cells
+          </ContextMenuItem>
         )}
         {dataRow && (
           <>
@@ -1799,12 +2136,12 @@ const GridRow = React.memo(function GridRow({
                   <Plus /> Row below
                 </ContextMenuItem>
                 <ContextMenuItem onSelect={() => rowMenu.insertSection("section")}>
-                  <Heading1 /> Heading above
+                  <Heading1 /> Sheet/asset header above
                 </ContextMenuItem>
                 <ContextMenuItem onSelect={() => rowMenu.insertSection("subsection")}>
-                  <Heading2 /> Subheading above
+                  <Heading2 /> Sheet header above
                 </ContextMenuItem>
-                {dataRow && (
+                {cellsRow && (
                   <>
                     <ContextMenuSeparator />
                     <ContextMenuItem onSelect={() => rowMenu.insertColumn("left")}>
@@ -1861,12 +2198,11 @@ function SectionCell({
 }) {
   const [editing, setEditing] = React.useState(false);
   const [draft, setDraft] = React.useState(row.label ?? "");
-  const section = row.kind === "section";
   return (
     <td
       colSpan={span}
       className={cn("sticky left-[44px] z-10 border-b px-3 font-semibold", selected && "ring-2 ring-inset ring-ring")}
-      style={{ backgroundColor: `#${section ? TEMPLATE_STYLE.sectionFill : TEMPLATE_STYLE.subsectionFill}`, color: `#${section ? TEMPLATE_STYLE.sectionText : TEMPLATE_STYLE.subsectionText}` }}
+      style={{ backgroundColor: `#${TEMPLATE_STYLE.sectionFill}`, color: `#${TEMPLATE_STYLE.sectionText}` }}
       onMouseDown={onMouseDown}
       onDoubleClick={() => {
         if (!canEdit) return;
@@ -1905,6 +2241,16 @@ interface GridCellProps {
   column: TrackerColumn;
   /** The column's place, read back by a drag. */
   col: number;
+  /** A merged cell's size, in rows and columns. */
+  rowSpan: number;
+  colSpan: number;
+  /** A sheet header's cell: styled as a header. */
+  header: boolean;
+  /** The cell's formula as typed, when it holds one (`value` is what it works out to). */
+  formula: string | undefined;
+  formulaInput: React.RefObject<FormulaInput | null>;
+  /** Tells the grid the formula being typed (null once it is not a formula, or the editor closes). */
+  onFormulaDraft: (text: string | null) => void;
   value: TrackerCellValue | undefined;
   format: TrackerCellFormat | undefined;
   frozen: boolean;
@@ -1940,6 +2286,12 @@ interface GridCellProps {
 const GridCell = React.memo(function GridCell({
   column,
   col,
+  rowSpan,
+  colSpan,
+  header,
+  formula,
+  formulaInput,
+  onFormulaDraft,
   value,
   format,
   frozen,
@@ -1984,6 +2336,9 @@ const GridCell = React.memo(function GridCell({
       data-active={active || undefined}
       data-c={col}
       data-testid="grid-cell"
+      rowSpan={rowSpan > 1 ? rowSpan : undefined}
+      colSpan={colSpan > 1 ? colSpan : undefined}
+      data-merged={rowSpan > 1 || colSpan > 1 || undefined}
       className={cn(
         "p-0 align-middle transition-colors",
         gridLines ? "border-r border-b" : "border-b border-transparent",
@@ -1991,13 +2346,15 @@ const GridCell = React.memo(function GridCell({
         // An open editor (dropdown list, long-text box) spills over neighbouring
         // cells, which paint later and would otherwise draw their borders across it.
         editing && "z-50",
-        !tint && striped && "bg-foreground/[0.03]",
-        !tint && crosshair && "bg-ring/[0.06]",
+        // Frozen cells stay opaque, so the cells scrolled under them never show through.
+        !tint && striped && (frozen ? "bg-[color-mix(in_srgb,var(--foreground)_3%,var(--background))]" : "bg-foreground/[0.03]"),
+        !tint && crosshair && (frozen ? "bg-[color-mix(in_srgb,var(--ring)_6%,var(--background))]" : "bg-ring/[0.06]"),
         !tint && !shaded && "hover:bg-accent",
       )}
       style={{
         left: frozen ? left : undefined,
         boxShadow: shadows.length ? shadows.join(", ") : undefined,
+        ...(header && !shaded ? { backgroundColor: `#${TEMPLATE_STYLE.subsectionFill}`, color: `#${TEMPLATE_STYLE.subsectionText}` } : {}),
         ...(shaded ? { backgroundColor: "color-mix(in srgb, var(--ring) 13%, var(--background))" } : {}),
         ...(tint ? { backgroundColor: `#${tint}`, color: "#1c1d2b" } : {}),
       }}
@@ -2006,7 +2363,7 @@ const GridCell = React.memo(function GridCell({
       onDoubleClick={onDoubleClick}
     >
       {editing ? (
-        <CellEditor column={column} value={value} initial={editing.initial} onCommit={onCommit} onCancel={onCancel} onAddOption={onAddOption} users={users} />
+        <CellEditor column={column} value={value} formula={formula} formulaInput={formulaInput} onFormulaDraft={onFormulaDraft} initial={editing.initial} onCommit={onCommit} onCancel={onCancel} onAddOption={onAddOption} users={users} />
       ) : (
         <div
           className={cn(
@@ -2014,6 +2371,7 @@ const GridCell = React.memo(function GridCell({
             wrap && column.type === "longText" ? "py-1.5 leading-snug whitespace-normal" : "whitespace-nowrap",
             column.type === "number" && "justify-end tabular",
             selected && tint && "brightness-95",
+            header && "font-semibold",
             format?.bold && "font-bold",
             format?.italic && "italic",
             format?.underline && "underline underline-offset-2",
@@ -2117,7 +2475,11 @@ interface GridToolbarProps {
     fillDown: () => void;
     setKind: (kind: TrackerRowKind) => void;
     freeze: () => void;
+    merge: () => void;
+    unmerge: () => void;
   };
+  /** Whether the picked cells can be merged, and whether they hold a merge (the button then unmerges). */
+  merging: { can: boolean; merged: boolean };
   /** The active cell's formatting, shown as pressed buttons. */
   format: TrackerCellFormat;
   formatting: {
@@ -2131,7 +2493,7 @@ interface GridToolbarProps {
 }
 
 /** Editing actions and view settings, Excel-ribbon style but small. */
-function GridToolbar({ canEdit, hasSelection, activeCol, frozen, view, onView, onUndo, onRedo, rowKinds, actions, format, formatting, onEditRow }: GridToolbarProps) {
+function GridToolbar({ canEdit, hasSelection, activeCol, frozen, view, onView, onUndo, onRedo, rowKinds, actions, merging, format, formatting, onEditRow }: GridToolbarProps) {
   const frozenHere = activeCol !== null && frozen === activeCol + 1;
   const isMobile = useIsMobile();
   return (
@@ -2199,7 +2561,16 @@ function GridToolbar({ canEdit, hasSelection, activeCol, frozen, view, onView, o
                 <PanelTop /> {rowKinds.length ? rowKindsLabel(rowKinds) : "Row type"} <ChevronDown className="size-3 opacity-60" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-60" data-testid="row-type-menu">
+            <DropdownMenuContent
+              align="start"
+              className="w-60"
+              data-testid="row-type-menu"
+              onCloseAutoFocus={(e) => {
+                // Back to the grid, so the next key typed lands on the cells (not lost on the closing menu's button).
+                e.preventDefault();
+                formatting.refocus();
+              }}
+            >
               {ROW_KINDS.map((kind) => (
                 <DropdownMenuItem key={kind} onSelect={() => actions.setKind(kind)} className="items-start" data-testid={`row-type-${kind}`} data-current={rowKinds.includes(kind) || undefined}>
                   <Check className={cn("mt-0.5 size-3.5", rowKinds.includes(kind) ? "opacity-100" : "opacity-0")} />
@@ -2210,6 +2581,9 @@ function GridToolbar({ canEdit, hasSelection, activeCol, frozen, view, onView, o
           </DropdownMenu>
           <ToolButton label={frozenHere ? "Unfreeze columns" : "Freeze columns up to the active one"} onClick={actions.freeze} disabled={activeCol === null} pressed={frozenHere}>
             <Snowflake />
+          </ToolButton>
+          <ToolButton label={merging.merged ? "Unmerge cells" : "Merge cells"} onClick={merging.merged ? actions.unmerge : actions.merge} disabled={!merging.merged && !merging.can} pressed={merging.merged}>
+            {merging.merged ? <TableCellsSplit /> : <TableCellsMerge />}
           </ToolButton>
           <Divider />
           <ToolButton label="Fill down (Ctrl+D)" onClick={actions.fillDown} disabled={!hasSelection}>
@@ -2364,9 +2738,23 @@ function LinkForm({ initial, onClose, onApply }: { initial: string; onClose: () 
   );
 }
 
+/**
+ * The cell editor's side of composing a formula: whether a click on a cell
+ * now means "put its reference here" (the text so far ends where one can go),
+ * and putting it there (`replace`: in place of the one just put, as dragging
+ * over more cells, or clicking another, does).
+ */
+export interface FormulaInput {
+  picking: () => boolean;
+  insert: (ref: string, replace: boolean) => void;
+}
+
 function CellEditor({
   column,
   value,
+  formula,
+  formulaInput,
+  onFormulaDraft,
   initial,
   onCommit,
   onCancel,
@@ -2375,14 +2763,19 @@ function CellEditor({
 }: {
   column: TrackerColumn;
   value: TrackerCellValue | undefined;
+  formula?: string;
+  formulaInput?: React.RefObject<FormulaInput | null>;
+  onFormulaDraft?: (text: string | null) => void;
   initial?: string;
   onCommit: (raw: string, move: EditMove) => void;
   onCancel: () => void;
   onAddOption: (option: string) => void;
   users: User[];
 }) {
-  const current = initial ?? (column.type === "date" && typeof value === "string" ? value : formatCell(column, value));
+  const current = initial ?? formula ?? (column.type === "date" && typeof value === "string" ? value : formatCell(column, value));
   const [draft, setDraft] = React.useState(current);
+  // A formula is typed as text in any column: decided once, so deleting the "=" does not swap the field out from under the caret.
+  const [asFormula] = React.useState(() => current.trimStart().startsWith("="));
   const committed = React.useRef(false);
   const finish = (move: EditMove, raw = draft) => {
     if (committed.current) return;
@@ -2403,6 +2796,10 @@ function CellEditor({
     }
   };
   const base = "absolute inset-0 z-30 w-full border-2 border-ring bg-background px-2 text-[13px] text-foreground outline-none";
+
+  if (asFormula || column.type === "text" || column.type === "number" || column.type === "url") {
+    return <FormulaAwareInput column={column} draft={draft} setDraft={setDraft} initial={initial} formulaInput={formulaInput} onFormulaDraft={onFormulaDraft} onKeys={keys} onBlur={() => finish("none")} className={cn(base, column.type === "number" && !asFormula && "text-right tabular")} />;
+  }
 
   if (column.type === "list") {
     return (
@@ -2453,20 +2850,269 @@ function CellEditor({
       />
     );
   }
+  return <FormulaAwareInput column={column} draft={draft} setDraft={setDraft} initial={initial} formulaInput={formulaInput} onFormulaDraft={onFormulaDraft} onKeys={keys} onBlur={() => finish("none")} className={base} />;
+}
+
+/**
+ * Outlines round the cells a formula being typed reads, each in its
+ * reference's colour, measured from the rows and column headers (so merged
+ * cells and frozen columns are allowed for) and again on every scroll.
+ */
+function RefOutlines({ container, blocks }: { container: React.RefObject<HTMLDivElement | null>; blocks: Array<{ top: number; bottom: number; left: number; right: number; color: string }> }) {
+  const [boxes, setBoxes] = React.useState<Array<{ left: number; top: number; width: number; height: number; color: string }>>([]);
+  React.useLayoutEffect(() => {
+    const el = container.current;
+    if (!el) return;
+    const measure = () => {
+      const box = el.getBoundingClientRect();
+      const out: typeof boxes = [];
+      for (const b of blocks) {
+        const topRow = el.querySelector<HTMLElement>(`tbody tr[data-r="${b.top}"]`);
+        const bottomRow = el.querySelector<HTMLElement>(`tbody tr[data-r="${b.bottom}"]`);
+        const leftHead = el.querySelector<HTMLElement>(`thead th[data-hc="${b.left}"]`);
+        const rightHead = el.querySelector<HTMLElement>(`thead th[data-hc="${b.right}"]`);
+        if (!topRow || !bottomRow || !leftHead || !rightHead) continue;
+        const left = leftHead.getBoundingClientRect().left - box.left + el.scrollLeft;
+        const right = rightHead.getBoundingClientRect().right - box.left + el.scrollLeft;
+        const top = topRow.getBoundingClientRect().top - box.top + el.scrollTop;
+        const bottom = bottomRow.getBoundingClientRect().bottom - box.top + el.scrollTop;
+        out.push({ left, top, width: Math.max(0, right - left), height: Math.max(0, bottom - top), color: b.color });
+      }
+      setBoxes(out);
+    };
+    measure();
+    let frame = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      el.removeEventListener("scroll", onScroll);
+    };
+  }, [container, blocks]);
   return (
-    <input
-      autoFocus
-      type={column.type === "number" ? "text" : "text"}
-      inputMode={column.type === "number" ? "decimal" : undefined}
-      value={draft}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => finish("none")}
-      onKeyDown={keys}
-      onMouseDown={(e) => e.stopPropagation()}
-      onFocus={(e) => !initial && e.target.select()}
-      className={cn(base, column.type === "number" && "text-right tabular")}
-      aria-label={column.name}
-    />
+    <>
+      {boxes.map((b, i) => (
+        <div key={i} aria-hidden className="pointer-events-none absolute z-[25] rounded-[2px]" style={{ left: b.left, top: b.top, width: b.width, height: b.height, boxShadow: `inset 0 0 0 2px ${b.color}`, backgroundColor: `color-mix(in srgb, ${b.color} 8%, transparent)` }} data-testid="formula-ref-outline" data-color={b.color} />
+      ))}
+    </>
+  );
+}
+
+/**
+ * The cell editor's text field. While its text is a formula, a cell clicked in
+ * the grid goes into it as a reference (see FormulaInput), and a line under it
+ * names the functions there are.
+ */
+function FormulaAwareInput({
+  column,
+  draft,
+  setDraft,
+  initial,
+  formulaInput: formulaInputRef,
+  onFormulaDraft,
+  onKeys,
+  onBlur,
+  className,
+}: {
+  column: TrackerColumn;
+  draft: string;
+  setDraft: (text: string) => void;
+  initial?: string;
+  formulaInput?: React.RefObject<FormulaInput | null>;
+  onFormulaDraft?: (text: string | null) => void;
+  onKeys: (e: React.KeyboardEvent) => void;
+  onBlur: () => void;
+  className: string;
+}) {
+  const input = React.useRef<HTMLInputElement>(null);
+  // The text as typed so far, for the grid's clicks (which come between renders).
+  const text = React.useRef(draft);
+  // Where the reference just put sits, so the next click or drag replaces it rather than adding another.
+  const last = React.useRef<{ start: number; end: number } | null>(null);
+  const composing = draft.trimStart().startsWith("=");
+  // The functions offered while a name is typed (as Excel does), the one lit, and whether the arrows moved to it.
+  const [caret, setCaret] = React.useState(draft.length);
+  const [lit, setLit] = React.useState(0);
+  const [steered, setSteered] = React.useState(false);
+  const [dismissed, setDismissed] = React.useState<string | null>(null);
+  const offer = composing ? formulaSuggestions(draft, caret) : null;
+  // Each reference in its colour, drawn under the field's own (clear) text, as Excel colours them.
+  const mirror = React.useRef<HTMLSpanElement>(null);
+  const follow = () => {
+    if (mirror.current && input.current) mirror.current.style.transform = `translateX(${-input.current.scrollLeft}px)`;
+  };
+  const painted = React.useMemo(() => {
+    if (!composing) return null;
+    const out: React.ReactNode[] = [];
+    let at = 0;
+    for (const span of formulaRefSpans(draft, Number.MAX_SAFE_INTEGER)) {
+      if (span.start > at) out.push(draft.slice(at, span.start));
+      out.push(
+        <span key={span.start} style={{ color: span.color }} data-testid="formula-ref" data-color={span.color}>
+          {draft.slice(span.start, span.end)}
+        </span>,
+      );
+      at = span.end;
+    }
+    out.push(draft.slice(at));
+    return out;
+  }, [composing, draft]);
+  React.useEffect(() => {
+    onFormulaDraft?.(composing ? draft : null);
+  }, [onFormulaDraft, composing, draft]);
+  React.useEffect(() => () => onFormulaDraft?.(null), [onFormulaDraft]);
+  const open = !!offer && dismissed !== `${offer.start}:${draft}`;
+  const shown = open ? offer!.matches : [];
+  const at = Math.min(lit, Math.max(0, shown.length - 1));
+  const accept = (name: string) => {
+    const el = input.current;
+    if (!offer || !el) return;
+    const end = caret;
+    const next = `${draft.slice(0, offer.start)}${name}(${draft.slice(end)}`;
+    const place = offer.start + name.length + 1;
+    text.current = next;
+    last.current = null;
+    setDraft(next);
+    setCaret(place);
+    setLit(0);
+    setSteered(false);
+    requestAnimationFrame(() => el.setSelectionRange(place, place));
+  };
+  const keyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (open && shown.length) {
+      const key = e.key;
+      if (key === "ArrowDown" || key === "ArrowUp") {
+        e.preventDefault();
+        e.stopPropagation();
+        setLit((at + (key === "ArrowDown" ? 1 : shown.length - 1)) % shown.length);
+        setSteered(true);
+        return;
+      }
+      // Tab takes the lit one, as in Excel; Enter only once the arrows chose it (else it keeps the cell).
+      if (key === "Tab" || (key === "Enter" && steered)) {
+        e.preventDefault();
+        e.stopPropagation();
+        accept(shown[at]!);
+        return;
+      }
+      if (key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setDismissed(`${offer!.start}:${draft}`);
+        return;
+      }
+    }
+    onKeys(e);
+  };
+
+  React.useEffect(() => {
+    if (!formulaInputRef) return;
+    const api: FormulaInput = {
+      picking: () => {
+        const el = input.current;
+        const value = text.current;
+        if (!el || !value.trimStart().startsWith("=")) return false;
+        const caret = el.selectionStart ?? value.length;
+        if (last.current && last.current.end === caret) return true;
+        // After "=", "(", ",", an operator or a ":", a reference can go in; after a value it cannot.
+        const before = value.slice(0, caret).trimEnd();
+        return /[=(,;+\-*/^&<>:%]$/.test(before);
+      },
+      insert: (ref, replace) => {
+        const el = input.current;
+        if (!el) return;
+        const value = text.current;
+        const caret = el.selectionStart ?? value.length;
+        const end = el.selectionEnd ?? caret;
+        const start = last.current && (replace || last.current.end === caret) ? last.current.start : caret;
+        const stop = last.current && (replace || last.current.end === caret) ? last.current.end : end;
+        const next = value.slice(0, start) + ref + value.slice(stop);
+        text.current = next;
+        setDraft(next);
+        last.current = { start, end: start + ref.length };
+        const place = start + ref.length;
+        setCaret(place);
+        requestAnimationFrame(() => {
+          el.focus();
+          el.setSelectionRange(place, place);
+        });
+      },
+    };
+    formulaInputRef.current = api;
+    return () => {
+      if (formulaInputRef.current === api) formulaInputRef.current = null;
+    };
+  }, [formulaInputRef, setDraft]);
+
+  return (
+    <>
+      {painted && (
+        <div aria-hidden className={cn(className, "pointer-events-none flex items-center overflow-hidden text-left whitespace-pre")} data-testid="formula-colours">
+          <span ref={mirror} className="inline-block">
+            {painted}
+          </span>
+        </div>
+      )}
+      <input
+        ref={input}
+        autoFocus
+        type="text"
+        onScroll={follow}
+        onKeyUp={follow}
+        inputMode={column.type === "number" && !composing ? "decimal" : undefined}
+        value={draft}
+        onChange={(e) => {
+          last.current = null;
+          text.current = e.target.value;
+          setDraft(e.target.value);
+          setCaret(e.target.selectionStart ?? e.target.value.length);
+          setLit(0);
+          setSteered(false);
+        }}
+        onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? draft.length)}
+        onBlur={onBlur}
+        onKeyDown={keyDown}
+        onMouseDown={(e) => e.stopPropagation()}
+        onFocus={(e) => !initial && !composing && e.target.select()}
+        // While a formula is typed, the text shows from the coloured copy beneath; the caret and selection stay this field's.
+        className={cn(className, composing && "bg-transparent text-left text-transparent caret-foreground selection:bg-ring/30")}
+        aria-label={column.name}
+        data-testid="cell-editor"
+        spellCheck={composing ? false : undefined}
+      />
+      {composing && shown.length > 0 && (
+        <div role="listbox" aria-label="Functions" className="absolute top-full left-0 z-40 mt-0.5 w-72 overflow-hidden rounded-md border bg-popover py-1 text-xs shadow-md" data-testid="formula-suggestions">
+          {shown.map((name, i) => (
+            <button
+              key={name}
+              type="button"
+              role="option"
+              aria-selected={i === at}
+              // Keeps the focus (and the caret) in the cell.
+              onMouseDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+              }}
+              onClick={() => accept(name)}
+              onMouseEnter={() => setLit(i)}
+              className={cn("flex w-full flex-col items-start px-2 py-1 text-left", i === at && "bg-accent")}
+              data-testid="formula-suggestion"
+            >
+              <span className="font-semibold">{FORMULA_FUNCTION_HINTS[name].syntax}</span>
+              <span className="text-2xs text-muted-foreground">{FORMULA_FUNCTION_HINTS[name].does}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {composing && shown.length === 0 && (
+        <div className="absolute top-full left-0 z-40 mt-0.5 w-max rounded-md border bg-popover px-2 py-1 text-2xs text-muted-foreground shadow-md" data-testid="formula-hint">
+          Click cells to add them
+        </div>
+      )}
+    </>
   );
 }
 

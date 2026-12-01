@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createLocalRepositories } from "@/data/local";
+import { headerLabelOf, upgradeHeaderRows, type TrackerColumn, type TrackerRow } from "@/domain";
 import { SEED_TEAM_IDS, SEED_USER_IDS, SEED_WORKSPACE_ID } from "@/data/seed/seed-data";
 import { clearRange, parseTsv, pasteBlock, rangeToTsv } from "@/features/trackers/grid-model";
 import { DOMESTIC_CAMPAIGNS_COLUMNS } from "@/features/trackers/tracker-template";
@@ -127,8 +128,9 @@ describe("Trackers", () => {
     expect(back.columns.find((c) => c.name === "LIVE DATE")!.type).toBe("date");
     expect(back.columns.find((c) => c.name === "LANDING PAGE URL")!.type).toBe("url");
 
-    const bands = back.rows.filter((r) => r.kind !== "data");
-    expect(bands.map((r) => [r.kind, r.label])).toEqual(source.rows.filter((r) => r.kind !== "data").map((r) => [r.kind, r.label]));
+    // Sheet headers come back as the label rows they are written as, and read as cells merged across the row.
+    const headerText = (rows: TrackerRow[], columns: TrackerColumn[]) => upgradeHeaderRows(rows, columns).filter((r) => r.kind !== "data").map((r) => [r.kind, r.kind === "section" ? r.label : headerLabelOf(r, columns)]);
+    expect(headerText(back.rows, back.columns)).toEqual(headerText(source.rows, source.columns));
 
     const dataIndex = source.rows.findIndex((r) => r.kind === "data");
     const cellsOf = (sheet: { columns: { id: string; name: string }[]; rows: { cells: Record<string, unknown> }[] }, index: number) => Object.fromEntries(Object.entries(sheet.rows[index]!.cells).map(([id, v]) => [sheet.columns.find((c) => c.id === id)!.name, v]));

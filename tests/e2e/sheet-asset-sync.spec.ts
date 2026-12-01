@@ -150,7 +150,7 @@ test.describe("sheet ↔ Assets tab", () => {
     };
     const firstNamed = async () =>
       page.evaluate((format) => {
-        const tr = [...document.querySelectorAll<HTMLElement>("tbody tr[data-r]")].find((r) => !r.dataset.kind && r.querySelector<HTMLElement>(`td[data-c="${format}"]`)?.innerText.trim());
+        const tr = [...document.querySelectorAll<HTMLElement>("tbody tr[data-r]")].find((r) => r.dataset.kind === "data" && r.querySelector<HTMLElement>(`td[data-c="${format}"]`)?.innerText.trim());
         return Number(tr!.dataset.r);
       }, format);
 
@@ -171,8 +171,8 @@ test.describe("sheet ↔ Assets tab", () => {
     // C4: rename the first heading: its whole group is renamed.
     const heading = page.locator('tbody tr[data-kind="section"]').first();
     await heading.click();
-    await page.getByLabel("Heading", { exact: true }).fill("E2E phase");
-    await page.getByLabel("Heading", { exact: true }).press("Enter");
+    await page.getByLabel("Sheet/asset header", { exact: true }).fill("E2E phase");
+    await page.getByLabel("Sheet/asset header", { exact: true }).press("Enter");
     await check();
     expect((await tabLines(task)).some((l) => l.group?.toUpperCase() === "E2E PHASE")).toBe(true);
 
@@ -227,7 +227,7 @@ test.describe("sheet ↔ Assets tab", () => {
     const target = before[before.length - 1]!;
     await page.getByTestId("sheet-search").fill(target.name);
     const row = await page.evaluate((format) => {
-      const tr = [...document.querySelectorAll<HTMLElement>("tbody tr[data-r]")].find((r) => !r.dataset.kind && r.querySelector<HTMLElement>(`td[data-c="${format}"]`)?.innerText.trim());
+      const tr = [...document.querySelectorAll<HTMLElement>("tbody tr[data-r]")].find((r) => r.dataset.kind === "data" && r.querySelector<HTMLElement>(`td[data-c="${format}"]`)?.innerText.trim());
       return Number(tr!.dataset.r);
     }, format);
     await cell(page, row, format).click();

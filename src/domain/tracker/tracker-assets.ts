@@ -2,6 +2,8 @@ import type { EntityId } from "@/domain/common/types";
 import { normalizeAssetLinks, type AssetLink } from "@/domain/item/item-asset";
 import { TRACKER_COLUMN_TYPE_LABELS, personIds, personValue, type TrackerAssetMapping, type TrackerCellValue, type TrackerColumn, type TrackerColumnType, type TrackerRow, type TrackerSheet } from "@/domain/tracker/tracker";
 import { MAX_QUANTITY, readDate, readQuantity } from "@/domain/tracker/tracker-values";
+import { shareMergedCells } from "@/domain/tracker/cell-spans";
+import { evaluateFormulas } from "@/domain/tracker/formulas";
 
 /**
  * A tracker sheet as a task's deliverables.
@@ -538,7 +540,9 @@ export function sheetAssetLines(sheet: Pick<TrackerSheet, "columns" | "rows">, m
   const lines: SheetAssetLine[] = [];
   const ignored = new Set(mapping.ignoreRows ?? []);
   let band: { id: string; name: string } | null = null;
-  for (const row of sheet.rows) {
+  // A merge running down rows is shared: each row reads its value (cell-spans.ts).
+  // Formulas read as their values; one in error as an empty cell.
+  for (const row of evaluateFormulas(shareMergedCells(sheet.rows, sheet.columns), sheet.columns, { errorsAsEmpty: true })) {
     if (row.kind === "data" && ignored.has(row.id)) continue;
     // A subheading shows in the sheet only: the rows under it stay in the heading's group.
     if (row.kind === "subsection") continue;

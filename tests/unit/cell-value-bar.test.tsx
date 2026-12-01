@@ -114,11 +114,22 @@ describe("cell value bar: one cell", () => {
   it("renames a band row", async () => {
     const { onLabel, onWrite } = bar({ band: { id: "s1", kind: "section", label: "Display", cells: {} } });
     expect(screen.getByTestId("cell-value-bar")).toHaveAttribute("data-type", "band");
-    const input = screen.getByLabelText("Heading");
+    const input = screen.getByLabelText("Sheet/asset header");
     await userEvent.clear(input);
     await userEvent.type(input, "Social{Enter}");
     expect(onLabel).toHaveBeenCalledWith("s1", "Social");
     expect(onWrite).not.toHaveBeenCalled();
+  });
+
+  it("shows a formula as typed, in any column, and writes the new one", async () => {
+    const date = col("date");
+    const { onWrite } = bar({ cells: [{ ...one(date, "2026-12-05"), formula: "=C2" }] });
+    expect(screen.getByTestId("cell-value-bar")).toHaveAttribute("data-type", "formula");
+    const input = screen.getByLabelText("DATE");
+    expect(input).toHaveValue("=C2");
+    await userEvent.clear(input);
+    await userEvent.type(input, "=C3{Enter}");
+    expect(onWrite).toHaveBeenCalledWith([{ rowId: "r1", columnId: "c-date" }], "=C3");
   });
 });
 

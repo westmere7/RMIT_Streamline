@@ -1,5 +1,5 @@
 import type { EntityId, Item, ItemAsset, ItemAssetPatch, Tracker, TrackerAssetMapping, TrackerCellFormat, TrackerCellValue, TrackerColumn, TrackerColumnType, TrackerRow, TrackerRowKind, TrackerSheet, TrackerSheetInput } from "@/domain";
-import { cleanCellFormat, NEW_ASSET_COLUMN, assetPeopleOf, assignAssetRole, coercePeople, newNotesColumnName, notesColumnFor, partsToWrite, planLineMove, excelSerialToDate, fitTypeFor, readDate, readQuantity, roleMismatch, toIsoDate, type AssetPerson, freeColumnName, isFreshSheet, isMappingUsable, normalizeAssetMapping, personNames, sheetLineCells, suggestAssetMapping, type AssetRole, type SheetLinePatch } from "@/domain";
+import { cleanCellFormat, formulaToStored, isFormula, headerLabelOf, coveredCellKeys, clearCoveredCells, holdsCells, respanColumns, respanRows, shareMergedCells, sharedCellAt, splitAssetSpans, splitSpansOfRows, NEW_ASSET_COLUMN, assetPeopleOf, assignAssetRole, coercePeople, newNotesColumnName, notesColumnFor, partsToWrite, planLineMove, excelSerialToDate, fitTypeFor, readDate, readQuantity, roleMismatch, toIsoDate, type AssetPerson, freeColumnName, isFreshSheet, isMappingUsable, normalizeAssetMapping, personNames, sheetLineCells, suggestAssetMapping, type AssetRole, type SheetLinePatch } from "@/domain";
 import type { Repositories } from "@/data/repositories";
 import { NotFoundError } from "@/data/repositories";
 import type { ItemAssetService, SheetSyncResult } from "@/services/item-asset-service";
@@ -317,6 +317,7 @@ export class TrackerService {
       clean = placed.mapping;
     }
 
+    await this.splitMergesFor(sheetId, clean);
     const saved = await this.repos.trackers.updateSheet(sheetId, { itemId, assetMapping: clean });
     if (!placed) return { sheet: saved, sync: await this.syncAssets(saved, actorId), moved: 0 };
     const done = await this.attachPlaced(sheetId, item, moving, placed, actorId);
@@ -504,7 +505,10 @@ export class TrackerService {
 
       // Where rows go: after the last row with anything in it, before the first band for lines in no block.
       const rows = [...sheet.rows];
-      const filled = (r: TrackerRow) => r.kind !== "data" || Object.keys(r.cells).length > 0;
+      // A row a merge runs down into is part of it, so new rows never land inside one.
+      const shared = shareMergedCells(sheet.rows, sheet.columns);
+      const inMerge = new Set(shared.filter((r, i) => r !== sheet.rows[i]).map((r) => r.id));
+      const filled = (r: TrackerRow) => r.kind !== "data" || Object.keys(r.cells).length > 0 || inMerge.has(r.id);
       const lastFilled = (from: number, to: number) => {
         let at = from - 1;
         for (let i = from; i < to; i++) if (filled(rows[i]!)) at = i;
@@ -563,6 +567,7 @@ export class TrackerService {
     const sheet = await this.getSheet(sheetId);
     const clean = normalizeAssetMapping(mapping, sheet.columns);
     if (sheet.itemId && !isMappingUsable(clean)) throw new Error("Choose the column that names each asset.");
+    if (sheet.itemId) await this.splitMergesFor(sheetId, clean);
     const saved = await this.repos.trackers.updateSheet(sheetId, { assetMapping: clean });
     return { sheet: saved, sync: await this.syncAssets(saved, actorId) };
   }
@@ -650,6 +655,21 @@ export class TrackerService {
     return sheet.itemId ? this.repos.items.getById(sheet.itemId) : null;
   }
 
+  /**
+   * Splits the merges that would hide part of an asset once the sheet is read
+   * through `mapping` (see splitAssetSpans): saved as an edit, so an editor
+   * open on the sheet merges it in.
+   */
+  private async splitMergesFor(sheetId: EntityId, mapping: TrackerAssetMapping | null): Promise<void> {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const sheet = await this.getSheet(sheetId);
+      const { rows, split } = splitAssetSpans(sheet.rows, sheet.columns, mapping);
+      if (split === 0) return;
+      if (await this.repos.trackers.updateSheetIfCurrent(sheetId, { rows }, sheet.updatedAt)) return;
+    }
+    throw new Error("The sheet kept changing. Try again in a moment.");
+  }
+
   private async syncAssets(sheet: TrackerSheet, actorId: EntityId): Promise<SheetSyncResult | null> {
     if (!this.assets || (!sheet.itemId && !sheet.assetMapping)) return null;
     return this.assets.syncFromSheet(sheet, actorId);
@@ -669,6 +689,16 @@ export class TrackerService {
       const { cells, refused } = sheetLineCells(sheet, sheet.assetMapping, patch, people);
       if (refused) throw new Error(refused);
       if (cells.length === 0) return;
+      // A merged cell several rows share, or a formula, is the sheet's to change, not one asset's.
+      const sheetRow = sheet.rows.find((r) => r.id === line.trackerRowId);
+      for (const cell of cells) {
+        if (isFormula(sheetRow?.cells[cell.columnId])) throw new Error(`“${sheet.columns.find((c) => c.id === cell.columnId)?.name ?? "This cell"}” is a formula in the sheet. Change it there.`);
+        const shared = sharedCellAt(sheet, line.trackerRowId, cell.columnId);
+        if (shared) {
+          const name = sheet.columns.find((c) => c.id === cell.columnId)?.name ?? "This cell";
+          throw new Error(shared.bottom > shared.top ? `“${name}” is a merged cell shared by ${shared.bottom - shared.top + 1} rows of the sheet. Change it there.` : `“${name}” is merged into another cell in the sheet. Change it there.`);
+        }
+      }
       const edited = TrackerService.applyEdits(sheet, cells.map((cell) => ({ rowId: line.trackerRowId!, ...cell })));
       const result = await this.saveSheetDraft(sheet.id, { rows: edited.rows }, sheet.updatedAt, actorId);
       if ("conflict" in result) continue;
@@ -688,18 +718,21 @@ export class TrackerService {
       list.push(edit);
       byRow.set(edit.rowId, list);
     }
-    // Cells belong to data rows and to columns the sheet has: an edit aimed at a
-    // band or at a column since deleted is dropped rather than stored unseen.
+    // Cells belong to data and sheet header rows and to columns the sheet has:
+    // an edit aimed at a band, at a column since deleted or at a cell a merge
+    // covers is dropped rather than stored unseen.
     const columnIds = new Set(sheet.columns.map((c) => c.id));
+    const covered = coveredCellKeys(sheet.rows, sheet.columns);
     return {
       ...sheet,
       rows: sheet.rows.map((row) => {
-        const rowEdits = byRow.get(row.id)?.filter((edit) => columnIds.has(edit.columnId));
-        if (!rowEdits?.length || row.kind !== "data") return row;
+        const rowEdits = byRow.get(row.id)?.filter((edit) => columnIds.has(edit.columnId) && !covered.has(`${row.id}:${edit.columnId}`));
+        if (!rowEdits?.length || !holdsCells(row)) return row;
         const cells = { ...row.cells };
         for (const edit of rowEdits) {
           if (edit.value === null || edit.value === "") delete cells[edit.columnId];
-          else cells[edit.columnId] = edit.value;
+          // A formula's references, typed as A1, are kept as the cells' ids so they follow them.
+          else cells[edit.columnId] = isFormula(edit.value) ? formulaToStored(edit.value, sheet.rows, sheet.columns) : edit.value;
         }
         return { ...row, cells };
       }),
@@ -720,7 +753,7 @@ export class TrackerService {
       ...sheet,
       rows: sheet.rows.map((row) => {
         const targets = byRow.get(row.id)?.filter((id) => columnIds.has(id));
-        if (!targets?.length || row.kind !== "data") return row;
+        if (!targets?.length || !holdsCells(row)) return row;
         const formats: Record<EntityId, TrackerCellFormat> = { ...(row.formats ?? {}) };
         for (const columnId of targets) {
           const current = formats[columnId] ?? {};
@@ -744,33 +777,82 @@ export class TrackerService {
 
   static deleteRows(sheet: TrackerSheet, rowIds: EntityId[]): TrackerSheet {
     const ids = new Set(rowIds);
-    const rows = sheet.rows.filter((r) => !ids.has(r.id));
+    const rows = respanRows(sheet.rows, sheet.rows.filter((r) => !ids.has(r.id)), sheet.columns);
     // Never leave a sheet with nothing to type into.
     return { ...sheet, rows: rows.length ? rows : [{ id: newId(), kind: "data", cells: {} }] };
   }
 
   static duplicateRows(sheet: TrackerSheet, rowIds: EntityId[]): TrackerSheet {
     const ids = new Set(rowIds);
+    // A copy holds what its row reads (a value shared down a merge included) and only the row's own merges across.
+    const read = new Map(shareMergedCells(sheet.rows, sheet.columns).map((r) => [r.id, r.cells]));
     const rows: TrackerRow[] = [];
     for (const row of sheet.rows) {
       rows.push(row);
-      if (ids.has(row.id)) rows.push({ ...row, id: newId(), cells: { ...row.cells }, ...(row.formats ? { formats: { ...row.formats } } : {}) });
+      if (!ids.has(row.id)) continue;
+      const across = Object.entries(row.spans ?? {}).filter(([, end]) => !end.row || end.row === row.id);
+      const copy: TrackerRow = { ...row, id: newId(), cells: { ...(read.get(row.id) ?? row.cells) }, ...(row.formats ? { formats: { ...row.formats } } : {}) };
+      if (across.length) copy.spans = Object.fromEntries(across.map(([col, end]) => [col, { col: end.col }]));
+      else delete copy.spans;
+      rows.push(copy);
     }
-    return { ...sheet, rows };
+    // A copy landing inside a merge running down is covered by it there.
+    return { ...sheet, rows: clearCoveredCells(rows, sheet.columns) };
   }
 
-  static setRowKind(sheet: TrackerSheet, rowIds: EntityId[], kind: TrackerRowKind): TrackerSheet {
+  /**
+   * Changes the rows' type. A sheet header keeps its cells, merges and
+   * formatting, as does a data row. A sheet/asset header is a band: the row's
+   * values join into its label (`labels` gives the text, as the editor shows
+   * it; the editor asks first) and its cells go. A band becoming cells puts its
+   * label in the asset name column (or the first), merged across the row for
+   * a sheet header. On a sheet holding a task's assets, a new data row's merges
+   * over the columns its asset is read from are split.
+   */
+  static setRowKind(sheet: TrackerSheet, rowIds: EntityId[], kind: TrackerRowKind, labels: Record<EntityId, string> = {}): TrackerSheet {
     const ids = new Set(rowIds);
-    return {
-      ...sheet,
-      rows: sheet.rows.map((row) => {
-        if (!ids.has(row.id)) return row;
-        if (kind === "data") return { id: row.id, kind, cells: row.cells, ...(row.formats ? { formats: row.formats } : {}) };
-        // Promote the leftmost filled cell to the band label so nothing typed is lost.
-        const firstValue = sheet.columns.map((c) => row.cells[c.id]).find((v) => typeof v === "string" && v.trim()) as string | undefined;
-        return { id: row.id, kind, label: row.label ?? firstValue ?? "", cells: {} };
-      }),
-    };
+    const columns = sheet.columns;
+    const first = columns[0]?.id;
+    const last = columns[columns.length - 1]?.id;
+    // A merge running down rows that change type is taken apart first (each data row keeps its value).
+    const changing = new Set(sheet.rows.filter((r) => ids.has(r.id) && r.kind !== kind).map((r) => r.id));
+    let rows = splitSpansOfRows(sheet.rows, columns, changing).map((row): TrackerRow => {
+      if (!ids.has(row.id) || row.kind === kind) return row;
+      if (kind === "section") {
+        const label = labels[row.id] ?? headerLabelOf(row, columns);
+        return { id: row.id, kind, label, cells: {} };
+      }
+      if (row.kind === "section") {
+        const label = row.label?.trim() ?? "";
+        const target = kind === "data" ? (sheet.assetMapping?.name && columns.some((c) => c.id === sheet.assetMapping!.name) ? sheet.assetMapping.name : first) : first;
+        const out: TrackerRow = { id: row.id, kind, cells: label && target ? { [target]: label } : {} };
+        if (kind === "subsection" && label && first && last && first !== last) out.spans = { [first]: { col: last } };
+        return out;
+      }
+      // Data row ↔ sheet header: the cells stand as they are. A header's cells
+      // are text, so people read as their names and ticks as words; back in a
+      // data row each cell is read as its column's type again.
+      const { label: _label, ...rest } = row;
+      const cells: TrackerRow["cells"] = {};
+      for (const column of columns) {
+        const value = row.cells[column.id];
+        if (value === undefined || value === null || value === "") continue;
+        const next =
+          kind === "subsection"
+            ? column.type === "person"
+              ? personNames(value) || value
+              : typeof value === "boolean"
+                ? value
+                  ? "Yes"
+                  : null
+                : value
+            : TrackerService.coerce(column, value);
+        if (next !== null && next !== "") cells[column.id] = next;
+      }
+      return { ...rest, kind, cells };
+    });
+    if (kind === "data" && sheet.itemId) rows = splitAssetSpans(rows, columns, sheet.assetMapping).rows;
+    return { ...sheet, rows };
   }
 
   static setRowLabel(sheet: TrackerSheet, rowId: EntityId, label: string): TrackerSheet {
@@ -782,7 +864,7 @@ export class TrackerService {
     const moving = sheet.rows.filter((r) => ids.has(r.id));
     const rest = sheet.rows.filter((r) => !ids.has(r.id));
     rest.splice(Math.max(0, Math.min(toIndex, rest.length)), 0, ...moving);
-    return { ...sheet, rows: rest };
+    return { ...sheet, rows: respanRows(sheet.rows, rest, sheet.columns) };
   }
 
   static insertColumn(sheet: TrackerSheet, index: number, column: Partial<TrackerColumn> = {}): TrackerSheet {
@@ -858,7 +940,7 @@ export class TrackerService {
       // The asset mapping no longer names the column (what it reads is unchanged: a deleted column gave nothing).
       ...(sheet.assetMapping ? { assetMapping: normalizeAssetMapping(sheet.assetMapping, columns) } : {}),
       frozenColumns: Math.min(sheet.frozenColumns, columns.length),
-      rows: sheet.rows.map((r) => {
+      rows: respanColumns(sheet.rows, sheet.columns, columns).map((r) => {
         if (!(columnId in r.cells) && !(r.formats && columnId in r.formats)) return r;
         const cells = { ...r.cells };
         delete cells[columnId];
@@ -884,7 +966,7 @@ export class TrackerService {
     if (moving.length === 0) return sheet;
     const rest = sheet.columns.filter((c) => !ids.has(c.id));
     rest.splice(Math.max(0, Math.min(toIndex, rest.length)), 0, ...moving);
-    return { ...sheet, columns: rest };
+    return { ...sheet, columns: rest, rows: respanColumns(sheet.rows, sheet.columns, rest) };
   }
 
   static moveColumn(sheet: TrackerSheet, columnId: EntityId, toIndex: number): TrackerSheet {
@@ -893,7 +975,7 @@ export class TrackerService {
     const columns = [...sheet.columns];
     const [col] = columns.splice(from, 1);
     columns.splice(Math.max(0, Math.min(toIndex, columns.length)), 0, col!);
-    return { ...sheet, columns };
+    return { ...sheet, columns, rows: respanColumns(sheet.rows, sheet.columns, columns) };
   }
 
   /**
@@ -928,6 +1010,8 @@ export class TrackerService {
   /** Coerces free text (typing, pasting, importing) into the column's value type. */
   static coerce(column: Pick<TrackerColumn, "type">, raw: TrackerCellValue): TrackerCellValue {
     if (raw === null || raw === undefined) return null;
+    // A formula is kept as typed, whatever the column; applyEdits stores its references.
+    if (isFormula(raw)) return raw.trim();
     switch (column.type) {
       case "number": {
         if (typeof raw === "number") return raw;

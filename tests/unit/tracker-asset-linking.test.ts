@@ -595,14 +595,15 @@ describe("a linked sheet, through real saves", () => {
   it("takes a row's line off when the row becomes a band, and lines below move into it", async () => {
     await link();
     const result = await save((s) => ({ rows: TrackerService.setRowKind(s, ["r2"], "section").rows }));
-    // r2's line goes (its first text became the band's label); r3 moves up a place.
+    // r2's line goes (its values joined into the band's label); r3 moves up a place.
     expect(result.sync).toEqual({ added: 0, updated: 1, removed: 1 });
-    expect((await row("r2")).label).toBe("Tile 2");
-    // Turning the Web band back into a data row: r3 joins the new "Tile 2" band, and the blank band row is not an asset.
+    expect((await row("r2")).label).toBe("Tile 2 · Social post");
+    // Turning the Web band back into a data row: its label lands in the name column, so it is an asset, and r3 joins the "Tile 2" group.
     await save((s) => ({ rows: TrackerService.setRowKind(s, ["b2"], "data").rows }));
-    expect((await sheetLines()).map((l) => [l.trackerRowId, l.blockName])).toEqual([
-      ["r1", "Social"],
-      ["r3", "Tile 2"],
+    expect((await sheetLines()).map((l) => [l.trackerRowId, l.name, l.blockName])).toEqual([
+      ["r1", "Tile 1", "Social"],
+      ["b2", "Web", "Tile 2 · Social post"],
+      ["r3", "Banner", "Tile 2 · Social post"],
     ]);
   });
 

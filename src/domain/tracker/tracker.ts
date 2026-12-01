@@ -98,14 +98,30 @@ export interface TrackerCellFormat {
 
 export interface TrackerRow {
   id: EntityId;
-  /** "section"/"subsection" rows are full-width bands (phase, channel) like the merged rows in the template. */
+  /**
+   * "data": an asset on a linked sheet. "section" (Sheet/asset header): a
+   * full-width band whose label names a group of assets. "subsection" (Sheet
+   * header): a row of cells styled as a header, shown in the sheet only.
+   */
   kind: TrackerRowKind;
-  /** Band label for section rows. */
+  /** Band label for section rows (older sheet header rows had one too; see upgradeHeaderRows). */
   label?: string;
   /** Values keyed by column id; missing keys are empty cells. */
   cells: Record<EntityId, TrackerCellValue>;
-  /** Formatting keyed by column id, data rows only; missing keys are plain cells. Kept when a value is cleared, as in Excel. */
+  /** Formatting keyed by column id; missing keys are plain cells. Kept when a value is cleared, as in Excel. */
   formats?: Record<EntityId, TrackerCellFormat>;
+  /**
+   * Merged cells whose top-left cell is in this row, keyed by that cell's
+   * column: the merge's last column and, when it runs down, its last row. The
+   * top-left cell holds the value (see cell-spans.ts).
+   */
+  spans?: Record<EntityId, TrackerSpanEnd>;
+}
+
+/** Where a merge ends: its last column, and its last row when it covers more than its own. */
+export interface TrackerSpanEnd {
+  col: EntityId;
+  row?: EntityId;
 }
 
 /** A format with only what differs from plain, or null when nothing does. */

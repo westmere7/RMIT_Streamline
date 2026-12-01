@@ -1,5 +1,5 @@
 import type { TrackerCellValue, TrackerColumn, TrackerRow, TrackerSheet } from "@/domain";
-import { personNames } from "@/domain";
+import { cellColumn, coveredCellKeys, evaluateFormulas, holdsCells, personNames } from "@/domain";
 import { TrackerService } from "@/services/tracker-service";
 
 /**
@@ -43,20 +43,24 @@ export function formatCell(column: TrackerColumn, value: TrackerCellValue | unde
   return String(value);
 }
 
-/** Tab-separated text for a range, one line per row; section rows contribute their label. */
-export function rangeToTsv(sheet: TrackerSheet, range: CellRange): string {
+/**
+ * Tab-separated text for a range, one line per row; sheet/asset headers
+ * contribute their label. A merged cell is copied once, from its top-left
+ * cell, as Excel does (`covered` gives the cells merges cover, "rowId:columnId").
+ */
+export function rangeToTsv(sheet: TrackerSheet, range: CellRange, covered: ReadonlySet<string> = coveredCellKeys(sheet.rows, sheet.columns)): string {
   const lines: string[] = [];
   for (let r = range.top; r <= range.bottom; r++) {
     const row = sheet.rows[r];
     if (!row) continue;
-    if (row.kind !== "data") {
+    if (!holdsCells(row)) {
       lines.push(row.label ?? "");
       continue;
     }
     const cells: string[] = [];
     for (let c = range.left; c <= range.right; c++) {
       const column = sheet.columns[c];
-      cells.push(column ? escapeTsv(formatCell(column, row.cells[column.id])) : "");
+      cells.push(column && !covered.has(`${row.id}:${column.id}`) ? escapeTsv(formatCell(cellColumn(row, column), row.cells[column.id])) : "");
     }
     lines.push(cells.join("\t"));
   }
@@ -116,22 +120,22 @@ export function pasteBlock(sheet: TrackerSheet, at: CellAddress, block: string[]
   const edits: Array<{ rowId: string; columnId: string; value: TrackerCellValue }> = [];
   for (let r = target.top; r <= target.bottom; r++) {
     const row: TrackerRow | undefined = next.rows[r];
-    if (!row || row.kind !== "data") continue;
+    if (!row || !holdsCells(row)) continue;
     for (let c = target.left; c <= target.right && c < next.columns.length; c++) {
       const column = next.columns[c]!;
       const raw = single ? block[0]![0]! : (block[r - target.top]?.[c - target.left] ?? "");
-      edits.push({ rowId: row.id, columnId: column.id, value: TrackerService.coerce(column, raw) });
+      edits.push({ rowId: row.id, columnId: column.id, value: TrackerService.coerce(cellColumn(row, column), raw) });
     }
   }
   return TrackerService.applyEdits(next, edits);
 }
 
-/** Clears every data cell in the range. */
+/** Clears every cell in the range (data and sheet header rows). */
 export function clearRange(sheet: TrackerSheet, range: CellRange): TrackerSheet {
   const edits: Array<{ rowId: string; columnId: string; value: TrackerCellValue }> = [];
   for (let r = range.top; r <= range.bottom; r++) {
     const row = sheet.rows[r];
-    if (!row || row.kind !== "data") continue;
+    if (!row || !holdsCells(row)) continue;
     for (let c = range.left; c <= range.right; c++) {
       const column = sheet.columns[c];
       if (column && column.id in row.cells) edits.push({ rowId: row.id, columnId: column.id, value: null });
@@ -159,15 +163,17 @@ export function frozenOffsets(columns: TrackerColumn[], frozen: number, gutter: 
 export function sheetToCsv(sheet: TrackerSheet): string {
   const escape = (text: string) => (/[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text);
   const lines: string[] = [sheet.columns.map((c) => escape(c.name)).join(",")];
-  for (const row of sheet.rows) {
-    if (row.kind !== "data") {
+  const covered = coveredCellKeys(sheet.rows, sheet.columns);
+  // Formulas as their values.
+  for (const row of evaluateFormulas(sheet.rows, sheet.columns)) {
+    if (!holdsCells(row)) {
       lines.push(escape(row.label ?? ""));
       continue;
     }
     lines.push(
       sheet.columns
         .map((column) => {
-          const value = row.cells[column.id];
+          const value = covered.has(`${row.id}:${column.id}`) ? undefined : row.cells[column.id];
           if (value === null || value === undefined) return "";
           if (typeof value === "boolean") return value ? "Y" : "N";
           return escape(column.type === "person" ? personNames(value) : String(value));
