@@ -320,10 +320,12 @@ function peopleOnBoard(
 /**
  * The history a link may show: about the tasks it serves, on columns it shows,
  * and naming nothing beyond the board. Archived and deleted tasks, links (which
- * name a task elsewhere), arrivals from or departures to another board, seat
- * changes and changes to a column taken off the board stay behind.
+ * name a task elsewhere), seat changes and changes to a column taken off the
+ * board stay behind. Arrivals from and departures to another board stay behind
+ * on a board's link; a task's own link keeps them (`boardMoves`), since where
+ * the task has been (booked, allocated, moved on) is its story.
  */
-export function publicActivities(activities: readonly Activity[], servedItemIds: ReadonlySet<EntityId>, columns: readonly Pick<BoardColumn, "name">[]): Activity[] {
+export function publicActivities(activities: readonly Activity[], servedItemIds: ReadonlySet<EntityId>, columns: readonly Pick<BoardColumn, "name">[], options: { boardMoves?: boolean } = {}): Activity[] {
   const columnNames = new Set(columns.map((c) => c.name));
   return activities.filter((entry) => {
     if (entry.itemId && !servedItemIds.has(entry.itemId)) return false;
@@ -336,7 +338,7 @@ export function publicActivities(activities: readonly Activity[], servedItemIds:
         return false;
       case "ITEM_MOVED":
         // A move between groups names groups of this board; any other names a board.
-        return !!entry.metadata.toGroupName;
+        return !!entry.metadata.toGroupName || !!options.boardMoves;
       case "ITEM_COLUMN_VALUE_UPDATED":
         return !entry.metadata.columnName || columnNames.has(entry.metadata.columnName);
       default:

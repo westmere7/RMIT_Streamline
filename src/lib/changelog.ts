@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.188.1",
+    date: "2026-12-01",
+    title: "Whole history on a task's link",
+    changes: [
+      "A task's public link and a booking's task link show its whole history, moves between boards included (booked, allocated, moved on), and its Task journey from the ⋮ menu. A board's link still keeps other boards out.",
+    ],
+  },
+  {
     version: "0.188.0",
     date: "2026-12-01",
     title: "Trackers in a task's overview",

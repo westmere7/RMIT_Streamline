@@ -220,7 +220,8 @@ export async function readPublicItem(repos: Repositories, item: Item, board: Boa
     named.add(comment.authorId);
     for (const id of comment.mentionUserIds) named.add(id);
   }
-  const shownActivities = publicActivities(activities, itemIds, columns).slice(0, ITEM_ACTIVITY_LIMIT);
+  // Every step of the task's own story, moves between boards included (its journey reads them).
+  const shownActivities = publicActivities(activities, itemIds, columns, { boardMoves: true }).slice(0, ITEM_ACTIVITY_LIMIT);
   for (const entry of shownActivities) named.add(entry.actorId);
 
   return {

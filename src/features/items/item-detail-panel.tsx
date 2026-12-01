@@ -773,7 +773,7 @@ function PanelHeader({
             )}
           </p>
           <div className="-mr-1.5 flex shrink-0 items-center">
-            {/* The task's story, booking to archive. Not on a shared link: its log is not a visitor's to read.
+            {/* The task's story, booking to archive, on a shared link too (from the history the link carries).
                 It lives in the menu; only a panel without one keeps it out here. */}
             {!shared && hideMenu && (
               <SimpleTooltip label="Task journey">
@@ -786,7 +786,7 @@ function PanelHeader({
             {!shared && !hideMenu && <StarTaskButton item={item} />}
             {!shared && !hideMenu && <FollowControl target={{ boardId: item.boardId, itemId: item.id }} kind="task" size="icon-xs" />}
             {/* A shared page has a menu of its own: nothing on it reaches the board. */}
-            {!hideMenu && shared && <SharedPanelMenu />}
+            {!hideMenu && shared && <SharedPanelMenu onJourney={() => setJourneyOpen(true)} />}
             {!hideMenu && !shared && <PanelMenu item={item} canEdit={canEdit} canManage={canManage} onShare={() => setSharing(true)} onJourney={() => setJourneyOpen(true)} shared={shared} popup={popup} />}
             {!hideClose && (
               <Button variant="ghost" size="icon-xs" onClick={onClose} aria-label="Close panel" data-testid="close-panel">
@@ -865,7 +865,7 @@ function PanelHeader({
         </div>
       </div>
       <ShareItemDialog item={item} open={sharing} onOpenChange={setSharing} />
-      {!shared && <TaskJourneyDialog item={item} open={journeyOpen} onOpenChange={setJourneyOpen} />}
+      <TaskJourneyDialog item={item} open={journeyOpen} onOpenChange={setJourneyOpen} />
     </div>
   );
 }

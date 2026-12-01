@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { resetLocalData, row, signInAs } from "./helpers";
+import { clickRowButton, resetLocalData, row, signInAs } from "./helpers";
 
 /**
  * The receipt's link to its task (v0.169.0), on the local demo: switched on in
@@ -28,10 +28,69 @@ async function setTaskLink(page: Page, on: boolean) {
   await expect(page.getByTestId("booking-editor-publish")).toBeDisabled({ timeout: 20_000 });
 }
 
+/** A visitor books TITLE through the form; the receipt's task link. */
+async function bookAsVisitor(page: Page, title: string): Promise<string> {
+  await page.goto("/rmit/booking");
+  await expect(page.getByTestId("booking-wizard")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("booking-name").fill("Priya Nair");
+  await page.getByTestId("booking-email").fill("priya.link@rmit.edu.au");
+  await page.getByTestId("booking-department").click();
+  await page.getByRole("option").first().click();
+  await page.getByTestId("booking-title").fill(title);
+  await page.getByTestId("booking-priority").click();
+  await page.getByTestId("booking-priority-high").click();
+  await page.getByTestId("booking-due").fill("2026-12-01");
+  await page.getByTestId("booking-service-design").click();
+  if (await page.getByTestId("booking-sub-print").count()) await page.getByTestId("booking-sub-print").click();
+  await page.getByTestId("booking-next").click();
+  await page.getByTestId("booking-answer-design-what").fill("Banners.");
+  await page.getByTestId("booking-answer-design-specs").fill("Pull-up.");
+  await page.getByTestId("booking-answer-design-copy-yes-final-and-approved").click();
+  await page.getByTestId("booking-next").click();
+  await page.getByTestId("booking-skip-assets").click();
+  await page.getByTestId("booking-submit").click();
+  await expect(page.getByTestId("booking-task-link")).toBeVisible({ timeout: 30_000 });
+  return page.getByTestId("booking-task-link-url").inputValue();
+}
+
 test.describe("the receipt's task link", () => {
   test.setTimeout(240_000);
   test.beforeEach(async ({ page }) => {
     await resetLocalData(page);
+  });
+
+  test("shows the task's whole history, its move off Task Allocation included, and its journey", async ({ page }) => {
+    const title = "Journey on the task link";
+    await signInAs(page, "Danh");
+    await setTaskLink(page, true);
+    await signOut(page);
+    const link = await bookAsVisitor(page, title);
+
+    // The team allocates it.
+    await signInAs(page, "Danh");
+    await page.goto("/workspace/rmit/boards/task-allocation");
+    await expect(row(page, title)).toBeVisible({ timeout: 30_000 });
+    await clickRowButton(row(page, title), `Open ${title}`);
+    await expect(page.getByTestId("allocation-section")).toBeVisible({ timeout: 15_000 });
+    await page.getByTestId("allocation-target").click();
+    await page.getByTestId("allocation-board-rmitinerary-2026").click();
+    await page.getByTestId("allocation-submit").click();
+    await page.getByTestId("confirm-action").click();
+    await expect(row(page, title)).toHaveCount(0, { timeout: 20_000 });
+    await signOut(page);
+
+    // The link, signed out: the move is in its history, as on the task itself.
+    await page.goto(new URL(link).pathname);
+    const linkPage = page.getByTestId("task-link-page");
+    await expect(linkPage).toContainText(title, { timeout: 30_000 });
+    await expect(linkPage.getByTestId("popup-main")).toContainText(/moved the item to RMITinerary 2026 from Task Allocation/i, { timeout: 15_000 });
+
+    // And its journey, from the menu: booked, then allocated.
+    await linkPage.getByTestId("shared-menu").click();
+    await page.getByTestId("open-task-journey").click();
+    const journey = page.getByTestId("task-journey");
+    await expect(journey).toBeVisible();
+    await expect(journey.locator('[data-testid="journey-step"][data-kind="allocated"]')).toContainText("RMITinerary 2026");
   });
 
   test("given on the receipt, opens the task with nobody signed in, survives archiving, closes when switched off", async ({ page }) => {

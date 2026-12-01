@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, EyeOff, Link2, MoreVertical, PanelsTopLeft, SquareKanban } from "lucide-react";
+import { Eye, EyeOff, Link2, MoreVertical, PanelsTopLeft, Route, SquareKanban } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -30,7 +30,7 @@ const SharedTaskMenuContext = React.createContext<SharedTaskMenu | null>(null);
 export const SharedTaskMenuProvider = SharedTaskMenuContext.Provider;
 
 /** The "…" on a shared task's page. */
-export function SharedPanelMenu() {
+export function SharedPanelMenu({ onJourney }: { onJourney?: () => void } = {}) {
   const menu = React.useContext(SharedTaskMenuContext);
   const openings = menu?.openings ?? null;
   const copy = async () => {
@@ -52,6 +52,11 @@ export function SharedPanelMenu() {
         <DropdownMenuItem onSelect={() => void copy()} data-testid="shared-menu-copy">
           <Link2 /> Copy link
         </DropdownMenuItem>
+        {onJourney && (
+          <DropdownMenuItem onSelect={onJourney} data-testid="open-task-journey">
+            <Route /> Task journey
+          </DropdownMenuItem>
+        )}
         {/* Checked on the server for this reader: their own session sees the board; the portal is open and shows it. */}
         {openings?.board && (
           <DropdownMenuItem onSelect={() => window.location.assign(openings.board!)} data-testid="shared-menu-open-board">
