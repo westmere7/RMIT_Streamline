@@ -286,6 +286,16 @@ function downloadBlob(blob: Blob, filename: string): void {
 const SAVE_IDLE_MS = 2_000;
 /** The longest a run of edits waits for a save. */
 const SAVE_MAX_WAIT_MS = 10_000;
+/** Tries a save makes before it waits a while: each one lost to somebody else's save merges theirs in first. */
+const SAVE_ATTEMPTS = 8;
+/** Rounds of those it goes on trying, on its own, before it says it could not save. */
+const CONTENDED_ROUNDS = 5;
+
+/** How long to wait before trying again after the `attempt`-th lost race: growing, and random, so savers spread out. */
+function conflictBackoff(attempt: number): number {
+  const ceiling = Math.min(3_000, 120 * 2 ** Math.min(attempt, 5));
+  return Math.round(ceiling / 2 + Math.random() * (ceiling / 2));
+}
 
 export function useSheetEditor(sheet: TrackerSheet | undefined, canEdit: boolean) {
   const services = useServices();
@@ -311,6 +321,9 @@ export function useSheetEditor(sheet: TrackerSheet | undefined, canEdit: boolean
     pendingSince: null as number | null,
     /** A version from elsewhere that arrived while this had unsaved edits. */
     held: null as TrackerSheet | null,
+    /** Rounds of saving lost to other people's saves in a row (see run). */
+    contended: 0,
+    retry: null as number | null,
   });
   const [saving, setSaving] = React.useState<"idle" | "pending" | "saving" | "error">("idle");
 
@@ -344,6 +357,8 @@ export function useSheetEditor(sheet: TrackerSheet | undefined, canEdit: boolean
     if (sheet) takeRemote(sheet);
   }, [sheet, takeRemote]);
 
+  // The save tries again by itself after losing a round of races; its own name is not yet there for it inside.
+  const retryRef = React.useRef<() => Promise<void>>(async () => undefined);
   const run = React.useCallback(async () => {
       const store = storeRef.current;
     store.timer = null;
@@ -354,19 +369,24 @@ export function useSheetEditor(sheet: TrackerSheet | undefined, canEdit: boolean
     store.running = true;
     store.pendingSince = null;
     setSaving("saving");
+    let contended = false;
     try {
-      for (let attempt = 0; attempt < 6; attempt++) {
+      for (let attempt = 0; attempt < SAVE_ATTEMPTS; attempt++) {
         const mine = store.current;
         const base = store.base;
         if (!mine || !base) return;
         const result = await services.trackers.saveSheetDraft(mine.id, { columns: mine.columns, rows: mine.rows, frozenColumns: mine.frozenColumns }, base.updatedAt, user.id);
         if ("conflict" in result) {
-          // Somebody saved first: take their changes in and try again on top of them.
+          // Somebody saved first: take their changes in and try again on top of them,
+          // after a short wait of a random length, longer each time, so a team saving
+          // in the same moment spreads out rather than colliding again.
           const merged = mergeSheets(base, store.current ?? mine, result.conflict);
           store.base = result.conflict;
           show({ ...merged, updatedAt: result.conflict.updatedAt, name: result.conflict.name, itemId: result.conflict.itemId, assetMapping: result.conflict.assetMapping });
+          if (attempt < SAVE_ATTEMPTS - 1) await new Promise((resolve) => window.setTimeout(resolve, conflictBackoff(attempt)));
           continue;
         }
+        store.contended = 0;
         store.base = result.sheet;
         // Typing that arrived while this was on the wire is still unsaved.
         const caughtUp = store.current === mine;
@@ -385,6 +405,19 @@ export function useSheetEditor(sheet: TrackerSheet | undefined, canEdit: boolean
         setSaving(store.again || store.timer ? "pending" : "idle");
         return;
       }
+      // Lost every race this round: still unsaved, and tried again shortly on its own (a few rounds), not left for the next edit.
+      store.contended += 1;
+      if (store.contended <= CONTENDED_ROUNDS) {
+        contended = true;
+        setSaving("saving");
+        if (store.retry) window.clearTimeout(store.retry);
+        store.retry = window.setTimeout(() => {
+          store.retry = null;
+          void retryRef.current();
+        }, conflictBackoff(SAVE_ATTEMPTS + store.contended));
+        return;
+      }
+      store.contended = 0;
       throw new Error("The sheet kept changing while saving. Your changes are still here; they will save on the next edit.");
     } catch (error) {
       store.failed = true;
@@ -392,11 +425,11 @@ export function useSheetEditor(sheet: TrackerSheet | undefined, canEdit: boolean
       toast.error("Could not save the sheet", { description: error instanceof Error ? error.message : undefined });
     } finally {
       store.running = false;
-      if (store.again) {
+      if (store.again && !contended) {
         store.again = false;
         if (!store.failed) void run();
       }
-      if (!store.running && !store.timer && !store.dirty) {
+      if (!contended && !store.running && !store.timer && !store.dirty) {
         store.settled?.();
         store.settled = null;
         // What arrived from elsewhere meanwhile, if the save did not already take it in.
@@ -406,6 +439,9 @@ export function useSheetEditor(sheet: TrackerSheet | undefined, canEdit: boolean
       }
     }
   }, [services, queryClient, show, takeRemote, user.id]);
+  React.useEffect(() => {
+    retryRef.current = run;
+  }, [run]);
 
   const schedule = React.useCallback(() => {
       const store = storeRef.current;

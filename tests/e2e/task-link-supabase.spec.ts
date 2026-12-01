@@ -72,6 +72,17 @@ test("the receipt's task link: same link for the task's life, archived included,
     expect((await request.get(`/api/booking-link/${"11111111-1111-4111-8111-111111111111"}.${token.split(".")[1]}`)).status()).toBe(404);
     expect((await request.get("/api/booking-link/nonsense")).status()).toBe(404);
 
+    // Its Share dialog asks the server for the same link (v0.189.1): for someone who can edit the task, and nobody else.
+    const staffLink = (bearer?: string) => request.get(`/api/booking-link-for/${itemId}`, bearer ? { headers: { Authorization: `Bearer ${bearer}` } } : {});
+    const forAdmin = await staffLink(jwt);
+    expect(forAdmin.status(), await forAdmin.text()).toBe(200);
+    expect((await forAdmin.json()).link).toBe(receipt.taskLink);
+    expect((await staffLink()).status()).toBe(401);
+    const member = await createClient(URL_, env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false } }).auth.signInWithPassword({ email: "duc@rmit.local", password: "Password123!" });
+    expect(member.error, member.error?.message).toBeNull();
+    const forMember = await staffLink(member.data.session!.access_token);
+    expect(forMember.status(), await forMember.text()).toBe(403);
+
     // The page itself, as the requester sees it.
     await page.goto(receipt.taskLink);
     await expect(page.getByTestId("task-link-page")).toContainText(`TASKLINK ${RUN}`, { timeout: 60_000 });
@@ -79,8 +90,21 @@ test("the receipt's task link: same link for the task's life, archived included,
     // Allocated to a team's board, then archived: the same link still opens it.
     const target = (await db.from("boards").select("id").eq("workspace_id", workspace.id).is("system", null).is("archived_at", null).limit(1).single()).data!;
     const group = (await db.from("board_groups").select("id").eq("board_id", target.id).order("position").limit(1).single()).data!;
-    await db.from("items").update({ board_id: target.id, group_id: group.id }).eq("id", itemId);
-    expect((await open()).status()).toBe(200);
+    // A task nobody booked has none.
+    const plain = (await db.from("items").select("id").eq("board_id", target.id).is("booked_via", null).is("parent_item_id", null).is("archived_at", null).limit(1).maybeSingle()).data;
+    if (plain) {
+      const none = await request.get(`/api/booking-link-for/${plain.id}`, { headers: { Authorization: `Bearer ${jwt}` } });
+      expect(none.status(), await none.text()).toBe(200);
+      expect((await none.json()).link).toBeNull();
+    }
+    // Allocated the app's way, so the move is in its history; the link carries that move (v0.188.1).
+    const allocated = await request.post("/api/allocate", { data: { itemId, boardId: target.id }, headers: { Authorization: `Bearer ${jwt}` } });
+    expect(allocated.status(), await allocated.text()).toBe(200);
+    void group;
+    const moved = await open();
+    expect(moved.status()).toBe(200);
+    const history = (await moved.json()).activities as Array<{ eventType: string; metadata: { from?: string; to?: string } }>;
+    expect(history.some((a) => a.eventType === "ITEM_MOVED" && !!a.metadata.from && !!a.metadata.to)).toBe(true);
     await db.from("items").update({ archived_at: new Date().toISOString() }).eq("id", itemId);
     const archived = await open();
     expect(archived.status(), await archived.text()).toBe(200);
@@ -92,6 +116,7 @@ test("the receipt's task link: same link for the task's life, archived included,
     const off = await open();
     expect(off.status()).toBe(404);
     expect(((await off.json()).reason)).toBe("off");
+    expect((await (await staffLink(jwt)).json()).link).toBeNull();
     await setLink(true);
     expect((await open()).status()).toBe(200);
   } finally {

@@ -125,7 +125,9 @@ test("two people, one task: lines, assignment, ticking, a linked sheet and its e
   await admin.reload();
   await panel(admin).getByTestId("tab-assets").click();
   const adminSheet = panel(admin).getByTestId("tracker-sheet-section");
-  await adminSheet.getByTestId("tracker-sheet-line").first().getByTestId("tracker-sheet-line-open").click();
+  // The stack's sheet outlives a run and earlier runs tick lines: take the first one still to do, so it stays in Emily's To-do.
+  const openLine = adminSheet.getByTestId("tracker-sheet-line").filter({ has: admin.locator('[role="checkbox"][aria-checked="false"]') }).first();
+  await openLine.getByTestId("tracker-sheet-line-open").click();
   const editor = adminSheet.getByTestId("tracker-sheet-line-editor");
   await editor.getByTestId("sheet-line-name").fill(`SB sheet line ${RUN}`);
   await editor.getByTestId("sheet-line-pic").click();
@@ -138,7 +140,7 @@ test("two people, one task: lines, assignment, ticking, a linked sheet and its e
   await expect(emilySheet).toContainText(`SB sheet line ${RUN}`, { timeout: 30_000 });
   // It stays: the sheet wrote the line back the same.
   await admin.waitForTimeout(4000);
-  await expect(adminSheet.getByTestId("tracker-sheet-line").first()).toContainText(`SB sheet line ${RUN}`);
+  await expect(adminSheet.getByTestId("tracker-sheet-line").filter({ hasText: `SB sheet line ${RUN}` })).toHaveCount(1);
   // And the sheet tab has the new name in its Format cell.
   await expect(sheetPage.getByRole("gridcell", { name: `Format: SB sheet line ${RUN}` })).toBeVisible({ timeout: 30_000 });
 
