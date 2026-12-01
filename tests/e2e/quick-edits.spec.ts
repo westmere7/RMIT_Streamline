@@ -170,7 +170,9 @@ test.describe("quick successive edits", () => {
     await openTask(page);
     await tab(page, /Updates/).click();
     await page.getByTestId("comment-input").click();
-    await page.getByRole("button", { name: "Checklist" }).click();
+    // Checklist is in the composer's List menu.
+    await page.getByTestId("format-list-menu").click();
+    await page.getByTestId("format-checklist").click();
     for (const [i, name] of ["Box one", "Box two", "Box three"].entries()) {
       if (i > 0) await page.keyboard.press("Enter");
       await page.keyboard.type(name);

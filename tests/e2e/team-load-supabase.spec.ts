@@ -168,6 +168,10 @@ test("sixteen people: the board, one shared sheet with merges and formulas, one 
         await cell(page, 0, 2).click();
         await cell(page, 2, 2).click({ modifiers: ["Shift"] });
         await page.getByRole("button", { name: "Merge cells" }).click();
+        // The two rows below take the merged Sizes into their assets' spec: the merge says so first.
+        const confirm = page.getByRole("alertdialog");
+        await expect(confirm).toContainText("The task has 2 assets changed.");
+        await confirm.getByRole("button", { name: "Merge" }).click();
         await expect(cell(page, 0, 2)).toHaveAttribute("rowspan", "3");
       } else if (i === 1) {
         await cell(page, 0, 3).click();

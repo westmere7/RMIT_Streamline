@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.189.2",
+    date: "2026-12-01",
+    title: "Sheets under a busy team",
+    changes: [
+      "When many people save the same sheet in the same moment, a save that loses to someone else's now waits a short, random moment before trying again, and keeps trying by itself instead of stopping at Could not save until the next edit. Tested with sixteen people saving at once and working together for minutes: every edit kept.",
+    ],
+  },
+  {
     version: "0.189.1",
     date: "2026-12-01",
     title: "A booked task is shared already",
