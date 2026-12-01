@@ -18,6 +18,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.190.0",
+    date: "2026-12-01",
+    title: "One portal",
+    changes: [
+      "The Guest portal and the Internal portal are now one Portal, at the link guests already have. Guests see it as before.",
+      "Signed in as a member of the workspace, it has two views. Requests: what guests see, but a task opens in the app's own panel where you can see its board, and Book a task opens the form here. All work (admins and allocators): every task on the boards you can see, the old Internal portal. Hover either for what it holds.",
+      "Members aren't asked for the portal's password. View as guest shows it as guests get it. While it's closed to guests, admins and allocators still have All work.",
+      "Home has one Portal card. Old Internal portal links open All work, keeping their filters.",
+    ],
+  },
+  {
     version: "0.189.2",
     date: "2026-12-01",
     title: "Sheets under a busy team",

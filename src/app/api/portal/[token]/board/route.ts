@@ -21,7 +21,7 @@ export const POST = handleRoute(async (request: Request, { params }: Context) =>
   const { token } = await params;
   const body = portalBoardSchema.parse(await readJson(request));
   const services = portalServices();
-  const resolved = await admitPortal(services, decodeURIComponent(token), body);
+  const resolved = await admitPortal(services, decodeURIComponent(token), body, "board", request);
   const viewer = await portalViewer(request, resolved.workspaceId);
   // How much to show, as the visitor asked for it. Narrowing only: the token
   // settled what may be read before this ran.

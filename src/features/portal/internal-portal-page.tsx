@@ -1,15 +1,13 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Lock, SquareKanban } from "lucide-react";
-import Link from "next/link";
+import { Lock, SquareKanban } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
 import type { MenuAction } from "@/components/layout/row-menu";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { LoadingSweep } from "@/components/shared/loading-sweep";
-import { Button } from "@/components/ui/button";
 import { DEFAULT_PORTAL_RANGE, EVERY_PORTAL_RANGE, formatPortalRange, parsePortalRange } from "@/domain";
 import { useAuth } from "@/features/auth/auth-context";
 import { useServices } from "@/features/data/data-context";
@@ -27,10 +25,11 @@ import { routes } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
 /**
- * The internal portal: the portal's board over every task on the team boards
- * the reader can see, for admins and allocators who need to see where all the
- * work is. The same toolbar, views and groupings the stakeholders get; a task
- * opens the app's own panel, editable as it is on its board.
+ * The portal's All work view: the portal's board over every task on the team
+ * boards the reader can see, for admins and allocators who need to see where
+ * all the work is. The same toolbar, views and groupings the stakeholders get;
+ * a task opens the app's own panel, editable as it is on its board. Shown in
+ * the portal (MemberPortal, ?scope=all), under the member's bar.
  */
 export function InternalPortalPage() {
   const ws = useWorkspace();
@@ -128,23 +127,15 @@ export function InternalPortalPage() {
   }
 
   const context = page.data?.context ?? null;
-  const home = routes.internalPortal(ws.workspace.slug);
+  const home = routes.workspacePortal(ws.workspace.slug);
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-background" data-testid="internal-portal-page">
       <PortalHeader
         internal
-        back={
-          // Opened from Portal and Booking's Portal card, and back there.
-          <Button variant="ghost" size="icon-sm" className="-ml-2 text-muted-foreground" asChild>
-            <Link href={routes.book(ws.workspace.slug)} aria-label="Back to Portal and Booking" title="Portal and Booking" data-testid="internal-portal-back">
-              <ArrowLeft />
-            </Link>
-          </Button>
-        }
         token=""
         home={home}
-        portalName="Internal portal"
+        portalName="All work"
         viewerName={null}
         servedAt={page.data?.servedAt ?? null}
         stale={page.isFetching}
@@ -159,7 +150,7 @@ export function InternalPortalPage() {
       />
       {page.isPlaceholderData && <LoadingSweep testId="internal-portal-switching" />}
       {page.isError ? (
-        <ErrorState title="Something went wrong while loading the internal portal." error={page.error} onRetry={() => page.refetch()} />
+        <ErrorState title="Something went wrong while loading All work." error={page.error} onRetry={() => page.refetch()} />
       ) : page.data ? (
         <div className="relative flex min-h-0 flex-1">
           <div className={cn("flex min-w-0 flex-1 flex-col transition-opacity", page.isPlaceholderData && "pointer-events-none opacity-60")} data-testid="internal-portal-board">

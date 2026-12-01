@@ -52,11 +52,13 @@ const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 export interface WorkspaceProviderProps {
   workspace: Workspace;
   children: React.ReactNode;
+  /** Shown while the workspace's context is first read. Nothing by default. */
+  fallback?: React.ReactNode;
 }
 
 const VIEW_AS_WORKSPACE_KEY = "streamline.view-as-workspace";
 
-export function WorkspaceProvider({ workspace, children }: WorkspaceProviderProps) {
+export function WorkspaceProvider({ workspace, children, fallback = null }: WorkspaceProviderProps) {
   const services = useServices();
   const currentUser = useCurrentUser();
   const queryClient = useQueryClient();
@@ -228,7 +230,7 @@ export function WorkspaceProvider({ workspace, children }: WorkspaceProviderProp
   if (contextQuery.isError || boardsQuery.isError) {
     throw contextQuery.error ?? boardsQuery.error;
   }
-  if (!value) return null;
+  if (!value) return fallback;
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }
 

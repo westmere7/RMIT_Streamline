@@ -169,8 +169,7 @@ function SidebarBody({ variant, onNavigate }: { variant?: "drawer"; onNavigate?:
   const automationActivity = useAutomationActivity();
   const automationsBusyElsewhere = [...automationActivity].some((boardId) => ws.boardById(boardId)?.slug !== activeBoardSlug);
 
-  // The internal portal opens from Portal and Booking, so that entry stays lit there.
-  const portalActive = isActivePath(routes.book(ws.slug)) || isActivePath(routes.internalPortal(ws.slug));
+  const portalActive = isActivePath(routes.book(ws.slug));
 
   return (
     <>

@@ -105,22 +105,6 @@ export const portalBookSchema = portalGrantSchema.extend({
   departmentId: z.string().uuid().nullish(),
 });
 
-export const portalCommentSchema = portalGrantSchema.extend({
-  itemId: z.string().uuid(),
-  body: z.string().min(1).max(20_000),
-});
-
-export const portalAssetSchema = portalGrantSchema.extend({
-  itemId: z.string().uuid(),
-  assetId: z.string().uuid(),
-  patch: z.object({
-    name: z.string().min(1).max(200).optional(),
-    quantity: z.number().int().min(0).max(100_000).nullable().optional(),
-    dueDate: z.string().max(30).nullable().optional(),
-    completedAt: z.string().max(40).nullable().optional(),
-  }),
-});
-
 /** The services, pointed at the service role. Built per call; the client is a singleton. */
 export function portalServices(): Services {
   routeRepositoriesThrough(getSupabaseAdminClient());
@@ -143,7 +127,18 @@ export const portalRequesterSchema = portalGrantSchema.extend({ email: z.string(
  * is a visitor here, which is the whole point of checking the id rather than
  * the fact of a session.
  */
-export async function portalViewer(request: Request, workspaceId: string): Promise<PortalViewer | null> {
+export function portalViewer(request: Request, workspaceId: string): Promise<PortalViewer | null> {
+  // Asked once per request: the password check and the route itself both want it.
+  let byWorkspace = viewers.get(request);
+  if (!byWorkspace) viewers.set(request, (byWorkspace = new Map()));
+  let found = byWorkspace.get(workspaceId);
+  if (!found) byWorkspace.set(workspaceId, (found = readPortalViewer(request, workspaceId)));
+  return found;
+}
+
+const viewers = new WeakMap<Request, Map<string, Promise<PortalViewer | null>>>();
+
+async function readPortalViewer(request: Request, workspaceId: string): Promise<PortalViewer | null> {
   const header = request.headers.get("authorization") ?? "";
   const jwt = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
   if (!jwt) return null;
@@ -154,7 +149,7 @@ export async function portalViewer(request: Request, workspaceId: string): Promi
 
   const membership = await admin
     .from("workspace_members")
-    .select("status")
+    .select("status, role")
     .eq("workspace_id", workspaceId)
     .eq("user_id", data.user.id)
     .eq("status", "ACTIVE")
@@ -165,6 +160,7 @@ export async function portalViewer(request: Request, workspaceId: string): Promi
     userId: data.user.id,
     displayName: (profile.data as { display_name?: string } | null)?.display_name ?? "",
     isWorkspaceMember: !!membership.data,
+    isStaff: !!membership.data && (membership.data as { role?: string }).role !== "GUEST",
   };
 }
 
@@ -175,9 +171,17 @@ export async function portalViewer(request: Request, workspaceId: string): Promi
  * version and the password are checked in one place and an endpoint cannot be
  * written that skips one.
  */
-export async function admitPortal(services: Services, token: string, grant: { password?: string | null; credentialVersion?: number }, scope: "board" | "booking" = "board"): Promise<ResolvedPortal> {
+export async function admitPortal(
+  services: Services,
+  token: string,
+  grant: { password?: string | null; credentialVersion?: number },
+  scope: "board" | "booking" = "board",
+  /** The request, so the workspace's own people (a verified session) skip the password. */
+  request?: Request,
+): Promise<ResolvedPortal> {
+  const waived = async (workspaceId: string) => (request ? (await portalViewer(request, workspaceId))?.isStaff === true : false);
   try {
-    return await services.portals.resolve({ token, password: grant.password ?? null, credentialVersion: grant.credentialVersion }, scope);
+    return await services.portals.resolve({ token, password: grant.password ?? null, credentialVersion: grant.credentialVersion }, scope, waived);
   } catch (error) {
     if (error instanceof PortalAccessError) throw new HttpError(portalErrorStatus(error), error.message);
     throw error;

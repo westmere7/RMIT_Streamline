@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { clickRowButton, resetLocalData, row, signInAs } from "./helpers";
+import { bookThroughPortal } from "./portal-helpers";
 
 /**
  * The portal end to end, on the local provider.
@@ -10,59 +11,6 @@ import { clickRowButton, resetLocalData, row, signInAs } from "./helpers";
  * and the service-role route handlers, which need a Supabase environment; that
  * limitation is recorded in the portal's documentation.
  */
-
-/**
- * Walks the portal's four-step booking wizard and sends it.
- *
- * The wizard does not open at all until a stakeholder is selected: one link
- * serves all of them and a request has to be raised for somebody. The Design
- * service is picked because the built-in form gives it three required
- * questions, which is what makes this exercise the gating between steps.
- */
-async function bookThroughPortal(page: Page, title: string, brief: string, departmentName?: string): Promise<Page> {
-  // The form opens in a tab of its own; the board stays put behind it.
-  const [form] = await Promise.all([page.context().waitForEvent("page"), page.getByTestId("portal-book-button").click()]);
-  await expect(form.getByTestId("portal-book")).toBeVisible({ timeout: 20000 });
-  // Signed in, the account answers the name and email; booking for a stakeholder brings the boxes back.
-  const someoneElse = form.getByTestId("booking-not-you");
-  await expect(form.getByTestId("booking-name").or(someoneElse)).toBeVisible({ timeout: 20000 });
-  if (await someoneElse.isVisible()) await someoneElse.click();
-  await form.getByTestId("booking-name").fill("Priya Nair");
-  await form.getByTestId("booking-email").fill("priya@rmit.edu.vn");
-  await form.getByTestId("booking-title").fill(title);
-  // The form opens on the department the portal was showing; with everybody on show it asks.
-  const department = form.getByTestId("booking-department");
-  if (!(await department.getAttribute("data-department"))) {
-    await department.click();
-    const options = form.getByRole("option");
-    await (departmentName ? options.filter({ hasText: departmentName }) : options).first().click();
-  }
-  // Urgency and a date are required on step one.
-  await form.getByTestId("booking-priority").click();
-  await form.getByTestId("booking-priority-high").click();
-  await form.getByTestId("booking-due").fill("2026-12-01");
-  await form.getByTestId("booking-service-design").click();
-  // Work types are the ones the team switched on for the service (Form Editor,
-  // v0.99); with none on, the form does not ask.
-  const print = form.getByTestId("booking-sub-print");
-  if (await print.count()) await print.click();
-  await form.getByTestId("booking-next").click();
-
-  await expect(form.getByTestId("booking-step-brief")).toBeVisible();
-  await form.getByTestId("booking-answer-design-what").fill(brief);
-  await form.getByTestId("booking-answer-design-specs").fill("A1 portrait for print.");
-  await form.getByTestId("booking-answer-design-copy-yes-final-and-approved").click();
-  await form.getByTestId("booking-next").click();
-
-  await expect(form.getByTestId("booking-step-assets")).toBeVisible();
-  await form.getByTestId("booking-skip-assets").click();
-  await expect(form.getByTestId("booking-step-review")).toBeVisible();
-  await form.getByTestId("booking-submit").click();
-  // The receipt stays on screen with its ticket and somewhere to go.
-  await expect(form.getByTestId("booking-receipt")).toBeVisible({ timeout: 20000 });
-  await expect(form.getByTestId("portal-view-request")).toBeVisible();
-  return form;
-}
 
 /** Done with the booking tab: close it and let the board re-read. */
 async function backToTasks(page: Page, form: Page): Promise<void> {
@@ -114,6 +62,14 @@ async function openPortal(page: Page): Promise<string> {
   return new URL(link).pathname;
 }
 
+/**
+ * The portal as a guest gets it. These tests sign in as an admin to set the
+ * portal up, and an admin opening it gets the signed-in view (v0.190).
+ */
+function asGuest(path: string): string {
+  return `${path}?as=guest`;
+}
+
 /** Points the portal at one stakeholder, the way the selector does. */
 async function showOnly(page: Page, stakeholder: string): Promise<void> {
   await page.getByTestId("portal-stakeholder-picker").click();
@@ -156,7 +112,7 @@ test.describe("the stakeholder portal", () => {
   test("a stakeholder books, sees the receipt, and finds the request waiting", async ({ page }) => {
     const portalPath = await openPortal(page);
 
-    await page.goto(portalPath);
+    await page.goto(asGuest(portalPath));
     // A fresh portal has no department with work, so its menu offers none yet:
     // the first booking picks its department in the form.
     await expect(page.getByTestId("portal-totals")).toContainText("0");
@@ -184,7 +140,7 @@ test.describe("the stakeholder portal", () => {
   test("shows one stakeholder only their own work, and everybody's together", async ({ page }) => {
     const portalPath = await openPortal(page);
 
-    await page.goto(portalPath);
+    await page.goto(asGuest(portalPath));
     await backToTasks(page, await bookThroughPortal(page, "Comm only request", "Should never appear under Event.", "Comm."));
 
     // Switching the selector is what separates them now, not a second link.
@@ -209,7 +165,7 @@ test.describe("the stakeholder portal", () => {
 
   test("opens on the last three months, and offers the windows either side of it", async ({ page }) => {
     const portalPath = await openPortal(page);
-    await page.goto(portalPath);
+    await page.goto(asGuest(portalPath));
 
     // Three months unless somebody says otherwise: the whole archive on the
     // first read would be the slowest page in the product.
@@ -228,7 +184,7 @@ test.describe("the stakeholder portal", () => {
 
   test("searches past the window it is showing", async ({ page }) => {
     const portalPath = await openPortal(page);
-    await page.goto(portalPath);
+    await page.goto(asGuest(portalPath));
     await backToTasks(page, await bookThroughPortal(page, "Findable by search", "A request to look for.", "Comm."));
     await showOnly(page, "Comm.");
 
@@ -242,7 +198,7 @@ test.describe("the stakeholder portal", () => {
 
   test("will not book for nobody", async ({ page }) => {
     const portalPath = await openPortal(page);
-    await page.goto(portalPath);
+    await page.goto(asGuest(portalPath));
 
     // Showing every department, there is none to raise the request for. The
     // form opens in its own tab either way; the department is one of step
@@ -285,13 +241,13 @@ test.describe("the stakeholder portal", () => {
     await card.getByTestId("portal-toggle").click();
     await expect(card.getByTestId("portal-toggle")).toHaveAttribute("aria-checked", "false");
 
-    await page.goto(portalPath);
+    await page.goto(asGuest(portalPath));
     await expect(page.getByRole("heading", { name: "This link does not open a portal" })).toBeVisible();
   });
 
   test("carries the team's settings through to the link", async ({ page }) => {
     const portalPath = await openPortal(page);
-    await page.goto(portalPath);
+    await page.goto(asGuest(portalPath));
     await bookThroughPortal(page, "Settings ride along", "One request, to see the board with.");
 
     await portalCard(page);
@@ -308,7 +264,7 @@ test.describe("the stakeholder portal", () => {
     await allow.click();
     await expect(allow).toHaveAttribute("aria-checked", "false");
 
-    await page.goto(portalPath);
+    await page.goto(asGuest(portalPath));
     await expect(page.getByRole("columnheader", { name: "Priority" })).toHaveCount(0);
     await expect(page.getByRole("columnheader", { name: "Status" })).toBeVisible();
     await expect(page.getByTestId("portal-book-button")).toHaveCount(0);
@@ -346,7 +302,7 @@ test.describe("the stakeholder portal", () => {
     });
 
     // A visitor switches the board to dark; the choice holds while the setting stands.
-    await page.goto(portalPath);
+    await page.goto(asGuest(portalPath));
     await page.getByTestId("view-theme-dark").click();
     await expect(page.locator("html.dark")).toHaveCount(1);
     await page.reload();
@@ -363,14 +319,14 @@ test.describe("the stakeholder portal", () => {
     await editSettings(page, "portal", async (panel) => {
       await panel.getByTestId("portal-default-theme-system").click();
     });
-    await page.goto(portalPath);
+    await page.goto(asGuest(portalPath));
     await expect(page.getByTestId("portal-stakeholder-name")).toBeVisible();
     await expect(page.locator("html.dark")).toHaveCount(0);
   });
 
   test("keeps its theme to itself", async ({ page }) => {
     const portalPath = await openPortal(page);
-    await page.goto(portalPath);
+    await page.goto(asGuest(portalPath));
     await page.getByTestId("view-theme-dark").click();
     await expect(page.locator("div.dark").first()).toBeVisible();
 
@@ -383,7 +339,7 @@ test.describe("the stakeholder portal", () => {
 
   test("deep-links a request, and Back leaves it", async ({ page }) => {
     const portalPath = await openPortal(page);
-    await page.goto(portalPath);
+    await page.goto(asGuest(portalPath));
     const form = await bookThroughPortal(page, "Deep link me", "A request to open by URL.");
 
     // "View request" takes the booking tab to the board with the request open.
@@ -399,14 +355,14 @@ test.describe("the stakeholder portal", () => {
 
   test("gives the portal the board's own views", async ({ page }) => {
     const portalPath = await openPortal(page);
-    await page.goto(portalPath);
+    await page.goto(asGuest(portalPath));
     await backToTasks(page, await bookThroughPortal(page, "Something to look at", "One request, seven ways of looking at it."));
 
     // The search sits above the board rather than inside the toolbar, so it is
     // there on every view — which is the point of moving it.
     await expect(page.getByTestId("search-input")).toBeVisible();
     for (const view of ["kanban", "calendar"]) {
-      await page.goto(`${portalPath}?view=${view}`);
+      await page.goto(`${portalPath}?as=guest&view=${view}`);
       await expect(page.getByTestId("portal-board")).toBeVisible();
       await expect(page.getByTestId("search-input")).toBeVisible();
     }
@@ -420,7 +376,7 @@ test.describe("the stakeholder portal", () => {
 
   test("offers a stakeholder nothing to write with", async ({ page }) => {
     const portalPath = await openPortal(page);
-    await page.goto(portalPath);
+    await page.goto(asGuest(portalPath));
     const form = await bookThroughPortal(page, "Read only please", "Nothing here should be editable by a visitor.");
     await form.getByTestId("portal-view-request").click();
     await expect(form.getByTestId("item-panel")).toBeVisible({ timeout: 20000 });
@@ -434,7 +390,7 @@ test.describe("the stakeholder portal", () => {
         if (key.startsWith("sb-")) window.localStorage.removeItem(key);
       }
     });
-    await page.goto(portalPath);
+    await page.goto(asGuest(portalPath));
     await clickRowButton(row(page, "Read only please"), "Open Read only please");
     await expect(page.getByTestId("item-panel")).toBeVisible();
 
@@ -447,9 +403,12 @@ test.describe("the stakeholder portal", () => {
 
   test("publishes the brief and never the internal description", async ({ page }) => {
     const portalPath = await openPortal(page);
-    await page.goto(portalPath);
+    await page.goto(asGuest(portalPath));
     const form = await bookThroughPortal(page, "Brief only", "The words the requester actually typed.");
     await form.getByTestId("portal-view-request").click();
+    // Signed in, the receipt opens the member view (the app's panel); the guests' view is what is checked here.
+    await expect(form).toHaveURL(/[?&]task=/);
+    await form.goto(`${form.url()}&as=guest`);
 
     const panel = form.getByTestId("item-panel");
     await expect(panel).toBeVisible({ timeout: 20000 });

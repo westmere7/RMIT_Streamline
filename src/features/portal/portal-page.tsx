@@ -23,6 +23,7 @@ import { PortalBoardSkeleton } from "@/features/portal/portal-board-skeleton";
 import { PortalHeader, PortalRangePicker, PortalShell, PortalThemeScope } from "@/features/portal/portal-shell";
 import { RichText } from "@/components/shared/rich-text";
 import { cn } from "@/lib/utils";
+import type { ItemOpenMode } from "@/stores/board-ui-store";
 import { PortalAccessError } from "@/services/stakeholder-portal-service";
 
 /**
@@ -35,6 +36,28 @@ import { PortalAccessError } from "@/services/stakeholder-portal-service";
  * polling is the honest floor while there is no session to hang one on.
  */
 const PORTAL_REFRESH_MS = 4_000;
+
+/**
+ * A member's refresh. Each of their reads also checks their session on the
+ * server, so they ask far less often; their own workspace's live changes nudge
+ * the board in between (MemberPortal).
+ */
+const MEMBER_REFRESH_MS = 30_000;
+
+/** What a member of this workspace gets on Requests, on top of what guests get. */
+export interface PortalMemberView {
+  /** The strip above the header: back to the workspace, the two views, View as guest. */
+  bar: React.ReactNode;
+  /** Opens the app's own booking pop-up. */
+  onBook: () => void;
+  /** Who draws the opened task: the portal's read-only panel, or the page (the app's own panel). */
+  taskPanel: "own" | "outside";
+  /** The app's panel, beside the board, while taskPanel is "outside". */
+  panel: React.ReactNode;
+  onOpenModeChange: (mode: ItemOpenMode) => void;
+  /** In place of the guests' closed page, while the portal is switched off. */
+  closed: React.ReactNode;
+}
 
 /**
  * The workspace's portal.
@@ -56,7 +79,19 @@ const PORTAL_REFRESH_MS = 4_000;
  * it can reach is a route handler that re-checks a board seat, and a visitor
  * has none.
  */
-export function PortalPage({ token, startOnBooking = false, workspaceSlug = null }: { token: string; startOnBooking?: boolean; /** Opened at the short address (/<workspace>/portal): every link it makes stays short. */ workspaceSlug?: string | null }) {
+export function PortalPage({
+  token,
+  startOnBooking = false,
+  workspaceSlug = null,
+  member = null,
+}: {
+  token: string;
+  startOnBooking?: boolean;
+  /** Opened at the short address (/<workspace>/portal): every link it makes stays short. */
+  workspaceSlug?: string | null;
+  /** A member of this workspace looking (Requests): their own panel, booking and header. */
+  member?: PortalMemberView | null;
+}) {
   const services = useServices();
   const auth = useAuth();
   const router = useRouter();
@@ -85,14 +120,15 @@ export function PortalPage({ token, startOnBooking = false, workspaceSlug = null
   // which starts from the size the team set for the form.
   const boardScale = useVisitorScale(`streamline.portal-scale:${token}:board`);
 
-  const needsPassword = gate.data?.needsPassword ?? false;
+  // The server lets the workspace's own people past the password (a verified session, not this page's say-so).
+  const needsPassword = !member && (gate.data?.needsPassword ?? false);
   // The period the link opens on is the team's setting; one named in the
   // address wins, so a link somebody passes on keeps what they were looking at.
   const chosenRange = parsePortalRange(searchParams.get("range")) ?? parsePortalRange(gate.data?.defaultRange) ?? DEFAULT_PORTAL_RANGE;
   // Who is asking, for the local provider only. Under Supabase the transport
   // drops this and the server resolves the viewer from a bearer token it
   // verifies itself — a browser claiming to be somebody proves nothing.
-  const viewer = auth.user ? { userId: auth.user.id, displayName: auth.user.displayName, isWorkspaceMember: true } : null;
+  const viewer = auth.user ? { userId: auth.user.id, displayName: auth.user.displayName, isWorkspaceMember: true, isStaff: !!member } : null;
   const credentials: PortalCredentials = { token, password, credentialVersion: gate.data?.credentialVersion, viewer };
 
   // A search reads everything; otherwise the visitor's own window applies.
@@ -113,12 +149,12 @@ export function PortalPage({ token, startOnBooking = false, workspaceSlug = null
     queryFn: () => services.portals.publicBoard(credentials, scope),
     enabled: !!gate.data?.open && (!needsPassword || password !== null),
     retry: false,
-    staleTime: PORTAL_REFRESH_MS,
+    staleTime: member ? MEMBER_REFRESH_MS : PORTAL_REFRESH_MS,
     // A department's work carries on while somebody reads about it, and there
     // is no session here to hang a subscription on. Polling is the honest floor;
     // it is bounded, it backs off when the tab is hidden, and the header says
     // when the figures were last true.
-    refetchInterval: PORTAL_REFRESH_MS,
+    refetchInterval: member ? MEMBER_REFRESH_MS : PORTAL_REFRESH_MS,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     // Switching stakeholder or range is a new key. The board on screen stays
@@ -181,6 +217,7 @@ export function PortalPage({ token, startOnBooking = false, workspaceSlug = null
   // The form of a closed portal that still takes requests opens on its own.
   const formOnly = startOnBooking && !!gate.data && !gate.data.open && gate.data.bookingOpen;
   if (gate.isError || (!gate.data?.open && !formOnly)) {
+    if (member && !gate.isError) return <PortalShell>{member.bar}{member.closed}</PortalShell>;
     return (
       <PortalShell>
         <Closed refusal={gate.data?.refusal ?? "unknown"} />
@@ -258,6 +295,7 @@ export function PortalPage({ token, startOnBooking = false, workspaceSlug = null
     <PortalThemeScope token={token} {...themeFor(gate.data, startOnBooking)}>
       {/* One window tall: the board scrolls its own rows under a header that stays put. */}
       <PortalShell fill scale={boardScale.value}>
+        {member?.bar}
         <PortalHeader
           token={token}
           home={portalHref()}
@@ -287,20 +325,28 @@ export function PortalPage({ token, startOnBooking = false, workspaceSlug = null
 
           // The department's work, rendered by the board the workspace uses:
           // the same views, the same cells, the same item panel.
-          <div className={cn("flex min-h-0 flex-1 flex-col transition-opacity", page.isPlaceholderData && "pointer-events-none opacity-60")} data-testid="portal-board">
-            <PortalBoardScreen
+          <div className="relative flex min-h-0 flex-1">
+            <div className={cn("flex min-w-0 flex-1 flex-col transition-opacity", page.isPlaceholderData && "pointer-events-none opacity-60")} data-testid="portal-board">
+              <PortalBoardScreen
                 token={token}
                 home={portalHref()}
                 loadJourney={loadJourney}
                 payload={page.data}
-                bookHref={context?.allowBooking === false ? null : bookHref}
+                // A member books through the app's own pop-up, whatever the link's switch says.
+                bookHref={member ? member.onBook : context?.allowBooking === false ? null : bookHref}
                 defaultView={(context?.defaultView ?? "table") as BoardViewKind}
                 showItemGroups={context?.showItemGroups === true}
                 onSearchChange={setSearch}
                 searchingAllYears={searching}
                 refreshing={page.isFetching}
                 onShowAll={range.kind === "all" ? undefined : () => replaceParams({ range: formatPortalRange(EVERY_PORTAL_RANGE) })}
+                taskPanel={member?.taskPanel ?? "own"}
+                // The member's own panel opens links into the app.
+                linksStayHere={!member}
+                onOpenModeChange={member?.onOpenModeChange}
               />
+            </div>
+            {member?.taskPanel === "outside" && member.panel}
           </div>
         ) : (
           <PortalBoardSkeleton />

@@ -61,7 +61,7 @@ import { canUseInternalPortal } from "@/lib/permissions/permissions";
 import { queryKeys } from "@/lib/query/keys";
 import { routes } from "@/lib/routes";
 import { cn } from "@/lib/utils";
-import type { DepartmentOverview } from "@/services/stakeholder-portal-service";
+import type { DepartmentOverview } from "@/services/stakeholder-portal-service";
 import { LiveBadge } from "@/components/shared/live-badge";
 
 /**
@@ -133,7 +133,7 @@ function PortalCard({ portal, rows, columns, hasPassword, readOnly }: { portal: 
       <div className="grid gap-4 sm:grid-cols-2">
         <LinkTile
           icon={Globe}
-          label="Guest portal"
+          label="Portal"
           lead={<>Departments see their work{hasPassword ? ", behind the password" : ""}.</>}
           figure={rows.length}
           figureLabel={rows.length === 1 ? "department" : "departments"}
@@ -141,7 +141,7 @@ function PortalCard({ portal, rows, columns, hasPassword, readOnly }: { portal: 
           readOnly={readOnly}
           url={url}
           href={routes.workspacePortal(ws.slug)}
-          openLabel="Open Guest Portal"
+          openLabel="Open portal"
           testId="portal-link"
           copyTestId="portal-copy"
           onCopy={() => void copyToClipboard(url, "Link copied")}
@@ -166,7 +166,7 @@ function PortalCard({ portal, rows, columns, hasPassword, readOnly }: { portal: 
             on: open,
             pending: setEnabled.isPending,
             onChange: (next) => setEnabled.mutate(next),
-            label: open ? "Close the guest portal" : "Open the guest portal",
+            label: open ? "Close the portal to guests" : "Open the portal to guests",
             testId: "portal-toggle",
           }}
         >
@@ -220,12 +220,12 @@ function PortalCard({ portal, rows, columns, hasPassword, readOnly }: { portal: 
   );
 }
 
-/** The way into the internal portal: a page in the app, opened in the same tab. */
+/** The way into the portal's All work view, in the same tab. */
 function InternalPortalButton({ slug }: { slug: string }) {
   return (
     <Button variant="outline" size="sm" asChild>
-      <Link href={routes.internalPortal(slug)} data-testid="internal-portal-open">
-        <Binoculars /> Internal portal
+      <Link href={routes.portalAllWork(slug)} data-testid="internal-portal-open">
+        <Binoculars /> All work
       </Link>
     </Button>
   );
@@ -650,7 +650,7 @@ function SettingsDialog({ kind, portal, columns, open, onOpenChange }: { kind: k
           <DialogHeader className="border-b border-border/60 px-6 pt-5 pb-4">
             <DialogTitle className="flex items-center gap-2.5">
               {kind === "portal" ? <Globe className="size-4 text-primary" aria-hidden /> : <ClipboardPen className="size-4 text-accent-soft-foreground" aria-hidden />}
-              {kind === "portal" ? "Guest portal settings" : "Booking form settings"}
+              {kind === "portal" ? "Portal settings" : "Booking form settings"}
             </DialogTitle>
             <DialogDescription>{kind === "portal" ? "How the portal looks to departments." : "How the booking form looks, and whether it takes requests."}</DialogDescription>
           </DialogHeader>

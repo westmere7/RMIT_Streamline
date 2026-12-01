@@ -1,20 +1,16 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { LeaveIntakeConfirm } from "@/features/booking/leave-intake-confirm";
-import { DateSyncConfirm } from "@/features/boards/date-sync-confirm";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { AppShell } from "@/components/layout/app-shell";
 import { FullPageLoader } from "@/components/layout/full-page-loader";
 import { ErrorState } from "@/components/shared/error-state";
-import { PersonCardProvider } from "@/components/shared/user-avatar";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/auth-context";
 import { useServices } from "@/features/data/data-context";
-import { renderPersonCard } from "@/features/members/person-card";
 import { WaitingScreen, useWaitingWorkspaces } from "@/features/workspace/waiting-screen";
-import { WorkspaceProvider } from "@/features/workspace/workspace-context";
+import { MemberProviders } from "@/features/workspace/member-providers";
 import { rememberWorkspace } from "@/features/workspace/workspaces";
 import { queryKeys } from "@/lib/query/keys";
 import { routes } from "@/lib/routes";
@@ -120,12 +116,8 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <WorkspaceProvider workspace={workspace}>
-      <PersonCardProvider value={renderPersonCard}>
-        <AppShell>{children}</AppShell>
-        <LeaveIntakeConfirm />
-        <DateSyncConfirm />
-      </PersonCardProvider>
-    </WorkspaceProvider>
+    <MemberProviders workspace={workspace}>
+      <AppShell>{children}</AppShell>
+    </MemberProviders>
   );
 }

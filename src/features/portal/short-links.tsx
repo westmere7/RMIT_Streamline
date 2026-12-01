@@ -1,10 +1,12 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useServices } from "@/features/data/data-context";
+import { MemberPortal } from "@/features/portal/member-portal";
+import { usePortalAudience } from "@/features/portal/portal-audience";
 import { PortalPage } from "@/features/portal/portal-page";
 import { PortalShell } from "@/features/portal/portal-shell";
 import { routes } from "@/lib/routes";
@@ -15,16 +17,25 @@ import { routes } from "@/lib/routes";
  * finds the workspace's portal and opens it as the token link always did, so
  * the open and booking switches, the password and every setting still decide
  * what the visitor gets.
+ *
+ * The portal itself (not the booking form) has a second face: an active member
+ * of the workspace gets its signed-in view (MemberPortal), unless they asked to
+ * see it as a guest (?as=guest).
  */
 export function WorkspacePortalPage({ workspaceSlug, startOnBooking = false }: { workspaceSlug: string; startOnBooking?: boolean }) {
   const services = useServices();
+  const searchParams = useSearchParams();
+  const asGuest = startOnBooking || searchParams.get("as") === "guest";
+  const { audience, workspace } = usePortalAudience(workspaceSlug, asGuest);
   const link = useQuery({
     queryKey: ["portal-link", workspaceSlug],
     queryFn: () => services.portals.publicTokenForWorkspace(workspaceSlug),
     retry: false,
     staleTime: 60_000,
   });
-  if (link.isPending) return <Waiting />;
+  // Nothing until it is known who is looking: a member never sees the guest view first.
+  if (link.isPending || audience === "pending") return <Waiting />;
+  if (audience === "member" && workspace) return <MemberPortal workspace={workspace} token={link.data ?? ""} />;
   // No such workspace, or one with no portal: the same closed page an unknown link gets.
   return <PortalPage token={link.data ?? ""} startOnBooking={startOnBooking} workspaceSlug={workspaceSlug} />;
 }

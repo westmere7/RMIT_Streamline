@@ -148,6 +148,12 @@ export interface PortalViewer {
   displayName: string;
   /** True only for an ACTIVE membership of the portal's own workspace. */
   isWorkspaceMember: boolean;
+  /**
+   * An active owner, admin or member of the portal's own workspace (not a
+   * Guest seat): the portal's password does not apply to them. Local provider
+   * only on the grant; the server works it out itself (passwordWaivedFor).
+   */
+  isStaff?: boolean;
 }
 
 /** A portal resolved and admitted: everything scoped work needs, and nothing more. */
@@ -249,8 +255,6 @@ export interface PortalTransport {
   bookingForm(grant: PortalGrant): Promise<BookingForm>;
   /** The name the workspace has for an email, for the booking form to fill in. */
   lookupRequester(grant: PortalGrant, email: string): Promise<string | null>;
-  comment(grant: PortalGrant, itemId: EntityId, body: string): Promise<void>;
-  setDeliverableDone(grant: PortalGrant, itemId: EntityId, assetId: EntityId, done: boolean): Promise<void>;
   /** The link token of a workspace's portal, for its short addresses; null when it has none. */
   tokenForWorkspace(workspaceSlug: string): Promise<string | null>;
   /** The workspace an old token link belongs to, for the redirect to its short address; null for a link that is no longer current. */
@@ -978,7 +982,16 @@ export class StakeholderPortalService {
    * credential version and the password are checked, and no endpoint can be
    * written that forgets one of them.
    */
-  async resolve(grant: PortalGrant, scope: "board" | "booking" = "board"): Promise<ResolvedPortal> {
+  async resolve(
+    grant: PortalGrant,
+    scope: "board" | "booking" = "board",
+    /**
+     * Whether the caller is staff of this workspace, worked out by the server
+     * from a session it verified. Given, it is the only word on that: the
+     * grant's own viewer (a browser's say-so) counts on the local provider only.
+     */
+    passwordWaivedFor?: (workspaceId: EntityId) => Promise<boolean>,
+  ): Promise<ResolvedPortal> {
     const portal = isPlausiblePortalToken(grant.token) ? await this.repos.stakeholderPortals.getPortalByToken(grant.token) : null;
     if (!portal) throw new PortalAccessError("unknown", portalAccessMessage("unknown"));
     // Superseded per-department links, refused before anything else is read.
@@ -996,7 +1009,9 @@ export class StakeholderPortalService {
     }
     if (portal.passwordHash) {
       const ok = !!grant.password && (await verifyPortalPassword(grant.password, portal.passwordHash));
-      if (!ok) throw new PortalAccessError("password", portalAccessMessage("password"));
+      // The team's own people are not asked for the password they would hand out.
+      const waived = !ok && (passwordWaivedFor ? await passwordWaivedFor(portal.workspaceId) : !this.transport && grant.viewer?.isStaff === true);
+      if (!ok && !waived) throw new PortalAccessError("password", portalAccessMessage("password"));
     }
     return { portal, workspaceId: portal.workspaceId };
   }
@@ -1196,41 +1211,6 @@ export class StakeholderPortalService {
       publicBrief: input.publicBrief ? input.publicBrief.slice(0, MAX_PUBLIC_BRIEF) : null,
       bookedAt: input.bookedAt,
     });
-  }
-
-  /**
-   * The two things a member of staff may do from inside a portal.
-   *
-   * Both re-check everything on the way through, here as well as in the route
-   * handler: the task must belong to this portal, and the caller must hold an
-   * editor's or owner's seat on that task's own board. A stakeholder reaches
-   * neither, and a member of staff reaching one for a task on a board they are
-   * not on is refused just the same.
-   */
-  async publicComment(grant: PortalGrant, itemId: EntityId, body: string, comments: { addComment(itemId: EntityId, body: string, actorId: EntityId, users: readonly User[]): Promise<unknown> }): Promise<void> {
-    if (this.transport) return void (await this.transport.comment(grant, itemId, body));
-    const { resolved, viewer } = await this.admitWriter(grant, itemId);
-    void resolved;
-    await comments.addComment(itemId, body, viewer.userId, await this.repos.users.list());
-  }
-
-  async publicSetDeliverableDone(grant: PortalGrant, itemId: EntityId, assetId: EntityId, done: boolean, assets: { update(id: EntityId, patch: { completedAt: string | null }, actorId: EntityId): Promise<unknown> }): Promise<void> {
-    if (this.transport) return void (await this.transport.setDeliverableDone(grant, itemId, assetId, done));
-    const { viewer } = await this.admitWriter(grant, itemId);
-    const asset = await this.repos.itemAssets.getById(assetId);
-    // The asset's own owner decides, not the id it was paired with in the call.
-    if (!asset || asset.itemId !== itemId) throw new PortalAccessError("unknown", "That deliverable is not part of this request.");
-    await assets.update(assetId, { completedAt: done ? new Date().toISOString() : null }, viewer.userId);
-  }
-
-  /** The gate, the portal's own scope, and a seat on the board — in that order. */
-  private async admitWriter(grant: PortalGrant, itemId: EntityId): Promise<{ resolved: ResolvedPortal; viewer: PortalViewer }> {
-    const resolved = await this.resolve(grant);
-    const inScope = (await this.scope(resolved, EVERYTHING)).some((row) => row.itemId === itemId);
-    if (!inScope) throw new PortalAccessError("unknown", "That request is not part of this portal.");
-    const viewer = grant.viewer ?? null;
-    if (!viewer || !(await this.canAct(resolved, itemId, viewer))) throw new PortalAccessError("unknown", "Only someone on this task's board can do that here.");
-    return { resolved, viewer };
   }
 
   // ---- booking through a portal -------------------------------------------------

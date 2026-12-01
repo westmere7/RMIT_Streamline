@@ -98,17 +98,6 @@ export class HttpPortalTransport implements PortalTransport {
   async journey(grant: PortalGrant, itemId: string): Promise<Activity[]> {
     return call<Activity[]>(`/api/portal/${encodeURIComponent(grant.token)}/tasks/${encodeURIComponent(itemId)}/journey`, { method: "POST", body: JSON.stringify(body(grant)) });
   }
-
-  async comment(grant: PortalGrant, itemId: string, text: string): Promise<void> {
-    await call(`/api/portal/${encodeURIComponent(grant.token)}/comments`, { method: "POST", body: JSON.stringify({ ...body(grant), itemId, body: text }) });
-  }
-
-  async setDeliverableDone(grant: PortalGrant, itemId: string, assetId: string, done: boolean): Promise<void> {
-    await call(`/api/portal/${encodeURIComponent(grant.token)}/assets`, {
-      method: "POST",
-      body: JSON.stringify({ ...body(grant), itemId, assetId, patch: { completedAt: done ? new Date().toISOString() : null } }),
-    });
-  }
 }
 
 /** The scope as it travels: the range goes as its short string, not as an object. */

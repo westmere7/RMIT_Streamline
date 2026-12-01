@@ -96,8 +96,12 @@ export function PortalBoardScreen({
    * status and a link asking for "board" is read as status too.
    */
   showItemGroups: boolean;
-  /** Where booking happens, null when the link has been set to reading only, false for no booking at all (the internal portal). */
-  bookHref: string | null | false;
+  /**
+   * Where booking happens, null when the link has been set to reading only,
+   * false for no booking at all (All work), or what opens the app's own
+   * booking pop-up (a member on Requests).
+   */
+  bookHref: PortalBook;
   /** How far back the board reads, placed on the toolbar before the view. */
   rangePicker?: React.ReactNode;
   /** The view a bare link lands on, chosen by the team. */
@@ -224,7 +228,7 @@ function PortalBoard({
   /** The requests still waiting on Task Allocation, and the team holding them. */
   awaiting: PortalBoardPayload["awaiting"] | undefined;
   sentBack: PortalBoardPayload["sentBack"] | undefined;
-  bookHref: string | null | false;
+  bookHref: PortalBook;
   rangePicker?: React.ReactNode;
   /** The status groups in their current order and where a new order goes; null when not grouped by status. */
   statusOrder: { labels: ColumnLabel[]; onApply: (names: string[]) => void } | null;
@@ -624,7 +628,7 @@ function StatusOrderRow({ label }: { label: ColumnLabel }) {
  * What an empty portal says: why there is nothing (the search, the filters, the
  * period, or no requests at all) and the next step — every request, or a booking.
  */
-function PortalEmpty({ search, filtered, onShowAll, bookHref }: { search: string; filtered: boolean; onShowAll?: () => void; bookHref: string | null }) {
+function PortalEmpty({ search, filtered, onShowAll, bookHref }: { search: string; filtered: boolean; onShowAll?: () => void; bookHref: string | null | (() => void) }) {
   const term = search.trim();
   const { icon: Icon, title, text } = term
     ? { icon: SearchX, title: `Nothing matches “${term}”`, text: "Try other words, or clear the search." }
@@ -658,7 +662,17 @@ function PortalEmpty({ search, filtered, onShowAll, bookHref }: { search: string
 
 /** The toolbar's is `portal-book-button`; the empty state's, drawn beside it, has its own id. */
 /** Book a task; with the form switched off, the same place says so and does nothing. */
-function BookButton({ href, testId = "portal-book-button" }: { href: string | null; testId?: string }) {
+/** Where Book a task goes: a page, nowhere (booking off), none at all, or the app's own pop-up. */
+export type PortalBook = string | null | false | (() => void);
+
+function BookButton({ href, testId = "portal-book-button" }: { href: string | null | (() => void); testId?: string }) {
+  if (typeof href === "function") {
+    return (
+      <Button onClick={href} className="shrink-0 gap-2 px-4 text-[13px] font-semibold shadow-sm shadow-primary/25" data-testid={testId}>
+        <ClipboardPen className="size-4" /> Book a task
+      </Button>
+    );
+  }
   if (!href) {
     return (
       <Button disabled variant="outline" className="shrink-0 gap-2 px-4 text-[13px] font-semibold disabled:opacity-70" data-testid="portal-booking-off">

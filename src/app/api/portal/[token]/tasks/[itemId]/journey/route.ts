@@ -14,7 +14,7 @@ export const POST = handleRoute(async (request: Request, { params }: Context) =>
   const { token, itemId } = await params;
   const body = portalGrantSchema.parse(await readJson(request));
   const services = portalServices();
-  const resolved = await admitPortal(services, decodeURIComponent(token), body);
+  const resolved = await admitPortal(services, decodeURIComponent(token), body, "board", request);
   try {
     return json(await services.portals.journey(resolved, decodeURIComponent(itemId)));
   } catch (error) {
