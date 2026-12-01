@@ -1147,7 +1147,7 @@ function RowMarkBody({
             <SimpleTooltip
               label={
                 bandable ? (
-                  "Becomes a heading that groups the rows under it into a block."
+                  "Becomes a heading that groups the rows under it into an asset block."
                 ) : (
                   <span className="block max-w-64">
                     A band is a heading row that groups the rows under it into a block.

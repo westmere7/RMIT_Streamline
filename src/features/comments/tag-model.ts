@@ -39,7 +39,7 @@ export const TAG_KIND_ORDER: readonly TagKind[] = ["asset", "block", "task", "bo
 /** The kind as a word, for a heading, a chip nobody may open, and the tooltip. */
 export const TAG_KIND_LABELS: Record<TagKind, { one: string; many: string }> = {
   asset: { one: "Asset", many: "Assets on this task" },
-  block: { one: "Block", many: "Blocks on this task" },
+  block: { one: "Asset block", many: "Asset blocks on this task" },
   task: { one: "Task", many: "Tasks" },
   board: { one: "Board", many: "Boards" },
   team: { one: "Team", many: "Teams" },
@@ -238,7 +238,7 @@ export function lockedReason(kind: TagKind): string {
     case "asset":
       return "You don't have access to this asset's task, or it was deleted.";
     case "block":
-      return "You don't have access to this block's task, or it was deleted.";
+      return "You don't have access to this asset block's task, or it was deleted.";
     case "sheet":
       return "You don't have access to this sheet, or it was deleted.";
     default:
@@ -288,7 +288,7 @@ export function resolveTag(ref: TagRef, world: TagWorld, lookups: TagLookups, li
     }
     case "block": {
       const lines = lookups.ownAssets?.filter((a) => a.blockId === ref.id) ?? [];
-      if (lines.length > 0) return open(lines[0]!.blockName?.trim() || "Block", itemCount(lines.length), null, { itemId: lookups.itemId, assetId: ref.id });
+      if (lines.length > 0) return open(lines[0]!.blockName?.trim() || "Asset block", itemCount(lines.length), null, { itemId: lookups.itemId, assetId: ref.id });
       if (!lookups.ownAssets || !lookups.blocks) return { state: "loading", kind: ref.kind };
       const other = lookups.blocks.get(ref.id);
       const board = other ? readableBoard(world, other.boardId) : undefined;

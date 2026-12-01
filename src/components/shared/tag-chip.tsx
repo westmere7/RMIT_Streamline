@@ -18,7 +18,7 @@ export const TAG_ICONS: Record<TagKind, LucideIcon> = {
 };
 
 /** The kind as a word: what a chip shows when it may not show a name. */
-export const TAG_KIND_WORDS: Record<TagKind, string> = { task: "Task", board: "Board", team: "Team", tracker: "Tracker", sheet: "Sheet", asset: "Asset", block: "Block" };
+export const TAG_KIND_WORDS: Record<TagKind, string> = { task: "Task", board: "Board", team: "Team", tracker: "Tracker", sheet: "Sheet", asset: "Asset", block: "Asset block" };
 
 /** The kind as a category in the picker, and the heading over its rows. */
 export const TAG_KIND_HEADINGS: Record<TagKind, string> = {
@@ -28,7 +28,7 @@ export const TAG_KIND_HEADINGS: Record<TagKind, string> = {
   tracker: "Trackers",
   sheet: "Sheets",
   asset: "Assets on this task",
-  block: "Blocks on this task",
+  block: "Asset blocks on this task",
 };
 
 /**
@@ -95,7 +95,7 @@ export function TagChip({ tag, view, openAsset }: { tag: TagRef; view: TagChipVi
 
   if (view.state === "locked")
     return (
-      <SimpleTooltip label={view.reason}>
+      <SimpleTooltip label={view.reason} instant>
         {/* Focusable so the reason reaches a keyboard too; never a link. */}
         <span role="link" aria-disabled="true" tabIndex={0} aria-label={`${word}: ${view.reason}`} className={cn(CHIP, QUIET, "cursor-not-allowed")} {...common}>
           <Lock aria-hidden />

@@ -277,7 +277,7 @@ export function useAssetMutations(item: Item) {
       queryClient.setQueryData<ItemAsset[]>(key, (old = []) => [...old, ...lines.map((line, i) => tempLine({ ...line, assigneeIds, blockId, blockName: name.trim(), blockLinks: links }, start + i))]);
       return { previous };
     },
-    onError: (error, _v, ctx) => rollback(ctx?.previous, error, "Could not add the block"),
+    onError: (error, _v, ctx) => rollback(ctx?.previous, error, "Could not add the asset block"),
     onSettled: settle,
   });
 
@@ -303,7 +303,7 @@ export function useAssetMutations(item: Item) {
       );
       return { previous };
     },
-    onError: (error, _v, ctx) => rollback(ctx?.previous, error, "Could not change the block"),
+    onError: (error, _v, ctx) => rollback(ctx?.previous, error, "Could not change the asset block"),
     onSettled: settle,
   });
 
@@ -329,7 +329,7 @@ export function useAssetMutations(item: Item) {
       ]);
       return { previous };
     },
-    onError: (error, _v, ctx) => rollback(ctx?.previous, error, "Could not save the block"),
+    onError: (error, _v, ctx) => rollback(ctx?.previous, error, "Could not save the asset block"),
     onSettled: settle,
   });
 
@@ -342,7 +342,7 @@ export function useAssetMutations(item: Item) {
       queryClient.setQueryData<ItemAsset[]>(key, (old = []) => old.filter((a) => a.blockId !== blockId));
       return { previous };
     },
-    onError: (error, _id, ctx) => rollback(ctx?.previous, error, "Could not remove the block"),
+    onError: (error, _id, ctx) => rollback(ctx?.previous, error, "Could not remove the asset block"),
     onSettled: settle,
   });
 

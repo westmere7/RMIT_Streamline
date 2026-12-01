@@ -106,11 +106,11 @@ export function AssetBlockDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="lg" data-testid="asset-block-dialog">
         <DialogHeader>
-          <DialogTitle>{editing ? "Edit block" : "New block"}</DialogTitle>
+          <DialogTitle>{editing ? "Edit asset block" : "New asset block"}</DialogTitle>
         </DialogHeader>
 
         <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)]">
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Block name, e.g. Event kit" aria-label="Block name" autoFocus maxLength={200} data-testid="asset-block-name" />
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Asset block name, e.g. Event kit" aria-label="Asset block name" autoFocus maxLength={200} data-testid="asset-block-name" />
           <Popover>
             <PopoverTrigger asChild>
               <button type="button" className="flex h-9 min-w-0 items-center gap-2 rounded-md border border-input bg-background px-3 text-sm transition-colors hover:bg-accent" data-testid="asset-block-assignee">
@@ -192,7 +192,7 @@ export function AssetBlockDialog({
 
         {/* Links for the whole block: the shared folder, the brief. Shown in the block's menu. */}
         <div className="@container/assets grid gap-1.5" data-testid="asset-block-links">
-          <span className="label-quiet">Block links</span>
+          <span className="label-quiet">Asset block links</span>
           <LinksEditor links={links} canEdit onChange={setLinks} />
         </div>
 
@@ -201,7 +201,7 @@ export function AssetBlockDialog({
             Cancel
           </Button>
           <Button type="button" onClick={submit} disabled={!ready} data-testid="asset-block-create">
-            {editing ? "Save" : "Add block"}
+            {editing ? "Save" : "Add asset block"}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -243,9 +243,9 @@ test("tags in an update open for those who may see them and stay locked, unnamed
       await expect(jun.locator('[data-testid="comment"] [data-testid="tag-chip"][data-kind="asset"]')).toHaveText("E2E Tag poster");
       await expect(jun.locator('[data-testid="comment"] [data-testid="tag-chip"][data-kind="block"][data-state="open"]')).toHaveText("E2E Tag kit");
       const lockedBlock = jun.locator('[data-testid="comment"] [data-testid="tag-chip"][data-kind="block"][data-state="locked"]');
-      await expect(lockedBlock).toHaveText("Block");
+      await expect(lockedBlock).toHaveText("Asset block");
       await lockedBlock.focus();
-      await expect(jun.getByRole("tooltip").filter({ hasText: "You don't have access to this block's task, or it was deleted." })).toHaveCount(1);
+      await expect(jun.getByRole("tooltip").filter({ hasText: "You don't have access to this asset block's task, or it was deleted." })).toHaveCount(1);
       await lockedBlock.blur();
 
       // A locked chip is never a link, names only its kind, and says why.

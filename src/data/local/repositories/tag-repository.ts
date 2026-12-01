@@ -58,7 +58,7 @@ export class LocalTagRepository implements TagRepository {
     const db = await this.conn.getDb();
     const lines = (await db.getAll("itemAssets")).filter((asset) => asset.blockId && wanted.has(asset.blockId)).sort((a, b) => a.position - b.position);
     const seen = new Map<string, TagBlockRow>();
-    for (const line of lines) if (!seen.has(line.blockId!)) seen.set(line.blockId!, { blockId: line.blockId!, itemId: line.itemId, boardId: line.boardId, name: line.blockName?.trim() || "Block" });
+    for (const line of lines) if (!seen.has(line.blockId!)) seen.set(line.blockId!, { blockId: line.blockId!, itemId: line.itemId, boardId: line.boardId, name: line.blockName?.trim() || "Asset block" });
     return [...seen.values()];
   }
 }

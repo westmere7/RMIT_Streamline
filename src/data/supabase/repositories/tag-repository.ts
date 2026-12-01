@@ -75,7 +75,7 @@ export class SupabaseTagRepository implements TagRepository {
     // A block is its lines: the first one the reader may see names it.
     const result = await db().from("item_assets").select("block_id, block_name, item_id, board_id").in("block_id", wanted).order("position", { ascending: true }).limit(500);
     const rows = unwrapList<{ block_id: string; block_name: string | null; item_id: string; board_id: string }>(result, "tags.blocksByIds");
-    return firstPerBlock(rows.map((row) => ({ blockId: row.block_id, itemId: row.item_id, boardId: row.board_id, name: row.block_name?.trim() || "Block" })));
+    return firstPerBlock(rows.map((row) => ({ blockId: row.block_id, itemId: row.item_id, boardId: row.board_id, name: row.block_name?.trim() || "Asset block" })));
   }
 }
 

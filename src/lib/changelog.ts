@@ -18,6 +18,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.181.1",
+    date: "2026-12-01",
+    title: "Asset block",
+    changes: [
+      "A block of assets is now called an Asset block everywhere: the Assets tab, its menus and dialog, tags and Links cells.",
+      "A tag to something deleted or out of reach shows its reason as soon as the pointer is on it.",
+    ],
+  },
+  {
     version: "0.181.0",
     date: "2026-11-30",
     title: "Links to things in the app",

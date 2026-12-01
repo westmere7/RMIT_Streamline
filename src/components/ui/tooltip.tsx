@@ -29,21 +29,27 @@ function TooltipContent({
   );
 }
 
-/** Convenience wrapper: `<SimpleTooltip label="Rename">...</SimpleTooltip>`. */
+/**
+ * Convenience wrapper: `<SimpleTooltip label="Rename">...</SimpleTooltip>`.
+ * `instant` shows it on hover with no wait: for things that do nothing when
+ * clicked, where the tip is the only answer.
+ */
 function SimpleTooltip({
   label,
   children,
   side,
   disabled,
+  instant,
 }: {
   label: React.ReactNode;
   children: React.ReactElement;
   side?: "top" | "right" | "bottom" | "left";
   disabled?: boolean;
+  instant?: boolean;
 }) {
   if (disabled) return children;
   return (
-    <Tooltip>
+    <Tooltip delayDuration={instant ? 0 : undefined}>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
       <TooltipContent side={side}>{label}</TooltipContent>
     </Tooltip>

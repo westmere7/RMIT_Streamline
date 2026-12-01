@@ -305,11 +305,11 @@ export class ItemAssetService {
    * feed gets one entry for the block rather than one per line.
    */
   async updateBlock(itemId: EntityId, blockId: EntityId, patch: { name?: string; assigneeIds?: EntityId[]; links?: AssetLink[]; ungroup?: boolean }, actorId: EntityId): Promise<ItemAsset[]> {
-    if (patch.name !== undefined && !patch.name.trim()) throw new Error("Name the block");
+    if (patch.name !== undefined && !patch.name.trim()) throw new Error("Name the asset block");
     const all = await this.list(itemId);
     const people = peopleOn(all);
     const lines = all.filter((line) => line.blockId === blockId);
-    if (lines.length === 0) throw new NotFoundError("Block", blockId);
+    if (lines.length === 0) throw new NotFoundError("Asset block", blockId);
     this.guardSheetLine(lines[0]);
     const first = lines[0]!;
     const linePatch: ItemAssetPatch = {};
@@ -322,10 +322,10 @@ export class ItemAssetService {
     const updated = await Promise.all(lines.map((line) => this.repos.itemAssets.update(line.id, linePatch)));
     await this.recompute(first.itemId, first.boardId);
 
-    const blockName = first.blockName ?? "Block";
+    const blockName = first.blockName ?? "Asset block";
     const events: AssetEvent[] = [];
     if (!patch.ungroup && patch.name !== undefined && patch.name.trim() !== blockName) {
-      events.push({ eventType: "ASSET_UPDATED", metadata: { assetName: blockName, assetField: "the block name", from: blockName, to: patch.name.trim() } });
+      events.push({ eventType: "ASSET_UPDATED", metadata: { assetName: blockName, assetField: "the asset block name", from: blockName, to: patch.name.trim() } });
     }
     if (patch.assigneeIds !== undefined) {
       const before = new Set(lines.flatMap((line) => line.assigneeIds));
@@ -345,18 +345,18 @@ export class ItemAssetService {
    */
   async saveBlock(itemId: EntityId, blockId: EntityId, form: SavedBlock, actorId: EntityId): Promise<void> {
     const blockName = form.name.trim();
-    if (!blockName) throw new Error("Name the block");
+    if (!blockName) throw new Error("Name the asset block");
     const all = await this.list(itemId);
     const people = peopleOn(all);
     const current = all.filter((line) => line.blockId === blockId);
-    if (current.length === 0) throw new NotFoundError("Block", blockId);
+    if (current.length === 0) throw new NotFoundError("Asset block", blockId);
     const first = current[0]!;
     this.guardSheetLine(first);
     const shared: ItemAssetPatch = { blockName, assigneeIds: form.assigneeIds, blockLinks: form.links };
     const events: AssetEvent[] = [];
 
-    const oldName = first.blockName ?? "Block";
-    if (blockName !== oldName) events.push({ eventType: "ASSET_UPDATED", metadata: { assetName: oldName, assetField: "the block name", from: oldName, to: blockName } });
+    const oldName = first.blockName ?? "Asset block";
+    if (blockName !== oldName) events.push({ eventType: "ASSET_UPDATED", metadata: { assetName: oldName, assetField: "the asset block name", from: oldName, to: blockName } });
     const before = new Set(current.flatMap((line) => line.assigneeIds));
     const added = form.assigneeIds.filter((id) => !before.has(id));
     const removed = [...before].filter((id) => !form.assigneeIds.includes(id));
@@ -412,7 +412,7 @@ export class ItemAssetService {
     this.guardSheetLine(first);
     await Promise.all(lines.map((line) => this.repos.itemAssets.delete(line.id)));
     await this.recompute(first.itemId, first.boardId);
-    await this.record(first.itemId, first.boardId, actorId, [{ eventType: "ASSET_REMOVED", metadata: { assetName: first.blockName ?? "a block" } }]);
+    await this.record(first.itemId, first.boardId, actorId, [{ eventType: "ASSET_REMOVED", metadata: { assetName: first.blockName ?? "an asset block" } }]);
     await this.syncPic(itemId, peopleOn(all), actorId);
   }
 

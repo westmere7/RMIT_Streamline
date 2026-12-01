@@ -346,9 +346,9 @@ describe("automations", () => {
      * picked "in two days" would be counting the seed's tasks as well as its
      * own — and would start failing on a date nobody chose.
      */
-    const DEADLINE = "2027-03-15";
+    const DEADLINE = "2032-03-15";
     /** The day a rule set to "two days before" speaks on. */
-    const TWO_DAYS_BEFORE = "2027-03-13";
+    const TWO_DAYS_BEFORE = "2032-03-13";
 
     /** A rule that speaks two days before a due date, at 9am. */
     async function reminderRule(offsetDays = -2, atHour = 9) {
@@ -385,7 +385,7 @@ describe("automations", () => {
 
     it("says nothing on the wrong day", async () => {
       const item = await firstItem();
-      await setValue(item.id, "Due Date", { type: "DATE", date: "2027-03-22" });
+      await setValue(item.id, "Due Date", { type: "DATE", date: "2032-03-22" });
       await drainQuietly();
       await reminderRule(-2, 9);
 
@@ -414,17 +414,17 @@ describe("automations", () => {
       const [first, second] = items;
       if (!first || !second) throw new Error("The seed board needs two items");
       await setValue(first.id, "Due Date", { type: "DATE", date: DEADLINE });
-      await setValue(second.id, "Due Date", { type: "DATE", date: "2027-03-16" });
+      await setValue(second.id, "Due Date", { type: "DATE", date: "2032-03-16" });
       await drainQuietly();
       await reminderRule(-2, 9);
 
       expect((await engineAt(melbourne(TWO_DAYS_BEFORE, 9)).drain(100)).scheduled).toBe(1);
-      expect((await engineAt(melbourne("2027-03-14", 9)).drain(100)).scheduled).toBe(1);
+      expect((await engineAt(melbourne("2032-03-14", 9)).drain(100)).scheduled).toBe(1);
     });
 
     it("can speak after a date as well as before one", async () => {
       const item = await firstItem();
-      await setValue(item.id, "Due Date", { type: "DATE", date: "2027-03-11" });
+      await setValue(item.id, "Due Date", { type: "DATE", date: "2032-03-11" });
       await drainQuietly();
       await reminderRule(2, 9);
 
@@ -448,13 +448,13 @@ describe("automations", () => {
         { kind: "create_item", groupId: group.id, name: "Weekly report — {today}" },
       ]);
 
-      const monday = await engineAt(melbourne("2027-03-15", 8)).drain(100); // 2027-03-15 is a Monday.
+      const monday = await engineAt(melbourne("2032-03-15", 8)).drain(100); // 2032-03-15 is a Monday.
       expect(monday.scheduled).toBe(1);
       const names = (await repos.items.listByBoard(BOARD)).map((i) => i.name);
-      expect(names).toContain("Weekly report — 2027-03-15");
+      expect(names).toContain("Weekly report — 2032-03-15");
 
       // Tuesday at the same hour: not its day.
-      expect((await engineAt(melbourne("2027-03-16", 8)).drain(100)).scheduled).toBe(0);
+      expect((await engineAt(melbourne("2032-03-16", 8)).drain(100)).scheduled).toBe(0);
     });
 
     it("refuses a scheduled rule that tries to edit a task it does not have", async () => {

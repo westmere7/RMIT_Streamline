@@ -234,7 +234,7 @@ describe("what a tag in a posted update shows", () => {
     expect(resolveTag({ kind: "block", id: "blk-linked" }, world(), lookups(), links)).toMatchObject({ state: "open", label: "Linked kit", href: "/b/open?item=other&tab=assets", asset: null });
     expect(resolveTag({ kind: "block", id: "blk-linked" }, world(), lookups({ blocks: undefined }), links).state).toBe("loading");
     expect(resolveTag({ kind: "block", id: "blk-kit" }, world(), lookups({ blocks: undefined }), links).state).toBe("open");
-    expect(lockedReason("block")).toBe("You don't have access to this block's task, or it was deleted.");
+    expect(lockedReason("block")).toBe("You don't have access to this asset block's task, or it was deleted.");
     expect(richTextToPlain("see {#block:blk-kit}")).toBe("see #block");
   });
 

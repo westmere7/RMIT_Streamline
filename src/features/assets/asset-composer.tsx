@@ -276,8 +276,8 @@ export function AssetComposer({
           {/* The other way in, beside the field rather than in it: several
               things, one person, each due on its own day. */}
           {blocksOn && (
-            <SimpleTooltip label="Add a block: several items for one person">
-              <Button type="button" onClick={() => setBlockDialog(true)} variant="outline" className="h-auto shrink-0 self-stretch rounded-xl px-2.5 shadow-xs" disabled={disabled} aria-label="Add a block" data-testid="asset-add-block">
+            <SimpleTooltip label="Add an asset block: several items for one person">
+              <Button type="button" onClick={() => setBlockDialog(true)} variant="outline" className="h-auto shrink-0 self-stretch rounded-xl px-2.5 shadow-xs" disabled={disabled} aria-label="Add an asset block" data-testid="asset-add-block">
                 <Layers />
               </Button>
             </SimpleTooltip>
@@ -531,12 +531,12 @@ function AssetRowCard({
           { type: "item", label: "Rename", icon: <Pencil />, onSelect: () => menuFocus.run(() => setRenaming(true)), testId: "asset-rename" },
           { type: "item", label: "Duplicate", icon: <Copy />, onSelect: onDuplicate, testId: "asset-duplicate" },
           ...(inBlock
-            ? [{ type: "item" as const, label: "Take out of block", icon: <FolderOutput />, onSelect: () => onChange({ blockId: null, blockName: null, blockLinks: [] }), testId: "asset-leave-block" }]
+            ? [{ type: "item" as const, label: "Take out of asset block", icon: <FolderOutput />, onSelect: () => onChange({ blockId: null, blockName: null, blockLinks: [] }), testId: "asset-leave-block" }]
             : blocks && blocks.length > 0
               ? [
                   {
                     type: "sub" as const,
-                    label: "Move to block",
+                    label: "Move to asset block",
                     icon: <FolderInput />,
                     items: blocks.map((block) => ({
                       type: "item" as const,
@@ -1053,11 +1053,11 @@ function AssetBlockCard({
       ? ([
           ...(linkActions.length ? [{ type: "separator" as const }] : []),
           canOpen
-            ? { type: "item", label: "Edit block", icon: <Pencil />, onSelect: () => menuFocus.run(() => setEditing(true)), testId: "asset-block-edit" }
-            : { type: "item", label: "Rename block", icon: <Pencil />, onSelect: () => menuFocus.run(() => setRenaming(true)), testId: "asset-block-rename" },
+            ? { type: "item", label: "Edit asset block", icon: <Pencil />, onSelect: () => menuFocus.run(() => setEditing(true)), testId: "asset-block-edit" }
+            : { type: "item", label: "Rename asset block", icon: <Pencil />, onSelect: () => menuFocus.run(() => setRenaming(true)), testId: "asset-block-rename" },
           { type: "item", label: "Ungroup", icon: <Ungroup />, onSelect: () => onPatch({ ungroup: true }), testId: "asset-block-ungroup" },
           { type: "separator" },
-          { type: "item", label: "Remove block", icon: <Trash2 />, destructive: true, onSelect: () => setConfirming(true), testId: "asset-block-remove" },
+          { type: "item", label: "Remove asset block", icon: <Trash2 />, destructive: true, onSelect: () => setConfirming(true), testId: "asset-block-remove" },
         ] satisfies MenuAction[])
       : []),
   ];
@@ -1076,8 +1076,8 @@ function AssetBlockCard({
         {renaming && canEdit ? (
           <TextField
             value={name}
-            placeholder="Block"
-            ariaLabel={`Block name: ${name}`}
+            placeholder="Asset block"
+            ariaLabel={`Asset block name: ${name}`}
             canEdit
             autoFocus
             onCommit={(next) => next.trim() && next.trim() !== name && onPatch({ name: next.trim() })}
@@ -1093,7 +1093,7 @@ function AssetBlockCard({
             onClick={() => (canOpen ? setEditing(true) : setCollapsed((c) => !c))}
             onDoubleClick={() => canEdit && !canOpen && setRenaming(true)}
             aria-expanded={canOpen ? undefined : !collapsed}
-            title={canOpen ? "Edit block" : undefined}
+            title={canOpen ? "Edit asset block" : undefined}
             className="min-w-[4rem] flex-1 truncate py-0.5 text-left text-[13px] font-semibold select-none"
             data-testid="asset-block-title"
           >
@@ -1120,7 +1120,7 @@ function AssetBlockCard({
               <button
                 type="button"
                 className="flex h-7 max-w-40 shrink-0 items-center gap-1.5 rounded-lg border border-border/70 bg-background px-2 text-xs transition-colors hover:bg-accent disabled:cursor-default disabled:hover:bg-background"
-                aria-label={`Block in charge: ${assignees.length > 0 ? assignees.map((u) => u.displayName).join(", ") : "nobody"}`}
+                aria-label={`Asset block in charge: ${assignees.length > 0 ? assignees.map((u) => u.displayName).join(", ") : "nobody"}`}
                 data-testid="asset-block-assignee"
               >
                 {assignees.length > 0 ? (
@@ -1178,7 +1178,7 @@ function AssetBlockCard({
                   e.preventDefault();
                   add();
                 }}
-                placeholder="Add to this block"
+                placeholder="Add to this asset block"
                 aria-label={`Add an item to ${name}`}
                 data-testid="asset-block-add-input"
                 className="h-7 min-w-0 flex-1 truncate bg-transparent text-xs outline-none placeholder:text-muted-foreground/70"

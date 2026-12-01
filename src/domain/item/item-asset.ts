@@ -190,7 +190,7 @@ export function groupAssetBlocks<T extends { blockId: string | null; blockName: 
       block.lines.push(line);
       continue;
     }
-    const created = { kind: "block" as const, blockId: line.blockId, name: line.blockName?.trim() || "Block", lines: [line] };
+    const created = { kind: "block" as const, blockId: line.blockId, name: line.blockName?.trim() || "Asset block", lines: [line] };
     blocks.set(line.blockId, created);
     entries.push(created);
   }

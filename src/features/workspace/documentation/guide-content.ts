@@ -424,7 +424,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "Assets recap counts done, total quantity, overdue and owners. A line with no quantity counts as one.",
         "Output rates, in Settings → Asset & Work types, turn quantities into estimated hours. An estimate, not a timesheet.",
       ] },
-      { title: "Long lists: use a tracker sheet", paragraphs: ["Choose Tracker, beside Block, then a sheet or New tracker for this task. The sheet's rows count like any other asset. See Trackers."] },
+      { title: "Long lists: use a tracker sheet", paragraphs: ["Choose Tracker, beside Asset block, then a sheet or New tracker for this task. The sheet's rows count like any other asset. See Trackers."] },
     ],
     related: ["tasks", "trackers", "settings", "dashboard"],
   },

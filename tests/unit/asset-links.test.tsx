@@ -191,7 +191,7 @@ describe("blocks", () => {
     const user = userEvent.setup();
     const { onPatch } = composer([block("p", "Poster")]);
     await user.click(screen.getByTestId("asset-menu"));
-    await user.click(await screen.findByRole("menuitem", { name: "Take out of block" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Take out of asset block" }));
     expect(onPatch).toHaveBeenCalledWith("p", { blockId: null, blockName: null, blockLinks: [] });
   });
 
@@ -201,7 +201,7 @@ describe("blocks", () => {
     const solo = screen.getAllByTestId("asset-line").find((el) => el.getAttribute("data-asset-name") === "Flyer")!;
     await user.click(within(solo).getByTestId("asset-menu"));
     // Into the sub-menu from the keyboard: happy-dom does not hover its way in.
-    (await screen.findByRole("menuitem", { name: "Move to block" })).focus();
+    (await screen.findByRole("menuitem", { name: "Move to asset block" })).focus();
     await user.keyboard("{ArrowRight}");
     const target = await screen.findByRole("menuitem", { name: "Duc's kit" });
     target.focus();
@@ -213,7 +213,7 @@ describe("blocks", () => {
     const { onSaveBlock } = composer([block("p", "Poster", { assetType: "Print", dueDate: "2026-10-01" }), block("t", "Tiles")]);
     await userEvent.click(screen.getByTestId("asset-block-title"));
     const dialog = await screen.findByTestId("asset-block-dialog");
-    expect(within(dialog).getByText("Edit block")).toBeInTheDocument();
+    expect(within(dialog).getByText("Edit asset block")).toBeInTheDocument();
     expect(within(dialog).getByTestId("asset-block-name")).toHaveValue("Duc's kit");
     const names = within(dialog).getAllByTestId("asset-block-line-name");
     expect(names.map((n) => (n as HTMLInputElement).value)).toEqual(["Poster", "Tiles"]);
@@ -242,7 +242,7 @@ describe("blocks", () => {
     composer([block("p", "Poster", { blockLinks: [folder] })]);
     await user.click(screen.getByTestId("asset-block-menu"));
     expect(await screen.findByRole("menuitem", { name: "Shared folder" })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Edit block" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Edit asset block" })).toBeInTheDocument();
   });
 
   it("is a plain list where blocks are not offered", () => {
