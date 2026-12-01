@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import type { Board } from "@/domain";
-import { renderDropdown } from "@/components/layout/row-menu";
+import { ContextActions, renderDropdown, useMenuFocusGuard } from "@/components/layout/row-menu";
 import { useBoardMenuActions } from "@/features/boards/board-menu";
 import { useBoardActions } from "@/features/boards/hooks/use-board-actions";
 import { AutomationsDialog } from "@/features/automations/automations-dialog";
@@ -61,9 +61,11 @@ export function BoardHeader({ board }: { board: Board }) {
   const share = useBoardShareStatus(board.id).data ?? null;
   const shared = !!share && share.enabled;
   // The same list the sidebar's board row shows; only the dialogs are ours.
+  // Rename opens a field: held until the menu has let go of the focus.
+  const menuFocus = useMenuFocusGuard();
   const menuActions = useBoardMenuActions(board, {
     openSettings: setSettings,
-    rename: () => setRenaming(true),
+    rename: () => menuFocus.run(() => setRenaming(true)),
     share: () => setShareOpen(true),
     requestDelete: () => setDeleteOpen(true),
     automations: () => setAutomationsOpen(true),
@@ -96,6 +98,8 @@ export function BoardHeader({ board }: { board: Board }) {
         </SimpleTooltip>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2.5">
+            {/* A right-click on the name opens the board menu. */}
+            <ContextActions actions={menuActions} disabled={renaming} className="w-56" onCloseAutoFocus={menuFocus.onCloseAutoFocus}>
             <h1 className="min-w-0 text-lg font-semibold tracking-tight sm:text-[22px]">
               <InlineEdit
                 value={board.name}
@@ -108,6 +112,7 @@ export function BoardHeader({ board }: { board: Board }) {
                 inputClassName="h-9 w-96 text-[22px] font-semibold"
               />
             </h1>
+            </ContextActions>
             {board.archivedAt && (
               <SimpleTooltip label="Archived. Restore it from the board menu.">
                 <Badge variant="muted" className="cursor-default">Archived</Badge>
@@ -233,7 +238,7 @@ export function BoardHeader({ board }: { board: Board }) {
                 </Button>
               </DropdownMenuTrigger>
             </SimpleTooltip>
-            <DropdownMenuContent align="end" className="w-56">
+            <DropdownMenuContent align="end" className="w-56" onCloseAutoFocus={menuFocus.onCloseAutoFocus}>
               {renderDropdown(menuActions)}
             </DropdownMenuContent>
           </DropdownMenu>

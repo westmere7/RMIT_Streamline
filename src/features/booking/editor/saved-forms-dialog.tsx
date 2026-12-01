@@ -7,7 +7,8 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { ContextActions, type MenuAction, renderDropdown } from "@/components/layout/row-menu";
 import { Input } from "@/components/ui/input";
 import type { BookingFormSchedule, BookingFormTemplate, BookingTemplate } from "@/domain";
 import { activeSchedule, scheduleDatesProblem, scheduleToday, templateQuestionCount, upcomingSchedules } from "@/domain";
@@ -123,8 +124,15 @@ export function SavedFormsDialog({
                 {coming.map((s) => {
                   const source = templates.find((t) => t.id === s.templateId);
                   const stale = !!source && !same(source.template, s.template);
+                  const windowActions: MenuAction[] = [
+                    { type: "item", label: "Change days", icon: <CalendarClock />, onSelect: () => setChanging(s.id) },
+                    { type: "item", label: "Use the latest saved copy", icon: <RefreshCcw />, disabled: !stale, onSelect: () => void run(() => actions.onRefreshCopy(s), `“${s.name}” takes the saved form as it is now`), testId: "saved-forms-refresh" },
+                    { type: "separator" },
+                    { type: "item", label: s.id === running?.id ? "End now" : "Remove", icon: <Trash2 />, destructive: true, onSelect: () => setUnscheduling(s), testId: "saved-forms-unschedule" },
+                  ];
                   return (
                     <li key={s.id} className="px-3 py-2" data-testid="saved-forms-window">
+                      <ContextActions actions={windowActions}>
                       <div className="flex items-center gap-2">
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[13px] font-medium">{s.name}</span>
@@ -141,19 +149,11 @@ export function SavedFormsDialog({
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="w-52">
-                            <DropdownMenuItem onSelect={() => setChanging(s.id)}>
-                              <CalendarClock /> Change days
-                            </DropdownMenuItem>
-                            <DropdownMenuItem disabled={!stale} onSelect={() => void run(() => actions.onRefreshCopy(s), `“${s.name}” takes the saved form as it is now`)} data-testid="saved-forms-refresh">
-                              <RefreshCcw /> Use the latest saved copy
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem variant="destructive" onSelect={() => setUnscheduling(s)} data-testid="saved-forms-unschedule">
-                              <Trash2 /> {s.id === running?.id ? "End now" : "Remove"}
-                            </DropdownMenuItem>
+                            {renderDropdown(windowActions)}
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </div>
+                      </ContextActions>
                       {changing === s.id && (
                         <DaysForm
                           initial={{ startsOn: s.startsOn, endsOn: s.endsOn }}
@@ -185,8 +185,19 @@ export function SavedFormsDialog({
                   const planned = coming.filter((s) => s.templateId === t.id);
                   const isDefault = !running && same(t.template, defaultForm.template);
                   const live = planned.some((s) => s.id === running?.id) || isDefault;
+                  const open = () => {
+                    actions.onLoad(t);
+                    onOpenChange(false);
+                  };
+                  const formActions: MenuAction[] = [
+                    { type: "item", label: "Schedule", icon: <CalendarClock />, onSelect: () => setScheduling(t.id) },
+                    { type: "item", label: "Publish", icon: <Rocket />, disabled: isDefault, onSelect: () => setPublishing(t) },
+                    { type: "separator" },
+                    { type: "item", label: "Open in the editor", icon: <FolderOpen />, onSelect: open, testId: "saved-form-load" },
+                  ];
                   return (
                     <li key={t.id} className="px-3 py-2.5" data-testid="saved-form-row">
+                      <ContextActions actions={formActions}>
                       <div className="flex items-start gap-2">
                         <span className="min-w-0 flex-1">
                           <span className="flex flex-wrap items-center gap-1.5">
@@ -219,19 +230,12 @@ export function SavedFormsDialog({
                               </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className="w-48">
-                              <DropdownMenuItem
-                                onSelect={() => {
-                                  actions.onLoad(t);
-                                  onOpenChange(false);
-                                }}
-                                data-testid="saved-form-load"
-                              >
-                                <FolderOpen /> Open in the editor
-                              </DropdownMenuItem>
+                              {renderDropdown(formActions.slice(-1))}
                             </DropdownMenuContent>
                           </DropdownMenu>
                         </div>
                       </div>
+                      </ContextActions>
                       {scheduling === t.id && (
                         <DaysForm
                           today={today}

@@ -3,7 +3,7 @@
 import { NoAccessState, UnavailableState } from "@/features/workspace/unavailable-state";
 import { canSeeTeamId } from "@/lib/permissions/permissions";
 import type { JSONContent } from "@tiptap/core";
-import { ArrowLeft, Check, Download, FileText, FileUp, Loader2, MoreHorizontal, Smile, Trash2, Users } from "lucide-react";
+import { ArrowLeft, Download, FileText, FileUp, Loader2, MoreHorizontal, Smile, Trash2, Users } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import * as React from "react";
@@ -11,7 +11,8 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { RelativeTime } from "@/components/shared/relative-time";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { ContextActions, type MenuAction, renderDropdown } from "@/components/layout/row-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SimpleTooltip } from "@/components/ui/tooltip";
@@ -75,7 +76,8 @@ function DocView({ doc }: { doc: Doc }) {
   const canEdit = canEditDocs(ws.permissions);
   const editable = canEdit && doc.kind === "page";
   const editorRef = React.useRef<DocEditorHandle>(null);
-  const importRef = React.useRef<HTMLInputElement>(null);
+  // The hidden file field, held in state (not a ref) so the menu built in render may name it.
+  const [importInput, setImportInput] = React.useState<HTMLInputElement | null>(null);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
   const team = ws.teamById(doc.teamId);
   const editor = doc.updatedBy ? ws.userById(doc.updatedBy) : ws.userById(doc.createdBy);
@@ -107,6 +109,28 @@ function DocView({ doc }: { doc: Doc }) {
     }
   };
 
+  const download = useDocDownload(doc);
+  // One list for the "…" and a right-click on the title.
+  const docActions: MenuAction[] = [
+    ...(editable ? [{ type: "item" as const, label: "Bring in a file…", icon: <FileUp />, onSelect: () => importInput?.click(), testId: "doc-import" }] : []),
+    ...(doc.kind === "pdf" && doc.filePath ? [{ type: "item" as const, label: "Download PDF", icon: <Download />, onSelect: () => void download(), testId: "doc-download" }] : []),
+    ...(canEdit
+      ? ([
+          {
+            type: "sub",
+            label: "Move to team",
+            icon: <Users />,
+            contentClassName: "w-52",
+            items: ws.teams
+              .filter((t) => t.archivedAt === null)
+              .map((t) => ({ type: "item" as const, label: t.name, hint: t.id === doc.teamId ? "Current" : undefined, onSelect: () => t.id !== doc.teamId && mutations.update.mutate({ docId: doc.id, patch: { teamId: t.id } }) })),
+          },
+          { type: "separator" },
+          { type: "item", label: "Delete doc", icon: <Trash2 />, destructive: true, onSelect: () => setDeleteOpen(true), testId: "doc-delete" },
+        ] satisfies MenuAction[])
+      : [{ type: "label" as const, label: "Guests read docs; members write them." }]),
+  ];
+
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="doc-page">
       <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border/60 px-4">
@@ -126,10 +150,12 @@ function DocView({ doc }: { doc: Doc }) {
               <span aria-hidden>/</span>
             </>
           )}
-          <span className="truncate text-foreground">
-            {doc.icon ? `${doc.icon} ` : ""}
-            {doc.title}
-          </span>
+          <ContextActions actions={docActions} className="w-56">
+            <span className="truncate text-foreground">
+              {doc.icon ? `${doc.icon} ` : ""}
+              {doc.title}
+            </span>
+          </ContextActions>
         </nav>
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <SaveState state={editable ? saver.state : "idle"} />
@@ -144,41 +170,10 @@ function DocView({ doc }: { doc: Doc }) {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
-              {editable && (
-                <DropdownMenuItem onSelect={() => importRef.current?.click()} data-testid="doc-import">
-                  <FileUp /> Bring in a file…
-                </DropdownMenuItem>
-              )}
-              {doc.kind === "pdf" && doc.filePath && <DownloadItem doc={doc} />}
-              {canEdit && (
-                <DropdownMenuSub>
-                  <DropdownMenuSubTrigger>
-                    <Users /> Move to team
-                  </DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent className="w-52">
-                    {ws.teams
-                      .filter((t) => t.archivedAt === null)
-                      .map((t) => (
-                        <DropdownMenuItem key={t.id} onSelect={() => t.id !== doc.teamId && mutations.update.mutate({ docId: doc.id, patch: { teamId: t.id } })}>
-                          <span className="flex-1 truncate">{t.name}</span>
-                          {t.id === doc.teamId && <Check className="size-3.5" />}
-                        </DropdownMenuItem>
-                      ))}
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>
-              )}
-              {canEdit && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem variant="destructive" onSelect={() => setDeleteOpen(true)} data-testid="doc-delete">
-                    <Trash2 /> Delete doc
-                  </DropdownMenuItem>
-                </>
-              )}
-              {!canEdit && <DropdownMenuLabel className="text-2xs font-normal text-muted-foreground">Guests read docs; members write them.</DropdownMenuLabel>}
+              {renderDropdown(docActions)}
             </DropdownMenuContent>
           </DropdownMenu>
-          <input ref={importRef} type="file" accept=".docx,.md,.markdown,.txt,.html,.htm" hidden aria-label="File to bring in" onChange={(e) => (void importInto(e.target.files?.[0]), (e.target.value = ""))} />
+          <input ref={setImportInput} type="file" accept=".docx,.md,.markdown,.txt,.html,.htm" hidden aria-label="File to bring in" onChange={(e) => (void importInto(e.target.files?.[0]), (e.target.value = ""))} />
         </div>
       </header>
 
@@ -344,11 +339,13 @@ function PdfView({ doc }: { doc: Doc }) {
   );
 }
 
-function DownloadItem({ doc }: { doc: Doc }) {
+/** Saves a PDF doc's file. */
+function useDocDownload(doc: Doc) {
   const { providerKind } = useDataContext();
-  const download = async () => {
+  return async () => {
+    if (!doc.filePath) return;
     try {
-      const file = await openDocFile(providerKind, doc.filePath!);
+      const file = await openDocFile(providerKind, doc.filePath);
       const a = document.createElement("a");
       a.href = file.url;
       a.download = doc.fileName ?? `${doc.title}.pdf`;
@@ -362,9 +359,4 @@ function DownloadItem({ doc }: { doc: Doc }) {
       toast.error("Could not download the file", { description: error instanceof Error ? error.message : undefined });
     }
   };
-  return (
-    <DropdownMenuItem onSelect={() => void download()} data-testid="doc-download">
-      <Download /> Download PDF
-    </DropdownMenuItem>
-  );
 }

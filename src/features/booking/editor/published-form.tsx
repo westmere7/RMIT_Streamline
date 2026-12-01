@@ -7,7 +7,8 @@ import * as React from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { ContextActions, type MenuAction, renderDropdown } from "@/components/layout/row-menu";
 import { queryKeys } from "@/lib/query/keys";
 import { publishDataChange } from "@/lib/realtime/local-realtime";
 import { Button } from "@/components/ui/button";
@@ -386,8 +387,25 @@ function PastFormsDialog({ onOpenChange, onRepublished }: { onOpenChange: (open:
                 const template = row.template ?? defaultBookingFormTemplate();
                 const count = template.services.length;
                 const live = row.id === liveId;
+                // Opened once the menu has closed and handed focus back, or the dialog shuts at once.
+                const rowActions: MenuAction[] = [
+                  ...(!live ? [{ type: "item" as const, label: "Re-publish", icon: <Rocket />, disabled: busy, onSelect: () => window.setTimeout(() => setConfirming(row), 0) }] : []),
+                  {
+                    type: "item",
+                    label: "Add to saved forms",
+                    icon: <LayoutTemplate />,
+                    disabled: busy,
+                    onSelect: () => {
+                      setTemplateName(row.name ?? titleOf(row));
+                      window.setTimeout(() => setSaving(row), 0);
+                    },
+                    testId: "booking-past-form-save-template",
+                  },
+                  ...(!live ? ([{ type: "separator" }, { type: "item", label: "Delete", icon: <Trash2 />, destructive: true, disabled: busy, onSelect: () => window.setTimeout(() => setDeleting(row), 0), testId: "booking-past-form-delete" }] satisfies MenuAction[]) : []),
+                ];
                 return (
-                  <li key={row.id} className="flex items-center gap-3 py-2.5" data-testid="booking-past-form">
+                  <ContextActions key={row.id} actions={rowActions}>
+                  <li className="flex items-center gap-3 py-2.5" data-testid="booking-past-form">
                     <div className="min-w-0 flex-1">
                       <p className="flex min-w-0 items-center gap-2 text-[13px] font-medium">
                         <span className="truncate">{titleOf(row)}</span>
@@ -421,27 +439,11 @@ function PastFormsDialog({ onOpenChange, onRepublished }: { onOpenChange: (open:
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem
-                          // Opened once the menu has closed and handed focus back, or the dialog shuts at once.
-                          onSelect={() => {
-                            setTemplateName(row.name ?? titleOf(row));
-                            window.setTimeout(() => setSaving(row), 0);
-                          }}
-                          data-testid="booking-past-form-save-template"
-                        >
-                          <LayoutTemplate /> Add to saved forms
-                        </DropdownMenuItem>
-                        {!live && (
-                          <>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem variant="destructive" onSelect={() => window.setTimeout(() => setDeleting(row), 0)} data-testid="booking-past-form-delete">
-                              <Trash2 /> Delete
-                            </DropdownMenuItem>
-                          </>
-                        )}
+                        {renderDropdown(rowActions.filter((a) => a.type !== "item" || a.label !== "Re-publish"))}
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </li>
+                  </ContextActions>
                 );
               })}
             </ul>

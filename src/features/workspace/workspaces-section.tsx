@@ -1,5 +1,6 @@
 "use client";
 
+import { ContextActions, type MenuAction } from "@/components/layout/row-menu";
 import { useQuery } from "@tanstack/react-query";
 import { Activity, ArrowUpRight, Check, Hash, LayoutGrid, Pencil, Plus, ShieldCheck, Trash2, UserCog, Users, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
@@ -141,7 +142,13 @@ function WorkspaceRow({ workspace, current, onlyOne }: { workspace: Workspace; c
     renameWorkspace.mutate({ id: workspace.id, name: next }, { onSuccess: () => setEditing(false) });
   };
 
+  const rowActions: MenuAction[] = [
+    { type: "item", label: "Rename", icon: <Pencil />, onSelect: () => { setName(workspace.name); setEditing(true); } },
+    { type: "separator" },
+    { type: "item", label: "Delete workspace", icon: <Trash2 />, destructive: true, disabled: onlyOne, onSelect: () => setDeleting(true) },
+  ];
   return (
+    <ContextActions actions={rowActions} disabled={editing}>
     <li className="flex items-center gap-3 px-4 py-2.5" data-testid="workspace-row" data-workspace-slug={workspace.slug}>
       <span className="min-w-0 flex-1">
         {editing ? (
@@ -253,5 +260,6 @@ function WorkspaceRow({ workspace, current, onlyOne }: { workspace: Workspace; c
         </div>
       </ConfirmDialog>
     </li>
+    </ContextActions>
   );
 }

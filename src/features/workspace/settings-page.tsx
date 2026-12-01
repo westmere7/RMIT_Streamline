@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
+import { ContextActions, type MenuAction } from "@/components/layout/row-menu";
 import { DynamicIcon } from "@/components/shared/dynamic-icon";
 import { PageHeader } from "@/components/shared/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -483,8 +484,14 @@ function TeamsSection() {
           const colors = colorClasses(team.color);
           // The same test as the sidebar and the team's page: this workspace's admins, and the team's own people.
           const manage = canManageTeam(ws.permissions, team.id);
+          const teamActions: MenuAction[] = [
+            ...(manage ? [{ type: "item" as const, label: "Edit team", icon: <Pencil />, onSelect: () => setEditing(team) }] : []),
+            ...(manage && !team.system ? [{ type: "item" as const, label: team.archivedAt ? "Restore" : "Archive", icon: team.archivedAt ? <ArchiveRestore /> : <Archive />, onSelect: () => archive.mutate({ team, archived: !team.archivedAt }) }] : []),
+            ...(canDeleteTeam(ws.permissions) && !team.system ? ([{ type: "separator" }, { type: "item", label: "Delete team", icon: <Trash2 />, destructive: true, onSelect: () => setDeleting(team) }] satisfies MenuAction[]) : []),
+          ];
           return (
-            <li key={team.id} className={cn("flex h-14 items-center gap-3 px-3 text-[13px]", team.archivedAt && "opacity-60")}>
+            <ContextActions key={team.id} actions={teamActions}>
+            <li className={cn("flex h-14 items-center gap-3 px-3 text-[13px]", team.archivedAt && "opacity-60")}>
               <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg", colors.soft)} aria-hidden>
                 <DynamicIcon name={team.icon} className={cn("size-4", colors.text)} />
               </span>
@@ -519,6 +526,7 @@ function TeamsSection() {
                 </Button>
               )}
             </li>
+            </ContextActions>
           );
         })}
       </ul>

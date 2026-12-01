@@ -18,6 +18,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.182.0",
+    date: "2026-12-01",
+    title: "Right-click menus",
+    changes: [
+      "Right-click opens the same menu as the ⋮ button on assets, asset blocks, updates, the board name, a doc's title, saved and past forms, automation rules, and the teams and workspaces in Settings.",
+      "Asset menus are wider, so Move to asset block reads in full.",
+    ],
+  },
+  {
     version: "0.181.1",
     date: "2026-12-01",
     title: "Asset block",

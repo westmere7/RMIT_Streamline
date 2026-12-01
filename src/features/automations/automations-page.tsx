@@ -1,7 +1,8 @@
 "use client";
 
+import { ContextActions, type MenuAction } from "@/components/layout/row-menu";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ArrowRight, CheckCircle2, CircleSlash, Plus, Search, Trash2, Zap } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, CircleSlash, Pencil, Plus, Power, Search, Trash2, Zap } from "lucide-react";
 import * as React from "react";
 import { DynamicIcon } from "@/components/shared/dynamic-icon";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -415,8 +416,17 @@ function RuleCard({ rule, board, canManage, onEdit }: { rule: AutomationRule; bo
   const setEnabled = useRuleEnabled();
   const remove = useRuleRemoved();
   const scheduled = TRIGGER_TIMING[rule.trigger.kind] === "schedule";
+  const ruleActions: MenuAction[] = canManage
+    ? [
+        { type: "item", label: "Edit rule", icon: <Pencil />, onSelect: onEdit },
+        { type: "item", label: rule.enabled ? "Turn off" : "Turn on", icon: <Power />, onSelect: () => setEnabled.mutate({ id: rule.id, enabled: !rule.enabled }) },
+        { type: "separator" },
+        { type: "item", label: "Remove rule", icon: <Trash2 />, destructive: true, onSelect: () => remove.mutate(rule.id) },
+      ]
+    : [];
 
   return (
+    <ContextActions actions={ruleActions}>
     <div
       className={cn("rounded-xl border border-border/70 bg-card p-3.5 shadow-xs transition-colors", !rule.enabled && "opacity-60")}
       data-testid="automation-rule"
@@ -469,6 +479,7 @@ function RuleCard({ rule, board, canManage, onEdit }: { rule: AutomationRule; bo
         {rule.lastError && <span className="text-destructive">last time: {rule.lastError}</span>}
       </p>
     </div>
+    </ContextActions>
   );
 }
 

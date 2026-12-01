@@ -4,6 +4,8 @@ import { ChevronDown, ChevronsDownUp, ChevronsUpDown, Link2, ListChecks, Maximiz
 import { useQuery } from "@tanstack/react-query";
 import * as React from "react";
 import { createPortal } from "react-dom";
+import { ContextActions, type MenuAction, useMenuFocusGuard } from "@/components/layout/row-menu";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { RelativeTime } from "@/components/shared/relative-time";
 import { RichText } from "@/components/shared/rich-text";
@@ -617,7 +619,12 @@ function CommentHeader({
   const author = ws.userById(comment.authorId);
   const edited = comment.updatedAt !== comment.createdAt;
   const noun = comment.parentId ? "reply" : "update";
+  const [confirmingDelete, setConfirmingDelete] = React.useState(false);
+  const menuFocus = useMenuFocusGuard();
+  const actions = useCommentActions(comment, noun, () => menuFocus.run(onEdit), () => setConfirmingDelete(true));
   return (
+    <>
+    <ContextActions actions={actions} className="w-48" onCloseAutoFocus={menuFocus.onCloseAutoFocus}>
     <div
       className={cn("flex items-center", size === "md" ? "gap-2.5" : "gap-2", onHeaderClick && "-mx-1 -my-0.5 cursor-pointer rounded-lg px-1 py-0.5")}
       onClick={
@@ -665,7 +672,39 @@ function CommentHeader({
       </span>
       {leading}
     </div>
+    </ContextActions>
+    <ConfirmDialog open={confirmingDelete} onOpenChange={setConfirmingDelete} title={`Delete this ${noun}?`} confirmLabel="Delete" destructive onConfirm={onDelete} />
+    </>
   );
+}
+
+/** A right-click on an update's header: its pins, Edit and Delete, as far as the reader may. */
+function useCommentActions(comment: Comment, noun: string, onEdit: () => void, onDelete: () => void): MenuAction[] {
+  const ws = useWorkspace();
+  const onPin = React.useContext(PinControl);
+  const overviewPins = React.useContext(OverviewPins);
+  const mayDelete = React.useContext(DeleteRule);
+  const actions: MenuAction[] = [];
+  if (onPin) {
+    const state = pinStateOf(comment);
+    actions.push(
+      state === "none"
+        ? { type: "item", label: "Pin", icon: <Pin />, onSelect: () => onPin(comment, "pinned"), testId: "comment-context-pin" }
+        : { type: "item", label: "Unpin", icon: <PinOff />, onSelect: () => onPin(comment, "none"), testId: "comment-context-unpin" },
+    );
+    if (overviewPins)
+      actions.push(
+        state === "overview"
+          ? { type: "item", label: "Remove from overview", icon: <PinOff />, onSelect: () => onPin(comment, "pinned") }
+          : { type: "item", label: "Pin to overview", icon: <Pin />, onSelect: () => onPin(comment, "overview") },
+      );
+  }
+  const editable = canEditComment(ws.permissions, comment);
+  const deletable = mayDelete(comment);
+  if (actions.length > 0 && (editable || deletable)) actions.push({ type: "separator" });
+  if (editable) actions.push({ type: "item", label: `Edit ${noun}`, icon: <Pencil />, onSelect: onEdit, testId: "comment-context-edit" });
+  if (deletable) actions.push({ type: "item", label: `Delete ${noun}`, icon: <Trash2 />, destructive: true, onSelect: onDelete, testId: "comment-context-delete" });
+  return actions;
 }
 
 /** Pin, Pin to overview, and the way back from each, on an update or a reply, for whoever can work on the task. */

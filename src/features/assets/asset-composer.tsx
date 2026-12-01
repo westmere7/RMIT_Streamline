@@ -3,7 +3,7 @@
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { CalendarDays, Check, ChevronRight, Copy, FolderInput, FolderOutput, Hash, Layers, Minus, MoreVertical, Pencil, Plus, Tag, Trash2, Ungroup, UserRound } from "lucide-react";
 import * as React from "react";
-import { type MenuAction, renderDropdown, useMenuFocusGuard } from "@/components/layout/row-menu";
+import { ContextActions, type MenuAction, renderDropdown, useMenuFocusGuard } from "@/components/layout/row-menu";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ColorDot, LabelPill } from "@/components/shared/label-pill";
 import { UserAvatar } from "@/components/shared/user-avatar";
@@ -574,6 +574,7 @@ function AssetRowCard({
         )}
       >
         {/* ---- The row you read -------------------------------------------- */}
+        <ContextActions actions={menuActions} disabled={renaming} className="w-56" onCloseAutoFocus={menuFocus.onCloseAutoFocus}>
         <div className="flex items-center gap-2 px-2.5 py-2">
           {fields.done && (
             <button
@@ -687,7 +688,7 @@ function AssetRowCard({
                     <MoreVertical className="size-3.5" />
                   </button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-44" onCloseAutoFocus={menuFocus.onCloseAutoFocus}>
+                <DropdownMenuContent align="end" className="w-56" onCloseAutoFocus={menuFocus.onCloseAutoFocus}>
                   {renderDropdown(menuActions)}
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -700,6 +701,7 @@ function AssetRowCard({
             </button>
           </div>
         </div>
+        </ContextActions>
 
         {/* ---- Narrow: the same details, on a line of their own under the name.
             Squeezed onto the name's line they ran into it and each other. */}
@@ -1071,6 +1073,7 @@ function AssetBlockCard({
     >
       {/* Padded on the right like a line card (its border and px-2.5), so the
           header's menu and chevron sit in the same column as the lines'. */}
+      <ContextActions actions={menuActions} disabled={renaming} className="w-56" onCloseAutoFocus={menuFocus.onCloseAutoFocus}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 py-1 pr-[0.6875rem] pl-1.5">
         <Layers className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
         {renaming && canEdit ? (
@@ -1151,7 +1154,7 @@ function AssetBlockCard({
                   <MoreVertical className="size-3.5" />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-44" onCloseAutoFocus={menuFocus.onCloseAutoFocus}>
+              <DropdownMenuContent align="end" className="w-56" onCloseAutoFocus={menuFocus.onCloseAutoFocus}>
                 {renderDropdown(menuActions)}
               </DropdownMenuContent>
             </DropdownMenu>
@@ -1161,6 +1164,7 @@ function AssetBlockCard({
           </button>
         </span>
       </div>
+      </ContextActions>
 
       {!collapsed && (
         <>

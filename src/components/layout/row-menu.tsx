@@ -154,6 +154,36 @@ export function renderDropdown(actions: MenuAction[]): React.ReactNode {
   });
 }
 
+/**
+ * Right-click on `children` opens `actions`: the same entries as the "…" menu
+ * beside it, so anything with settings answers a right-click too. The child
+ * must be one element that takes a ref (it becomes the trigger). Off while
+ * `disabled` (a field open in it keeps the browser's own menu for paste).
+ */
+export function ContextActions({
+  actions,
+  children,
+  disabled,
+  className = "w-52",
+  onCloseAutoFocus,
+}: {
+  actions: MenuAction[];
+  children: React.ReactElement;
+  disabled?: boolean;
+  className?: string;
+  onCloseAutoFocus?: (event: Event) => void;
+}) {
+  if (disabled || actions.length === 0) return children;
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
+      <ContextMenuContent className={className} onCloseAutoFocus={onCloseAutoFocus} data-testid="context-menu">
+        {renderContext(actions)}
+      </ContextMenuContent>
+    </ContextMenu>
+  );
+}
+
 export interface RowMenuProps {
   /** Accessible name for the hover button, e.g. "Options for Brand". */
   label: string;
