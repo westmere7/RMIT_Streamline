@@ -4,8 +4,8 @@ import { Check, ExternalLink, FileText, Link2, Pencil, Undo2 } from "lucide-reac
 import * as React from "react";
 import { PriorityPill, PrioritySignal } from "@/components/shared/priority-signal";
 import { AvatarStack, PersonHover, UserAvatar } from "@/components/shared/user-avatar";
-import type { BoardColumn, ColumnValue, ColumnValueOf, DateState, Item, LinkTarget } from "@/domain";
-import { dateTrio, readDateState, assetsRecapSettings, columnLabels, columnTagOptions, formatHours, dropdownStyle, countdownRemaining, countdownSettings, dateTimeSettings, emptyValueFor, formatAssetsRecap, formatDateTime, formatProgress, formatProgressNumber, progressColumnValue, progressCounts, progressPercent, progressSettings, formatPlainDate, formatTimeOfDay, isProgressLabel, isStuckLabel, priorityStrength, readCountdown, recapAssets, statusRoleIds, type CountdownTone } from "@/domain";
+import type { BoardColumn, ColumnValue, ColumnValueOf, DateState, Item, LinkTarget, User } from "@/domain";
+import { dateTrio, lockedPicHolders, resolveColumnRoles, readDateState, assetsRecapSettings, columnLabels, columnTagOptions, formatHours, dropdownStyle, countdownRemaining, countdownSettings, dateTimeSettings, emptyValueFor, formatAssetsRecap, formatDateTime, formatProgress, formatProgressNumber, progressColumnValue, progressCounts, progressPercent, progressSettings, formatPlainDate, formatTimeOfDay, isProgressLabel, isStuckLabel, priorityStrength, readCountdown, recapAssets, statusRoleIds, type CountdownTone } from "@/domain";
 import { LabelPicker } from "@/features/boards/components/pickers/label-picker";
 import { PersonPicker } from "@/features/boards/components/pickers/person-picker";
 import { DatePicker, TimelinePicker } from "@/features/boards/components/pickers/date-picker";
@@ -22,7 +22,7 @@ import { SPECIAL_STATUSES } from "@/features/booking/sent-back-pill";
 import { BRIEF_TEXT_WIDTH, columnAlign, columnAlignAt } from "@/features/boards/board-model";
 import { formatTag, normalizeTagName, tagColor, tagOptionsFor } from "@/features/boards/tag-palette";
 import { colorClasses, tagColorFor } from "@/lib/colors";
-import { useBoardAssets, useItemAssetProgress } from "@/features/items/asset-hooks";
+import { useBoardAssets, useItemAssetProgress, useItemAssets } from "@/features/items/asset-hooks";
 import { useBriefSource } from "@/features/items/brief-source";
 import { RichTextDocBody, richTextSummary } from "@/features/items/rich-text-field";
 import { useWorkspaceList } from "@/features/workspace/list-hooks";
@@ -628,11 +628,28 @@ export function PersonCell({ item, column, value, onChange, readOnly, width }: C
         )
       }
     >
-      {(close) => (
-        <PersonPicker users={users} known={people} value={v.userIds} allowMultiple={allowMultiple} onChange={(userIds) => onChange({ type, userIds })} onDone={close} />
-      )}
+      {(close) =>
+        type === "PERSON" ? (
+          <PicPicker item={item} column={column} users={users} people={people} value={v.userIds} allowMultiple={allowMultiple} onChange={(userIds) => onChange({ type, userIds })} onDone={close} />
+        ) : (
+          <PersonPicker users={users} known={people} value={v.userIds} allowMultiple={allowMultiple} onChange={(userIds) => onChange({ type, userIds })} onDone={close} />
+        )
+      }
     </PopoverCell>
   );
+}
+
+/**
+ * The PIC's picker: whoever is on it and still has asset lines on the task
+ * stays (pic-guard), with a lock saying so. The server refuses it too; this
+ * says why before anyone tries. Read when the picker opens, not for every cell.
+ */
+function PicPicker({ item, column, users, people, value, allowMultiple, onChange, onDone }: { item: Item; column: BoardColumn; users: User[]; people: User[]; value: string[]; allowMultiple: boolean; onChange: (userIds: string[]) => void; onDone: () => void }) {
+  const { model } = useBoardContext();
+  const isPic = resolveColumnRoles(model.columns).pic?.id === column.id;
+  const assets = useItemAssets(isPic ? item.id : null);
+  const locked = React.useMemo(() => (isPic && assets.data ? lockedPicHolders(item.id, value, assets.data) : undefined), [isPic, assets.data, item.id, value]);
+  return <PersonPicker users={users} known={people} value={value} allowMultiple={allowMultiple} onChange={onChange} onDone={onDone} locked={locked} />;
 }
 
 // ---- Dates -----------------------------------------------------------------

@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.190.1",
+    date: "2026-12-01",
+    title: "A PIC with assets stays",
+    changes: [
+      "Someone on a task's PIC who still has assets on that task can't be taken off it, or swapped for someone else, until their assets move. Their name shows a lock in the picker; hover it to see why. Adding people is unchanged.",
+    ],
+  },
+  {
     version: "0.190.0",
     date: "2026-12-01",
     title: "One portal",

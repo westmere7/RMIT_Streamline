@@ -1,9 +1,10 @@
 "use client";
 
-import { Check, X } from "lucide-react";
+import { Check, Lock, X } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import { UserAvatar } from "@/components/shared/user-avatar";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import type { User } from "@/domain";
 import { useWorkspaceOptional } from "@/features/workspace/workspace-context";
@@ -19,17 +20,26 @@ export interface PersonPickerProps {
   allowMultiple?: boolean;
   /** Called after a single-select choice so popovers can close. */
   onDone?: () => void;
+  /** People who may not be taken off (a PIC with asset lines on the task), and why, on hover. */
+  locked?: ReadonlySet<string>;
+  lockedTip?: string;
 }
 
+const NONE: ReadonlySet<string> = new Set();
+
 /** Searchable member picker supporting single and multiple assignment. */
-export function PersonPicker({ users, known = users, value, onChange, allowMultiple = true, onDone }: PersonPickerProps) {
+export function PersonPicker({ users, known = users, value, onChange, allowMultiple = true, onDone, locked = NONE, lockedTip = "Has assets on this task" }: PersonPickerProps) {
   // Optional: the picker is at home inside a workspace, and the chips only
   // lead to a profile where there is one to lead to.
   const slug = useWorkspaceOptional()?.slug ?? null;
   const selected = value.map((id) => known.find((u) => u.id === id)).filter((u): u is User => !!u);
   const available = users.filter((u) => u.deactivatedAt === null);
 
+  // A choice that would take a locked person off is not on offer.
+  const keepsLocked = (next: string[]) => value.every((id) => !locked.has(id) || next.includes(id));
+  const nextFor = (userId: string) => (allowMultiple ? (value.includes(userId) ? value.filter((id) => id !== userId) : [...value, userId]) : value.includes(userId) ? [] : [userId]);
   const toggle = (userId: string) => {
+    if (!keepsLocked(nextFor(userId))) return;
     if (allowMultiple) {
       onChange(value.includes(userId) ? value.filter((id) => id !== userId) : [...value, userId]);
     } else {
@@ -61,14 +71,22 @@ export function PersonPicker({ users, known = users, value, onChange, allowMulti
                 <UserAvatar user={user} size="xs" tooltip={false} />
               )}
               <span className="max-w-28 truncate">{user.firstName}</span>
-              <button
-                type="button"
-                aria-label={`Remove ${user.displayName}`}
-                onClick={() => onChange(value.filter((id) => id !== user.id))}
-                className="rounded-full p-0.5 text-muted-foreground hover:bg-background hover:text-foreground"
-              >
-                <X className="size-3" />
-              </button>
+              {locked.has(user.id) ? (
+                <SimpleTooltip label={lockedTip} instant>
+                  <span className="rounded-full p-0.5 text-muted-foreground" aria-label={`${user.displayName}: ${lockedTip}`} data-testid="person-chip-locked">
+                    <Lock className="size-3" />
+                  </span>
+                </SimpleTooltip>
+              ) : (
+                <button
+                  type="button"
+                  aria-label={`Remove ${user.displayName}`}
+                  onClick={() => onChange(value.filter((id) => id !== user.id))}
+                  className="rounded-full p-0.5 text-muted-foreground hover:bg-background hover:text-foreground"
+                >
+                  <X className="size-3" />
+                </button>
+              )}
             </span>
           ))}
         </div>
@@ -80,8 +98,9 @@ export function PersonPicker({ users, known = users, value, onChange, allowMulti
           <CommandGroup>
             {available.map((user) => {
               const isSelected = value.includes(user.id);
+              const held = !keepsLocked(nextFor(user.id));
               return (
-                <CommandItem key={user.id} value={`${user.displayName} ${user.email} ${user.jobTitle ?? ""}`} onSelect={() => toggle(user.id)}>
+                <CommandItem key={user.id} value={`${user.displayName} ${user.email} ${user.jobTitle ?? ""}`} onSelect={() => toggle(user.id)} disabled={held}>
                   <UserAvatar user={user} size="sm" tooltip={false} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{user.displayName}</span>

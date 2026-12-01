@@ -16,7 +16,7 @@ import type {
   NotificationInput,
   User,
 } from "@/domain";
-import { EMPTY_ARCHIVE_LINK_IMPACT, INTAKE_MANUAL_MESSAGE, INTAKE_MOVE_MESSAGE, dateTrio, emptyValueFor, intakeGroupOf, normaliseTicket, otherEndOf, planDateSync, readDateState, resolveColumnRoles, statusLabelRole, trioPart } from "@/domain";
+import { EMPTY_ARCHIVE_LINK_IMPACT, INTAKE_MANUAL_MESSAGE, INTAKE_MOVE_MESSAGE, PicHoldsAssetsError, dateTrio, picRemovalsRefused, emptyValueFor, intakeGroupOf, normaliseTicket, otherEndOf, planDateSync, readDateState, resolveColumnRoles, statusLabelRole, trioPart } from "@/domain";
 import type { Repositories } from "@/data/repositories";
 import { NotFoundError } from "@/data/repositories";
 import { richTextToPlain } from "@/lib/rich-text";
@@ -317,6 +317,7 @@ export class ItemService {
 
   async setValue(itemId: EntityId, columnId: EntityId, value: ColumnValue, ctx: SetValueContext, actorId: EntityId): Promise<ItemColumnValue> {
     const existing = (await this.repos.items.listValuesByItem(itemId)).find((v) => v.columnId === columnId);
+    if (value.type === "PERSON" && existing?.value.type === "PERSON") await this.guardPic(itemId, columnId, existing.value.userIds, value.userIds, ctx);
     const result = await this.repos.items.setValue(itemId, columnId, value);
     await this.links.propagate(itemId, { kind: "value", columnId, value }, actorId);
     await this.followDates(itemId, columnId, value, ctx, actorId);
@@ -398,6 +399,21 @@ export class ItemService {
     await this.repos.activities.create(activity);
     if (notifications.length) await this.notifications.deliver(notifications);
     return result;
+  }
+
+  /**
+   * The PIC keeps whoever still has asset lines on the task (pic-guard): a
+   * write that would take one of them off is refused, whoever or whatever
+   * makes it. Only the board's PIC column; a plain People column is free.
+   */
+  private async guardPic(itemId: EntityId, columnId: EntityId, before: readonly EntityId[], after: readonly EntityId[], ctx: SetValueContext): Promise<void> {
+    if (!before.some((id) => !after.includes(id))) return;
+    const pic = resolveColumnRoles((await this.repos.boards.listColumns(ctx.board.id)).filter((column) => !column.removed)).pic;
+    if (pic?.id !== columnId || pic.type !== "PERSON") return;
+    const refused = picRemovalsRefused(itemId, before, after, await this.repos.itemAssets.listByItem(itemId));
+    if (refused.length === 0) return;
+    const names = refused.map((id) => ctx.users.find((user) => user.id === id)?.firstName ?? "Someone");
+    throw new PicHoldsAssetsError(refused, names);
   }
 
   /**
