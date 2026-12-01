@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useMutationState, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
 import type { Board } from "@/domain";
@@ -62,6 +63,7 @@ export function useAllocation() {
   const user = useCurrentUser();
   const services = useServices();
   const queryClient = useQueryClient();
+  const router = useRouter();
 
   const allocate = useMutation({
     mutationKey: ALLOCATE_KEY,
@@ -71,9 +73,9 @@ export function useAllocation() {
       // worked where they were sent rather than rolling the lot back.
       const results = [];
       for (const id of itemIds) results.push(await services.booking.allocate(id, boardId, user.id));
-      return { target: results[0]!.board, count: results.length };
+      return { target: results[0]!.board, count: results.length, first: results[0]!.item };
     },
-    onSuccess: async ({ target, count }) => {
+    onSuccess: async ({ target, count, first }) => {
       // Whatever was allocated has left this board, so a panel showing one of
       // them has nothing left to show.
       openItem(null);
@@ -85,7 +87,10 @@ export function useAllocation() {
         queryClient.invalidateQueries({ queryKey: queryKeys.boardItemCount(board.id) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.boardItemCount(target.id) }),
       ]);
-      toast.success(`${count === 1 ? "Moved" : `${count} requests moved`} to ${target.name}`, { description: "Out of the allocation queue." });
+      // Open goes to the task, or to the board when several went.
+      toast.success(`${count === 1 ? "Allocated" : `${count} requests allocated`} to ${target.name}`, {
+        action: { label: "Open", onClick: () => router.push(ws.boardPath(target, count === 1 ? { itemId: first.id } : undefined)) },
+      });
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : "Could not allocate the request"),
   });

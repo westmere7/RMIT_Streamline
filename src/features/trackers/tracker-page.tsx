@@ -20,6 +20,7 @@ import { exportSheetToCsv, exportTrackerToFile, useSheetAssetMutations, useTrack
 import { DeleteTrackerDialog, KeepAssetsSwitch, useLinkedTaskNames } from "@/features/trackers/delete-tracker-dialog";
 import { SheetEditorProvider, useSheetEditorContext } from "@/features/trackers/sheet-editor-context";
 import { TrackerGrid } from "@/features/trackers/tracker-grid";
+import { SaveIndicator } from "@/features/trackers/save-indicator";
 import { ColumnFitPrompt, LinkedSheetBar, LinkedTaskTip, TaskAssetsDialog, fitCheckFor, useLinkedTask, useTrackerPeopleDirectory, type FitCheck } from "@/features/trackers/tracker-asset-ui";
 import { useWorkspace } from "@/features/workspace/workspace-context";
 import { canEditTrackers } from "@/lib/permissions/permissions";
@@ -353,16 +354,6 @@ function ActiveGrid({ canEdit, onAssetRole }: { canEdit: boolean; onAssetRole?: 
       onRedo={editor.redo}
       onAssetRole={onAssetRole ? (column, role) => onAssetRole(sheet, column, role) : undefined}
     />
-  );
-}
-
-function SaveIndicator({ state }: { state: "idle" | "pending" | "saving" | "error" }) {
-  if (state === "idle") return null;
-  return (
-    <span className={cn("flex items-center gap-1 text-2xs", state === "error" ? "text-destructive" : "text-muted-foreground")} aria-live="polite">
-      {state === "saving" || state === "pending" ? <Loader2 className="size-3 animate-spin" /> : <Check className="size-3" />}
-      {state === "pending" ? "Unsaved changes" : state === "saving" ? "Saving…" : "Could not save"}
-    </span>
   );
 }
 

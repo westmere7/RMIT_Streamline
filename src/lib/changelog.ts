@@ -18,6 +18,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.187.1",
+    date: "2026-12-01",
+    title: "Allocation toast",
+    changes: ["Allocating a request says “Allocated to” the board, with Open to go straight to the task (or the board, when several went)."],
+  },
+  {
     version: "0.187.0",
     date: "2026-12-01",
     title: "Merged cells, sheet headers and formulas",

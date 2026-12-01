@@ -2,6 +2,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowRightLeft, LoaderCircle, SquareKanban } from "lucide-react";
+import { useRouter } from "next/navigation";
 import * as React from "react";
 import { BOARD_ROW, TEAM_ROW } from "@/components/shared/team-board-rows";
 import { toast } from "sonner";
@@ -37,12 +38,13 @@ export function AllocationSection({ item }: { item: Item }) {
   const user = useCurrentUser();
   const services = useServices();
   const queryClient = useQueryClient();
+  const router = useRouter();
   const [targetId, setTargetId] = React.useState<string>("");
   const allocate = useMutation({
     mutationKey: ALLOCATE_KEY,
     // The request lands in the board's landing group: the manager picks the board, not the group.
     mutationFn: ({ itemIds, boardId }: { itemIds: string[]; boardId: string }) => services.booking.allocate(itemIds[0]!, boardId, user.id),
-    onSuccess: async ({ board: target }) => {
+    onSuccess: async ({ board: target, item: moved }) => {
       // The item is no longer on this board, so the panel showing it has
       // nothing left to show.
       openItem(null);
@@ -51,7 +53,7 @@ export function AllocationSection({ item }: { item: Item }) {
         queryClient.invalidateQueries({ queryKey: queryKeys.boardSnapshot(board.id) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.boardSnapshot(target.id) }),
       ]);
-      toast.success(`Moved to ${target.name}`, { description: "It has left the allocation queue." });
+      toast.success(`Allocated to ${target.name}`, { action: { label: "Open", onClick: () => router.push(ws.boardPath(target, { itemId: moved.id })) } });
       setTargetId("");
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : "Could not allocate the request"),

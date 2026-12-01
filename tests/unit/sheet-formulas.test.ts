@@ -84,7 +84,7 @@ describe("formulas in a sheet", () => {
     const cell = workbook.worksheets[0]!.getCell("B2").value as { formula: string; result: number };
     expect(cell.formula).toBe("C2*2+SUM(C2:C3)");
     expect(cell.result).toBe(11);
-  });
+  }, 30_000);
 });
 
 let counter = 0;

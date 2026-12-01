@@ -257,6 +257,12 @@ test.describe("task booking", () => {
     // Task Allocation has nothing left to show and closes behind it.
     await expect(page.getByTestId("item-panel")).toHaveCount(0, { timeout: 15_000 });
     await expect(row(page, "Alumni magazine cover")).toHaveCount(0);
+    // Said in allocation's words, with a way straight to it.
+    const toast = page.locator("[data-sonner-toast]").filter({ hasText: "Allocated to RMITinerary 2026" });
+    await expect(toast).toBeVisible();
+    await toast.getByRole("button", { name: "Open" }).click();
+    await expect(page).toHaveURL(/\/boards\/rmitinerary-2026/);
+    await expect(page.getByTestId("item-panel").or(page.getByTestId("item-popup"))).toContainText("Alumni magazine cover", { timeout: 15_000 });
 
     // It is on the team board, and it kept its name.
     await page.goto("/workspace/rmit/boards/rmitinerary-2026");

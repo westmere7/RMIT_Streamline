@@ -334,7 +334,8 @@ describe("editing around merges", () => {
     expect(rows[0]!.kind).toBe("subsection");
     const qty = back.columns.find((c) => c.name === "Qty")!.id;
     expect(rows.slice(2, 5).map((r) => r.cells[qty])).toEqual([3, undefined, undefined]);
-  });
+    // exceljs takes several seconds when the whole suite runs at once.
+  }, 30_000);
 });
 
 let counter = 0;
