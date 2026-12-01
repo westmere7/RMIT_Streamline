@@ -57,6 +57,7 @@ import { AssetProgressPill } from "@/features/items/item-assets-recap";
 import { useItemLinks } from "@/features/items/link-hooks";
 import { ShareItemDialog, useItemShareStatus } from "@/features/items/share-item-dialog";
 import { ItemAssetsTab } from "@/features/items/item-assets-tab";
+import { ItemTrackersSection } from "@/features/items/item-trackers-section";
 import { useMarkItemSeen } from "@/features/comments/updates";
 import { useRecordItemVisit } from "@/features/items/item-visits";
 import { ItemCover } from "@/features/items/item-cover";
@@ -1129,6 +1130,24 @@ function DescriptionSection({ item, canEdit }: { item: Item; canEdit: boolean })
 
   // Nothing written and nothing you could write: the section has no reason to be.
   if (!text && !canEdit) return null;
+  // Nothing written yet: the heading alone, with Add at its end, as the other sections head themselves; no empty box under it.
+  if (!text && !editing)
+    return (
+      <section>
+        <h3 className="flex items-center justify-between label-quiet">
+          Description
+          <button
+            type="button"
+            onClick={startEditing}
+            className="flex items-center gap-1 rounded px-1 text-muted-foreground transition-colors hover:text-foreground"
+            aria-label="Add a description"
+            data-testid="panel-description-empty"
+          >
+            <Plus className="size-3" /> Add
+          </button>
+        </h3>
+      </section>
+    );
 
   return (
     <section>
@@ -1221,16 +1240,7 @@ function DescriptionSection({ item, canEdit }: { item: Item; canEdit: boolean })
         >
           <RichText body={text} mentionNames={mentionNames} mentionHref={mentionLinks.personNamed} />
         </div>
-      ) : (
-        <button
-          type="button"
-          onClick={startEditing}
-          className="flex h-9 w-full items-center rounded-xl border border-dashed border-border/70 px-3 text-[13px] text-muted-foreground transition-colors hover:text-foreground"
-          data-testid="panel-description-empty"
-        >
-          Add a description
-        </button>
-      )}
+      ) : null}
     </section>
   );
 }
@@ -1344,6 +1354,8 @@ function Overview({ item, onOpenUpdates, part = "all" }: { item: Item; onOpenUpd
         <SendBackSection item={item} />
         {/* A request waiting on Task Allocation: placing it is the job, so it comes first. */}
         <AllocationSection item={item} />
+        {/* The trackers its assets are kept in: a line each, above the columns. */}
+        <ItemTrackersSection item={item} />
         {fields}
         <LinkedItemsSection item={item} />
         {subitemsSection}
@@ -1357,6 +1369,7 @@ function Overview({ item, onOpenUpdates, part = "all" }: { item: Item; onOpenUpd
       <DescriptionSection item={item} canEdit={canEdit} />
       <SendBackSection item={item} />
       <AllocationSection item={item} />
+      <ItemTrackersSection item={item} />
       {fields}
       <LinkedItemsSection item={item} />
       {subitemsSection}

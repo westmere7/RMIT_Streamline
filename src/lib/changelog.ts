@@ -18,6 +18,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.188.0",
+    date: "2026-12-01",
+    title: "Trackers in a task's overview",
+    changes: [
+      "A task whose assets are kept in a tracker lists it under the description, above the columns: the tracker and sheet, how many assets and how many are done, and when it was last edited. A click opens the sheet. The same in the side panel, the wide panel and the pop-up.",
+      "A task with no description shows just the Description heading with Add at its end, not an empty box.",
+    ],
+  },
+  {
     version: "0.187.1",
     date: "2026-12-01",
     title: "Allocation toast",
