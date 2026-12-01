@@ -104,4 +104,40 @@ test.describe("sheet value bar", () => {
     await name.press("Enter");
     await expect(page.locator('tbody tr[data-r="1"]')).toContainText("Display ads");
   });
+
+  test("several cells: one shared value, Multiple values overridden in one go, and mixed types left alone", async ({ page }) => {
+    const status = await columnIndex(page, "STATUS");
+    const objective = await columnIndex(page, "OBJECTIVE");
+
+    // Empty cells of one column share one value: nothing.
+    await cell(page, 3, status).click();
+    await cell(page, 5, status).click({ modifiers: ["Shift"] });
+    await expect(page.getByTestId("cell-value-address")).toHaveText(/^[A-Z]+4:[A-Z]+6$/);
+    await expect(page.getByTestId("cell-value-label")).toContainText("3 cells");
+    await expect(bar(page)).not.toHaveAttribute("data-mixed", "true");
+    await expect(page.getByTestId("cell-value-list")).toContainText("Choose");
+
+    // Rows 3 to 9 of STATUS hold different values: one pick overrides them all, in one undo.
+    const before = [await cell(page, 2, status).innerText(), await cell(page, 8, status).innerText()].map((t) => t.trim());
+    expect(before[0]).not.toBe(before[1]);
+    await cell(page, 2, status).click();
+    await cell(page, 8, status).click({ modifiers: ["Shift"] });
+    await expect(bar(page)).toHaveAttribute("data-mixed", "true");
+    await expect(page.getByTestId("cell-value-list")).toContainText("Multiple values");
+    await page.getByTestId("cell-value-list").click();
+    await bar(page).getByRole("option", { name: "COMPLETED" }).click();
+    for (let r = 2; r <= 8; r++) await expect(cell(page, r, status)).toHaveText("COMPLETED");
+    await page.keyboard.press("Control+z");
+    await expect(cell(page, 2, status)).toHaveText(before[0]!);
+    await expect(cell(page, 8, status)).toHaveText(before[1]!);
+    await expect(cell(page, 4, status)).toHaveText("");
+
+    // Text and dropdown columns together: shown, not editable.
+    await cell(page, 2, objective).click();
+    await cell(page, 2, status).click({ modifiers: ["Shift"] });
+    await expect(bar(page)).toHaveAttribute("data-type", "mixed");
+    await expect(page.getByTestId("cell-value-mixed-types")).toContainText("Multiple values");
+    await expect(page.getByTestId("cell-value-input")).toHaveCount(0);
+    await expect(page.getByTestId("cell-value-list")).toHaveCount(0);
+  });
 });

@@ -18,6 +18,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.184.0",
+    date: "2026-12-01",
+    title: "Value bar for several cells",
+    changes: [
+      "Pick several cells and the value bar shows them all (C3:E9): their one value, or Multiple values when they differ.",
+      "Cells of one type are edited together: a pick or a typed value overrides them all, in one undo. Cells of different types are shown, not edited.",
+      "The value bar stands out from the toolbar, and lights up while you edit.",
+    ],
+  },
+  {
     version: "0.183.0",
     date: "2026-12-01",
     title: "Sheet value bar",

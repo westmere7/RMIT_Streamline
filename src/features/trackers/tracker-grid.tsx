@@ -67,7 +67,7 @@ import { cn } from "@/lib/utils";
 import { normalizeLinkHref } from "@/lib/rich-text";
 import { MobileRowEditor } from "@/features/trackers/mobile-row-editor";
 import { ListEditor } from "@/features/trackers/list-editor";
-import { CellValueBar } from "@/features/trackers/cell-value-bar";
+import { type BarCell, type CellTarget, CellValueBar } from "@/features/trackers/cell-value-bar";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { TrackerService } from "@/services/tracker-service";
 import { type TrackerViewSettings, useUiStore } from "@/stores/ui-store";
@@ -533,13 +533,25 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
 
   // ---- the value bar -----------------------------------------------------------
 
-  /** Writes a cell from the value bar, by ids: the same coerce and edit as the cell editor, without moving. */
-  const writeCell = (rowId: string, columnId: string, raw: string) => {
-    const row = sheet.rows.find((r) => r.id === rowId);
-    const column = columns.find((c) => c.id === columnId);
-    if (!row || !column || row.kind !== "data") return;
-    const value = TrackerService.coerce(column, raw);
-    if (value !== (row.cells[column.id] ?? null)) commit((s) => TrackerService.applyEdits(s, [{ rowId, columnId, value }]));
+  /**
+   * Writes one value to cells from the value bar, by ids, in one edit (one
+   * undo): the same coerce as the cell editor, and no move.
+   */
+  const writeCells = (targets: CellTarget[], raw: string) => {
+    const edits = targets.flatMap(({ rowId, columnId }) => {
+      const row = sheet.rows.find((r) => r.id === rowId);
+      const column = columns.find((c) => c.id === columnId);
+      if (!row || !column || row.kind !== "data") return [];
+      const value = TrackerService.coerce(column, raw);
+      return value === (row.cells[column.id] ?? null) ? [] : [{ rowId, columnId, value }];
+    });
+    if (edits.length > 0) commit((s) => TrackerService.applyEdits(s, edits));
+  };
+  /** Adds one option to several dropdown columns, in one edit. */
+  const addOptionTo = (columnIds: string[], option: string) => {
+    const targets = columns.filter((c) => columnIds.includes(c.id) && !(c.options ?? []).includes(option));
+    if (targets.length === 0) return;
+    commit((s) => targets.reduce((next, column) => TrackerService.updateColumn(next, column.id, { options: [...(column.options ?? []), option], optionColors: { ...resolveOptionColors(column), [option]: nextChipColor(column) } }), s));
   };
   const addOptionAt = (c: number, option: string) => {
     const column = columns[c];
@@ -783,6 +795,20 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
   // The touch alternative to editing in the grid: the selected data row as a
   // stack of labelled fields. Only offered below md, and only for a data row —
   // a section or total row has nothing to fill in.
+  /** The selection as the value bar reads it: its data cells, or the one band row picked. */
+  const barCells: BarCell[] = [];
+  if (range)
+    for (let r = range.top; r <= range.bottom; r++) {
+      const row = rows[r];
+      if (!row || row.kind !== "data") continue;
+      for (let c = range.left; c <= range.right; c++) {
+        const column = columns[c];
+        if (column) barCells.push({ row, column });
+      }
+    }
+  const barBand = active && barCells.length === 0 && rows[active.row]?.kind !== "data" ? (rows[active.row] ?? null) : null;
+  const cellName = (address: CellAddress) => `${columnLetter(address.col)}${(sourceOf(address.row) ?? address.row) + 1}`;
+  const barAddress = !range ? null : range.top === range.bottom && range.left === range.right ? cellName({ row: range.top, col: range.left }) : `${cellName({ row: range.top, col: range.left })}:${cellName({ row: range.bottom, col: range.right })}`;
   const activeDataRow = active ? (rows[active.row]?.kind === "data" ? rows[active.row]! : null) : null;
 
   return (
@@ -802,17 +828,17 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
         onEditRow={canEdit && activeDataRow ? () => setRowEditorOpen(true) : null}
       />
       <CellValueBar
-        address={active ? `${columnLetter(active.col)}${(sourceOf(active.row) ?? active.row) + 1}` : null}
-        column={active ? (columns[active.col] ?? null) : null}
-        row={active ? (rows[active.row] ?? null) : null}
+        address={barAddress}
+        cells={barCells}
+        band={barBand}
         canEdit={canEdit}
         users={users}
-        onWrite={writeCell}
+        onWrite={writeCells}
         onLabel={(rowId, label) => {
           const row = sheet.rows.find((r) => r.id === rowId);
           if (row && row.kind !== "data" && label !== (row.label ?? "")) commit((s) => TrackerService.setRowLabel(s, rowId, label));
         }}
-        onAddOption={(option) => active && addOptionAt(active.col, option)}
+        onAddOption={addOptionTo}
         onDone={focusGrid}
         trailing={<SheetViewBar inline sheet={sheet} view={sheetView} hidden={projection.hiddenDataRows} visibleDataRows={dataRowCount(rows)} onChange={setSheetView} searchRef={searchRef} />}
       />
