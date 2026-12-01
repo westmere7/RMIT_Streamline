@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Activity, ActivityEventType, ActivityMetadata } from "@/domain";
-import { buildJourney, formatSpan } from "@/features/journey/journey";
+import { buildJourney, formatSpan, statusVisits, stayAfter } from "@/features/journey/journey";
 
 const T0 = Date.parse("2026-09-01T09:00:00.000Z");
 const HOUR = 3_600_000;
@@ -94,5 +94,33 @@ describe("task journey", () => {
     // Seven lines came with the booking, none logged as added.
     expect(done[0]!.progress).toEqual({ done: 5, total: 7 });
     expect(journey.milestones[0]!.detail).toContain("7 deliverables");
+  });
+});
+
+describe("task journey hover details", () => {
+  const log = [
+    event("ITEM_CREATED", 0, { boardName: "Semester 1 Campaign" }),
+    event("ITEM_COLUMN_VALUE_UPDATED", 2, { columnType: "STATUS", from: "Not Started", to: "In Progress" }),
+    event("ITEM_COLUMN_VALUE_UPDATED", 10, { columnType: "STATUS", from: "In Progress", to: "Not Started" }),
+    event("ITEM_COLUMN_VALUE_UPDATED", 12, { columnType: "STATUS", from: "Not Started", to: "In Progress" }),
+    event("ITEM_COLUMN_VALUE_UPDATED", 20, { columnType: "STATUS", from: "In Progress", to: "Done" }),
+  ];
+  const now = new Date(T0 + 30 * HOUR);
+  const journey = buildJourney(log, { statuses, now });
+  const indexOf = (hoursIn: number) => journey.milestones.findIndex((m) => m.at === new Date(T0 + hoursIn * HOUR).toISOString());
+
+  it("says how long the task stayed in the status a step moved it to, until the next change or now", () => {
+    expect(stayAfter(journey, indexOf(2), now)).toEqual({ ms: 8 * HOUR, open: false });
+    expect(stayAfter(journey, indexOf(12), now)).toEqual({ ms: 8 * HOUR, open: false });
+    // The last change, still going: up to now, and open.
+    expect(stayAfter(journey, indexOf(20), now)).toEqual({ ms: 10 * HOUR, open: true });
+    // A step that changed no status has none.
+    expect(stayAfter(journey, indexOf(0), now)).toBeNull();
+  });
+
+  it("counts the times each status was entered, and when first and last", () => {
+    const visits = statusVisits(journey);
+    expect(visits.get("in progress")).toEqual({ times: 2, first: new Date(T0 + 2 * HOUR).toISOString(), last: new Date(T0 + 12 * HOUR).toISOString() });
+    expect(visits.get("done")?.times).toBe(1);
   });
 });

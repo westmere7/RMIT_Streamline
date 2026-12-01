@@ -330,6 +330,40 @@ function listNames(names: readonly string[]): string | undefined {
 }
 
 /** "45s", "12m", "3h 20m", "2d 4h", "3w 2d": two units at most, the larger first. */
+/** Milestones that change the task's status: a status step, or done (which names its status). */
+function changesStatus(m: Milestone): boolean {
+  return (m.kind === "status" || m.kind === "done") && !!m.to;
+}
+
+/**
+ * How long the task stayed in the status a step moved it to: until the next
+ * status change, or until now (or the end) when there was none. Null for a
+ * step that changed no status.
+ */
+export function stayAfter(journey: Pick<Journey, "milestones" | "ongoing" | "end">, index: number, now: Date = new Date()): { ms: number; open: boolean } | null {
+  const step = journey.milestones[index];
+  if (!step || !changesStatus(step)) return null;
+  const next = journey.milestones.slice(index + 1).find(changesStatus);
+  const until = next ? new Date(next.at).getTime() : journey.end ? new Date(journey.end).getTime() : now.getTime();
+  return { ms: Math.max(0, until - new Date(step.at).getTime()), open: !next && journey.ongoing };
+}
+
+/**
+ * Each status's visits, for the hover over its share of the bar: how many
+ * times the task went into it, and when it first and last did.
+ */
+export function statusVisits(journey: Pick<Journey, "milestones">): Map<string, { times: number; first: string; last: string }> {
+  const out = new Map<string, { times: number; first: string; last: string }>();
+  for (const m of journey.milestones) {
+    if (!changesStatus(m)) continue;
+    const key = m.to!.name.toLowerCase();
+    const seen = out.get(key);
+    if (seen) out.set(key, { times: seen.times + 1, first: seen.first, last: m.at });
+    else out.set(key, { times: 1, first: m.at, last: m.at });
+  }
+  return out;
+}
+
 export function formatSpan(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000));
   if (s < 60) return `${s}s`;

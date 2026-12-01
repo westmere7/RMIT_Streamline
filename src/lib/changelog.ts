@@ -18,6 +18,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.189.0",
+    date: "2026-12-01",
+    title: "A compact task journey",
+    changes: [
+      "The task journey pop-up is smaller and tidier: a slim header with the total, the time in each status as one thin bar, and one line a step, newest at the top.",
+      "Point at a status for how long, what share of the time and when it was entered; the steps that moved the task into it light up. Point at a step for the exact moment, who, how long the task then stayed in that status, and the time from the start.",
+    ],
+  },
+  {
     version: "0.188.1",
     date: "2026-12-01",
     title: "Whole history on a task's link",

@@ -27,11 +27,12 @@ import {
 import * as React from "react";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Item, StatusColumnSettings } from "@/domain";
 import { useItemActivity } from "@/features/activity/hooks";
 import { useServices } from "@/features/data/data-context";
-import { buildJourney, formatSpan, type Journey, type JourneyStatus, type Milestone, type MilestoneKind } from "@/features/journey/journey";
+import { buildJourney, formatSpan, statusVisits, stayAfter, type Journey, type JourneyStatus, type MilestoneKind } from "@/features/journey/journey";
 import { useWorkspace } from "@/features/workspace/workspace-context";
 import { colorClasses } from "@/lib/colors";
 import { queryKeys } from "@/lib/query/keys";
@@ -65,7 +66,7 @@ const KIND: Record<MilestoneKind, { icon: React.ComponentType<{ className?: stri
 export function TaskJourneyDialog({ item, open, onOpenChange }: { item: Item; open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="xl" className="flex max-h-[92vh] flex-col gap-0 overflow-hidden p-0" data-testid="task-journey">
+      <DialogContent size="lg" className="flex max-h-[86vh] flex-col gap-0 overflow-hidden p-0" data-testid="task-journey">
         {open && <JourneyBody item={item} />}
       </DialogContent>
     </Dialog>
@@ -100,24 +101,27 @@ function JourneyBody({ item }: { item: Item }) {
   const journey = React.useMemo(() => buildJourney(activity.data ?? [], { statuses, queueBoardName, now, assetCount }), [activity.data, statuses, queueBoardName, now, assetCount]);
   const loading = activity.isLoading || columns.isLoading || assets.isLoading;
 
+  // What the pointer is on: a status (in the bar) or a step, so the other side can light up what goes with it.
+  const [hover, setHover] = React.useState<HoverTarget>(null);
+
   return (
     <>
       <Header item={item} journey={journey} loading={loading} />
       <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
         {loading ? (
-          <div className="space-y-3 p-6">
-            <Skeleton className="h-20" />
-            <Skeleton className="h-10" />
-            {Array.from({ length: 4 }).map((_, i) => (
-              <Skeleton key={i} className="h-16" />
+          <div className="space-y-2 p-5">
+            <Skeleton className="h-2" />
+            <Skeleton className="h-4 w-2/3" />
+            {Array.from({ length: 5 }).map((_, i) => (
+              <Skeleton key={i} className="h-9" />
             ))}
           </div>
         ) : journey.milestones.length === 0 ? (
           <p className="p-10 text-center text-[13px] text-muted-foreground">Nothing recorded for this task yet.</p>
         ) : (
           <>
-            <StatusTime journey={journey} />
-            <Timeline journey={journey} now={now} />
+            <StatusTime journey={journey} hover={hover} onHover={setHover} />
+            <Timeline journey={journey} now={now} hover={hover} onHover={setHover} />
           </>
         )}
       </div>
@@ -127,31 +131,32 @@ function JourneyBody({ item }: { item: Item }) {
 
 // ---- header ------------------------------------------------------------------
 
+/** One line for who, what and when the journey began; the total on the right, while it runs or once it ended. */
 function Header({ item, journey, loading }: { item: Item; journey: Journey; loading: boolean }) {
   const lead = journey.booking
-    ? ["Booked via booking form", journey.booking.requesterName ? `by ${journey.booking.requesterName}` : null, journey.booking.department ? `for ${journey.booking.department}` : null].filter(Boolean).join(" ")
+    ? ["Booked", journey.booking.requesterName ? `by ${journey.booking.requesterName}` : null, journey.booking.department ? `for ${journey.booking.department}` : null].filter(Boolean).join(" ")
     : "Created";
   return (
-    <div className="flex shrink-0 flex-wrap items-end justify-between gap-x-6 gap-y-3 border-b border-border/70 px-6 pt-5 pb-4 pr-14">
+    <div className="flex shrink-0 items-start justify-between gap-4 border-b border-border/70 px-5 pt-4 pb-3 pr-14">
       <div className="min-w-0 flex-1">
-        <p className="flex items-center gap-1.5 text-[12px] font-medium text-muted-foreground">
+        <p className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
           <Route className="size-3.5 text-primary" /> Task journey
         </p>
-        <DialogTitle className="mt-1.5 flex min-w-0 items-center gap-2.5 text-[20px] leading-tight font-semibold tracking-tight">
-          {item.ticket && <span className="shrink-0 rounded-md bg-surface-strong px-1.5 py-0.5 font-mono text-[12px] font-medium text-muted-foreground">{item.ticket}</span>}
+        <DialogTitle className="mt-1 flex min-w-0 items-center gap-2 text-[16px] leading-tight font-semibold tracking-tight">
+          {item.ticket && <span className="shrink-0 rounded-md bg-surface-strong px-1.5 py-0.5 font-mono text-[11px] font-medium text-muted-foreground">{item.ticket}</span>}
           <span className="truncate">{item.name}</span>
         </DialogTitle>
-        <DialogDescription className="mt-1 text-[13px]">{loading || !journey.start ? " " : `${lead} · ${stamp(journey.start)}`}</DialogDescription>
+        <DialogDescription className="mt-0.5 truncate text-[12px]">{loading || !journey.start ? " " : `${lead} · ${stamp(journey.start)}`}</DialogDescription>
       </div>
       {!loading && journey.start && (
-        <div className="text-right" data-testid="journey-total">
-          <p className="text-[30px] leading-none font-semibold tracking-tight tabular">{formatSpan(journey.totalMs)}</p>
-          <p className="mt-1.5 inline-flex items-center gap-1.5 text-[12px] text-muted-foreground">
+        <div className="shrink-0 text-right" data-testid="journey-total">
+          <p className="text-[22px] leading-none font-semibold tracking-tight tabular">{formatSpan(journey.totalMs)}</p>
+          <p className="mt-1 inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
             {journey.ongoing ? (
               <>
-                <span className="relative flex size-2">
+                <span className="relative flex size-1.5">
                   <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
+                  <span className="relative inline-flex size-1.5 rounded-full bg-emerald-500" />
                 </span>
                 so far{journey.current ? ` · ${journey.current.name}` : ""}
               </>
@@ -169,87 +174,88 @@ function Header({ item, journey, loading }: { item: Item; journey: Journey; load
 
 // ---- time in each status ----------------------------------------------------------
 
+type HoverTarget = { status: string } | { step: number } | null;
+
 /**
- * How long the task spent in each status, as one bar: a segment per status,
- * longest first, its width its share of the whole. A segment wide enough
- * carries its label underneath; one too thin to label points to its label
- * with a line, each on a lane of its own so two slivers side by side never
- * write over each other. The status it is in now is striped and marked.
+ * How long the task spent in each status: one thin bar, a segment each,
+ * longest first, and the same as a row of names and times under it. Pointing
+ * at a status (in the bar or the row) says more about it and lights up the
+ * steps that moved the task into it; pointing at a step lights up its status.
  */
-function StatusTime({ journey }: { journey: Journey }) {
+function StatusTime({ journey, hover, onHover }: { journey: Journey; hover: HoverTarget; onHover: (target: HoverTarget) => void }) {
+  const visits = React.useMemo(() => statusVisits(journey), [journey]);
   if (journey.inStatus.length === 0) return null;
   const total = Math.max(1, journey.inStatus.reduce((sum, s) => sum + s.ms, 0));
   const current = journey.ongoing ? journey.current?.name.toLowerCase() : undefined;
   const ordered = [...journey.inStatus].sort((a, b) => b.ms - a.ms);
-  const segments = ordered.map((status, index) => {
-    const share = status.ms / total;
-    // Where it starts: the shares of the longer ones before it.
-    const start = ordered.slice(0, index).reduce((sum, s) => sum + s.ms / total, 0);
-    return { status, share, mid: start + share / 2, color: statusHex(status), now: current === status.name.toLowerCase() };
-  });
-  // Wide enough for a name and a time underneath; anything thinner gets a line.
-  const WIDE = 0.16;
-  const wide = segments.filter((s) => s.share >= WIDE);
-  const thin = segments.filter((s) => s.share < WIDE);
-  const BAR = 14;
-  const LABELS = BAR + 10;
-  const LANES = LABELS + (wide.length ? 42 : 0) + 6;
-  const LANE = 24;
-  const height = LANES + thin.length * LANE;
-  const percent = (share: number) => (share > 0 && share < 0.01 ? "<1%" : `${Math.round(share * 100)}%`);
+  const lit = hover && "status" in hover ? hover.status : hover && "step" in hover ? journey.milestones[hover.step]?.to?.name.toLowerCase() : undefined;
+  const percent = (ms: number) => (ms > 0 && ms / total < 0.01 ? "<1%" : `${Math.round((ms / total) * 100)}%`);
+
+  const card = (status: (typeof ordered)[number]) => {
+    const key = status.name.toLowerCase();
+    const seen = visits.get(key);
+    return (
+      <div className="grid gap-1.5" data-testid="journey-status-tip">
+        <StatusLabel name={status.name} color={statusHex(status)} now={current === key} />
+        <p className="text-[18px] leading-none font-semibold tabular">
+          {formatSpan(status.ms)} <span className="text-[12px] font-normal text-muted-foreground">{percent(status.ms)} of the time</span>
+        </p>
+        {seen && (
+          <p className="text-[12px] text-muted-foreground">
+            {seen.times === 1 ? `Entered once, ${stamp(seen.first)}` : `Entered ${seen.times} times, first ${stamp(seen.first)}, last ${stamp(seen.last)}`}
+          </p>
+        )}
+        {current === key && <p className="text-[12px] text-muted-foreground">Still in it now.</p>}
+      </div>
+    );
+  };
 
   return (
-    <section className="border-b border-border/70 px-6 py-5" data-testid="journey-status-time">
-      <div className="flex items-baseline justify-between gap-3">
-        <h3 className="text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Time in each status</h3>
-        <p className="text-2xs text-muted-foreground tabular">{formatSpan(total)} in total</p>
+    <section className="grid gap-2 border-b border-border/70 px-5 py-3" data-testid="journey-status-time" onMouseLeave={() => onHover(null)}>
+      <div className="flex h-2 gap-0.5 overflow-hidden rounded-full bg-surface-strong/80" aria-label="Time in each status">
+        {ordered.map((status) => {
+          const key = status.name.toLowerCase();
+          return (
+            <HoverCard key={status.name} openDelay={80} closeDelay={60}>
+              <HoverCardTrigger asChild>
+                <span
+                  className={cn("h-full cursor-default transition-opacity first:rounded-l-full last:rounded-r-full", current === key && "progress-stripes", lit && lit !== key && "opacity-30")}
+                  style={{ width: `${Math.max((status.ms / total) * 100, 0.8)}%`, background: statusHex(status) }}
+                  onMouseEnter={() => onHover({ status: key })}
+                  data-testid="journey-status-segment"
+                />
+              </HoverCardTrigger>
+              <HoverCardContent side="bottom" className="w-60 p-3">
+                {card(status)}
+              </HoverCardContent>
+            </HoverCard>
+          );
+        })}
       </div>
-      <div className="mt-3 rounded-xl border border-border/70 bg-card px-5 pt-5 pb-3 shadow-xs">
-        <div className="relative" style={{ height }}>
-          <div className="absolute inset-x-0 top-0 flex gap-px overflow-hidden rounded-full bg-surface-strong/80" style={{ height: BAR }}>
-            {segments.map((s) => (
-              <span
-                key={s.status.name}
-                className={cn("h-full first:rounded-l-full last:rounded-r-full", s.now && "progress-stripes")}
-                // A sliver still shows: a status held for seconds is still a status it was in.
-                style={{ width: `${Math.max(s.share * 100, 0.6)}%`, background: s.color }}
-                title={`${s.status.name}: ${formatSpan(s.status.ms)}`}
-                data-testid="journey-status-segment"
-              />
-            ))}
-          </div>
-
-          {wide.map((s) => (
-            <div key={s.status.name} className="absolute -translate-x-1/2 px-1 text-center" style={{ left: `${s.mid * 100}%`, top: LABELS, maxWidth: `${s.share * 100}%` }} data-testid="journey-status-row">
-              <StatusLabel name={s.status.name} color={s.color} now={s.now} />
-              <p className="mt-0.5 text-[12px] tabular">
-                <span className="font-semibold">{formatSpan(s.status.ms)}</span> <span className="text-muted-foreground">{percent(s.share)}</span>
-              </p>
-            </div>
-          ))}
-
-          {thin.map((s, lane) => {
-            const x = s.mid * 100;
-            const toLeft = x > 55;
-            const top = LANES + lane * LANE;
-            return (
-              <React.Fragment key={s.status.name}>
-                <span aria-hidden className="absolute w-px bg-muted-foreground/45" style={{ left: `${x}%`, top: BAR + 2, height: top + 9 - (BAR + 2) }} />
-                <span aria-hidden className="absolute size-1.5 -translate-x-1/2 rounded-full" style={{ left: `${x}%`, top: top + 6, background: s.color }} />
-                <div
-                  className="absolute flex items-center gap-2 whitespace-nowrap"
-                  style={{ top, ...(toLeft ? { right: `calc(${100 - x}% + 10px)` } : { left: `calc(${x}% + 10px)` }) }}
+      <div className="flex flex-wrap gap-x-3.5 gap-y-1">
+        {ordered.map((status) => {
+          const key = status.name.toLowerCase();
+          return (
+            <HoverCard key={status.name} openDelay={80} closeDelay={60}>
+              <HoverCardTrigger asChild>
+                <button
+                  type="button"
+                  className={cn("inline-flex items-center gap-1.5 rounded px-0.5 text-[11px] text-muted-foreground transition-opacity hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring", lit && lit !== key && "opacity-40")}
+                  onMouseEnter={() => onHover({ status: key })}
+                  onFocus={() => onHover({ status: key })}
                   data-testid="journey-status-row"
                 >
-                  <StatusLabel name={s.status.name} color={s.color} now={s.now} />
-                  <span className="text-[12px] tabular">
-                    <span className="font-semibold">{formatSpan(s.status.ms)}</span> <span className="text-muted-foreground">{percent(s.share)}</span>
-                  </span>
-                </div>
-              </React.Fragment>
-            );
-          })}
-        </div>
+                  <span aria-hidden className="size-1.5 rounded-full" style={{ background: statusHex(status) }} />
+                  {status.name} <b className="font-semibold text-foreground tabular">{formatSpan(status.ms)}</b>
+                  {current === key && <span className="rounded-full px-1 text-[9px] font-semibold uppercase" style={{ background: `${statusHex(status)}1f`, color: statusHex(status) }}>Now</span>}
+                </button>
+              </HoverCardTrigger>
+              <HoverCardContent side="bottom" className="w-60 p-3">
+                {card(status)}
+              </HoverCardContent>
+            </HoverCard>
+          );
+        })}
       </div>
     </section>
   );
@@ -268,119 +274,172 @@ function StatusLabel({ name, color, now }: { name: string; color: string; now: b
 
 // ---- the timeline --------------------------------------------------------------------
 
-function Timeline({ journey, now }: { journey: Journey; now: Date }) {
+/**
+ * One line a step, newest at the top: its day and time, a small disc on the
+ * rail, what happened (and to which status, by whom), and on the right how
+ * long after the step below it. Pointing at a step opens a card with the rest: the exact moment,
+ * who, the time from the start, and how long the task then stayed in the
+ * status it moved to.
+ */
+function Timeline({ journey, now, hover, onHover }: { journey: Journey; now: Date; hover: HoverTarget; onHover: (target: HoverTarget) => void }) {
   const ws = useWorkspace();
   const last = journey.milestones[journey.milestones.length - 1];
   const idle = last && journey.ongoing ? now.getTime() - new Date(last.at).getTime() : 0;
+  const litStatus = hover && "status" in hover ? hover.status : null;
   return (
-    <ol className="relative px-6 pt-5 pb-7" data-testid="journey-timeline">
-      {journey.milestones.map((m, index) => (
-        <React.Fragment key={m.id}>
-          {m.sincePrev !== null && <Gap ms={m.sincePrev} />}
-          <Step milestone={m} index={index} actor={ws.userById(m.actorId)} />
-        </React.Fragment>
-      ))}
+    <ol className="relative px-5 pt-3 pb-4" data-testid="journey-timeline" onMouseLeave={() => onHover(null)}>
+      {/* Newest first: where it stands now, then each step back to how it began. */}
       {journey.ongoing ? (
-        <>
-          <Gap ms={idle} live />
-          <Terminal
-            live
-            icon={Clock}
-            title="Still going"
-            detail={journey.current ? `${formatSpan(idle)} since the last milestone · currently ${journey.current.name}` : `${formatSpan(idle)} since the last milestone`}
-            index={journey.milestones.length}
-          />
-        </>
+        <Terminal live icon={Clock} title="Still going" detail={journey.current ? `${formatSpan(idle)} since the last step · ${journey.current.name}` : `${formatSpan(idle)} since the last step`} index={0} />
       ) : (
-        <Terminal icon={Flag} title="Journey complete" detail={`${formatSpan(journey.totalMs)} from ${journey.booking ? "booking" : "creation"} to archive`} index={journey.milestones.length} />
+        <Terminal icon={Flag} title="Journey complete" detail={`${formatSpan(journey.totalMs)} from ${journey.booking ? "booking" : "creation"} to archive`} index={0} />
       )}
+      {journey.milestones
+        .map((m, index) => ({ m, index }))
+        .reverse()
+        .map(({ m, index }, shown) => {
+          const dim = litStatus !== null && m.to?.name.toLowerCase() !== litStatus;
+          return <Step key={m.id} journey={journey} index={index} order={shown + 1} now={now} actor={ws.userById(m.actorId)} dim={dim} onHover={onHover} />;
+        })}
     </ol>
   );
 }
 
-/** The rail between two milestones, with how long passed along it. */
-function Gap({ ms, live }: { ms: number; live?: boolean }) {
-  return (
-    <li aria-hidden className="grid grid-cols-[5.5rem_2rem_1fr] gap-x-3">
-      <span />
-      <span className="relative flex justify-center">
-        <span className={cn("w-0.5 rounded-full", live ? "bg-[repeating-linear-gradient(to_bottom,var(--border)_0_4px,transparent_4px_8px)]" : "bg-border")} style={{ minHeight: "2.25rem" }} />
-      </span>
-      <span className="flex items-center">
-        <span className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-surface/60 px-2 py-0.5 text-[10px] font-medium text-muted-foreground tabular">
-          <Clock className="size-2.5" /> {formatSpan(ms)} {live ? "and counting" : "later"}
-        </span>
-      </span>
-    </li>
-  );
-}
+/** The rail and the row's columns, shared by every line of the timeline. */
+const ROW = "group/step relative grid grid-cols-[3.75rem_1.25rem_minmax(0,1fr)_auto] items-start gap-x-2.5 rounded-lg py-1.5 pr-1.5 before:absolute before:top-[1.6rem] before:-bottom-1.5 before:left-[calc(3.75rem+0.625rem+0.625rem-1px)] before:w-0.5 before:rounded-full before:bg-border last:before:hidden";
 
-function Step({ milestone: m, index, actor }: { milestone: Milestone; index: number; actor: ReturnType<ReturnType<typeof useWorkspace>["userById"]> }) {
+function Step({ journey, index, order, now, actor, dim, onHover }: { journey: Journey; index: number; order: number; now: Date; actor: ReturnType<ReturnType<typeof useWorkspace>["userById"]>; dim: boolean; onHover: (target: HoverTarget) => void }) {
+  const m = journey.milestones[index]!;
   const kind = KIND[m.kind];
   const color = m.kind === "status" && m.to ? statusHex(m.to) : kind.color;
   const Icon = kind.icon;
-  const major = m.kind === "booked" || m.kind === "allocated" || m.kind === "done" || m.kind === "assets-complete" || m.kind === "archived";
+  const stay = stayAfter(journey, index, now);
   return (
-    <li className="grid grid-cols-[5.5rem_2rem_1fr] gap-x-3 animate-in fade-in-0 slide-in-from-bottom-2 fill-mode-both duration-500" style={{ animationDelay: `${Math.min(index, 12) * 55}ms` }} data-testid="journey-step" data-kind={m.kind}>
-      <div className="pt-2.5 text-right">
-        <p className="text-[12px] font-medium tabular">{dayLabel(m.at)}</p>
-        <p className="text-2xs text-muted-foreground tabular">{format(new Date(m.at), "HH:mm")}</p>
-      </div>
-      <div className="flex justify-center pt-1.5">
-        <span className={cn("relative z-10 flex items-center justify-center rounded-full text-white shadow-sm", major ? "size-8" : "size-7")} style={{ background: color, boxShadow: `0 0 0 4px var(--card), 0 0 0 5px ${color}40${major ? `, 0 6px 18px -4px ${color}90` : ""}` }}>
-          <Icon className={major ? "size-4" : "size-3.5"} />
-        </span>
-      </div>
-      <div className={cn("min-w-0 rounded-xl border bg-card px-3.5 py-2.5 shadow-xs", major ? "border-border" : "border-border/60")} style={major ? { backgroundImage: `linear-gradient(135deg, ${color}14, transparent 60%)` } : undefined}>
-        <div className="flex flex-wrap items-baseline gap-x-2">
-          <p className={cn("text-[13px] font-semibold", major && "text-[14px]")}>{m.title}</p>
-          {m.detail && <p className="min-w-0 truncate text-[12px] text-muted-foreground">{m.detail}</p>}
+    <HoverCard openDelay={120} closeDelay={60}>
+      <HoverCardTrigger asChild>
+        <li
+          tabIndex={0}
+          className={cn(ROW, "animate-in fade-in-0 slide-in-from-bottom-1 fill-mode-both cursor-default outline-none transition-[opacity,background-color] duration-300 hover:bg-surface-strong/50 focus-visible:bg-surface-strong/50", dim && "opacity-35")}
+          style={{ animationDelay: `${Math.min(order, 12) * 35}ms` }}
+          onMouseEnter={() => onHover({ step: index })}
+          onFocus={() => onHover({ step: index })}
+          data-testid="journey-step"
+          data-kind={m.kind}
+        >
+          <span className="pt-px text-right text-[11px] leading-tight text-muted-foreground tabular">
+            <b className="block font-semibold text-foreground">{dayLabel(m.at)}</b>
+            {format(new Date(m.at), "HH:mm")}
+          </span>
+          <span className="relative z-10 mt-0.5 flex size-5 items-center justify-center rounded-full text-white shadow-sm" style={{ background: color, boxShadow: "0 0 0 3px var(--popover)" }}>
+            <Icon className="size-3" />
+          </span>
+          <div className="min-w-0 text-[13px]">
+            <p className="truncate font-semibold">
+              {m.title}
+              {m.detail && <span className="font-normal text-muted-foreground"> · {m.detail}</span>}
+            </p>
+            <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] text-muted-foreground">
+              {m.from && <StatusChip status={m.from} faded />}
+              {m.from && m.to && <MoveRight className="size-3" />}
+              {m.to && <StatusChip status={m.to} />}
+              {m.progress && m.progress.total > 0 && (
+                <span className="inline-flex items-center gap-1.5">
+                  <span aria-hidden className="h-1 w-14 overflow-hidden rounded-full bg-surface-strong">
+                    <span className="block h-full rounded-full" style={{ width: `${Math.round((m.progress.done / m.progress.total) * 100)}%`, background: color }} />
+                  </span>
+                  <span className="tabular">
+                    {m.progress.done} of {m.progress.total}
+                  </span>
+                </span>
+              )}
+              {actor && (
+                <span className="inline-flex min-w-0 items-center gap-1">
+                  <UserAvatar user={actor} size="xs" />
+                  <span className="truncate">{actor.displayName}</span>
+                </span>
+              )}
+            </div>
+          </div>
+          <span className="pt-px text-[11px] whitespace-nowrap text-muted-foreground tabular">{m.sincePrev === null ? "Start" : `+${formatSpan(m.sincePrev)}`}</span>
+        </li>
+      </HoverCardTrigger>
+      <HoverCardContent side="right" align="start" className="w-72 p-0" data-testid="journey-step-card">
+        <div className="flex items-start gap-2.5 border-b border-border/70 p-3">
+          <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full text-white" style={{ background: color }}>
+            <Icon className="size-3.5" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-[13px] font-semibold">{m.title}</p>
+            {m.detail && <p className="text-[12px] text-muted-foreground">{m.detail}</p>}
+            <p className="mt-0.5 text-[11px] text-muted-foreground tabular">{format(new Date(m.at), "EEEE d MMMM yyyy, HH:mm")}</p>
+          </div>
         </div>
-        {(m.from || m.to) && (
-          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-            {m.from && <StatusChip status={m.from} faded />}
-            {m.from && m.to && <MoveRight className="size-3 text-muted-foreground" />}
-            {m.to && <StatusChip status={m.to} />}
-          </div>
-        )}
-        {m.progress && m.progress.total > 0 && (
-          <div className="mt-2 flex items-center gap-2">
-            <span aria-hidden className="h-1.5 w-28 overflow-hidden rounded-full bg-surface-strong">
-              <span className="block h-full rounded-full" style={{ width: `${Math.round((m.progress.done / m.progress.total) * 100)}%`, background: color }} />
-            </span>
-            <span className="text-2xs text-muted-foreground tabular">
-              {m.progress.done} of {m.progress.total} delivered
-            </span>
-          </div>
-        )}
-        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-2xs text-muted-foreground">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 p-3 text-[12px]">
           {actor && (
-            <span className="inline-flex items-center gap-1.5">
-              <UserAvatar user={actor} size="xs" />
-              {actor.displayName}
-            </span>
+            <>
+              <dt className="text-muted-foreground">By</dt>
+              <dd className="flex min-w-0 items-center gap-1.5">
+                <UserAvatar user={actor} size="xs" />
+                <span className="truncate">{actor.displayName}</span>
+              </dd>
+            </>
           )}
-          <span className="tabular">{m.sinceStart === 0 ? "Start" : `+${formatSpan(m.sinceStart)} from start`}</span>
-        </div>
-      </div>
-    </li>
+          {(m.from || m.to) && (
+            <>
+              <dt className="text-muted-foreground">Status</dt>
+              <dd className="flex flex-wrap items-center gap-1.5">
+                {m.from && <StatusChip status={m.from} faded />}
+                {m.from && m.to && <MoveRight className="size-3 text-muted-foreground" />}
+                {m.to && <StatusChip status={m.to} />}
+              </dd>
+            </>
+          )}
+          {stay && m.to && (
+            <>
+              <dt className="text-muted-foreground">Stayed</dt>
+              <dd className="tabular">
+                {formatSpan(stay.ms)} in {m.to.name}
+                {stay.open ? ", so far" : ""}
+              </dd>
+            </>
+          )}
+          {m.progress && m.progress.total > 0 && (
+            <>
+              <dt className="text-muted-foreground">Assets</dt>
+              <dd className="tabular">
+                {m.progress.done} of {m.progress.total} delivered
+              </dd>
+            </>
+          )}
+          <dt className="text-muted-foreground">From start</dt>
+          <dd className="tabular">{m.sinceStart === 0 ? "The start" : formatSpan(m.sinceStart)}</dd>
+          {m.sincePrev !== null && (
+            <>
+              <dt className="text-muted-foreground">After</dt>
+              <dd className="tabular">
+                {formatSpan(m.sincePrev)} after the step before
+              </dd>
+            </>
+          )}
+        </dl>
+      </HoverCardContent>
+    </HoverCard>
   );
 }
 
 function Terminal({ icon: Icon, title, detail, live, index }: { icon: React.ComponentType<{ className?: string }>; title: string; detail: string; live?: boolean; index: number }) {
   return (
-    <li className="grid grid-cols-[5.5rem_2rem_1fr] gap-x-3 animate-in fade-in-0 slide-in-from-bottom-2 fill-mode-both duration-500" style={{ animationDelay: `${Math.min(index, 12) * 55}ms` }} data-testid="journey-end">
-      <div className="pt-2 text-right text-[12px] font-medium text-muted-foreground">{live ? "Now" : ""}</div>
-      <div className="flex justify-center pt-1">
-        <span className={cn("relative flex size-8 items-center justify-center rounded-full", live ? "bg-emerald-500 text-white" : "bg-foreground text-background")} style={{ boxShadow: "0 0 0 4px var(--card)" }}>
-          {live && <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-40" />}
-          <Icon className="relative size-4" />
-        </span>
-      </div>
-      <div className="pt-1.5">
-        <p className="text-[14px] font-semibold">{title}</p>
+    <li className={cn(ROW, "animate-in fade-in-0 fill-mode-both")} style={{ animationDelay: `${Math.min(index, 12) * 35}ms` }} data-testid="journey-end">
+      <span className="pt-px text-right text-[11px] font-semibold text-muted-foreground">{live ? "Now" : ""}</span>
+      <span className={cn("relative z-10 mt-0.5 flex size-5 items-center justify-center rounded-full", live ? "bg-emerald-500 text-white" : "bg-foreground text-background")} style={{ boxShadow: "0 0 0 3px var(--popover)" }}>
+        {live && <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-40" />}
+        <Icon className="relative size-3" />
+      </span>
+      <div className="min-w-0 text-[13px]">
+        <p className="font-semibold">{title}</p>
         <p className="text-[12px] text-muted-foreground">{detail}</p>
       </div>
+      <span />
     </li>
   );
 }
