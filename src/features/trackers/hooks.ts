@@ -193,7 +193,7 @@ export function useSheetAssetMutations() {
   /** Section or channel labels typed as rows, made into bands. */
   const bandRows = useMutation({
     mutationFn: ({ sheetId, rowIds }: { sheetId: string; trackerId: string; rowIds: string[] }) => services.trackers.bandRows(sheetId, rowIds, user.id),
-    onError: fail("Could not make those rows bands"),
+    onError: fail("Could not make those rows headings"),
     onSettled: (_data, _error, { trackerId }) => settle(trackerId),
   });
   /** A column made to fit a part: the cells it cannot read cleared, its type changed when that cannot hold the part. */

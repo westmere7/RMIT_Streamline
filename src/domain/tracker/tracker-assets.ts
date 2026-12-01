@@ -353,7 +353,7 @@ export function sheetLineCells(
   for (const [key, raw] of Object.entries(patch)) {
     if (raw === undefined) continue;
     if (key === "position") return { cells: [], refused: "Lines from a sheet keep the sheet's order. Move the rows there." };
-    if (!(key in SHEET_LINE_FIELD_LABELS)) return { cells: [], refused: "Bands come from the sheet. Change them there." };
+    if (!(key in SHEET_LINE_FIELD_LABELS)) return { cells: [], refused: "Headings come from the sheet. Change them there." };
     const field = key as SheetLineField;
     const several = (field === "notes" && specColumnIds(mapping).length > 1) || (field === "links" && mapping.links.length > 1);
     if (several) return { cells: [], refused: `The ${SHEET_LINE_FIELD_LABELS[field]} comes from several columns of the sheet. Change it there.` };
@@ -540,9 +540,12 @@ export function sheetAssetLines(sheet: Pick<TrackerSheet, "columns" | "rows">, m
   let band: { id: string; name: string } | null = null;
   for (const row of sheet.rows) {
     if (row.kind === "data" && ignored.has(row.id)) continue;
+    // A subheading shows in the sheet only: the rows under it stay in the heading's group.
+    if (row.kind === "subsection") continue;
     if (row.kind !== "data") {
+      // A heading names the group of the rows under it, down to the next heading.
       // item_assets.block_name holds 200 characters; longer would fail the whole sync.
-      band = { id: asUuid(row.id), name: (row.label?.trim() || (row.kind === "section" ? "Phase" : "Channel")).slice(0, 200) };
+      band = { id: asUuid(row.id), name: (row.label?.trim() || "Heading").slice(0, 200) };
       continue;
     }
     const cell = (c: TrackerColumn | null) => (c ? row.cells[c.id] : undefined);

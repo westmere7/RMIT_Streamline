@@ -34,7 +34,7 @@ describe("a sheet as assets", () => {
     expect(m.links).toEqual(["c-link"]);
   });
 
-  it("turns rows into lines: bands as blocks, blank rows skipped, values filling empty cells", () => {
+  it("turns rows into lines: headings as blocks, subheadings passed over, blank rows skipped, values filling empty cells", () => {
     const mapping = { ...suggestAssetMapping({ columns: COLUMNS }), pic: { columnId: "c-pic", value: ["u-jane"] }, due: { columnId: "c-due", value: "2026-11-30" }, quantity: { columnId: "c-qty", value: 1 } };
     const rows = [
       band("b1", "Phase 1"),
@@ -53,8 +53,8 @@ describe("a sheet as assets", () => {
     expect(asUuid("b1")).not.toBe(asUuid("b2"));
     expect(lines[0]!.links).toEqual([{ id: "col-c-link", label: "Final artwork", url: "https://x.test/a", icon: "link" }]);
     expect(lines[1]).toMatchObject({ name: "Banner A", assetType: null, quantity: 1, assigneeIds: ["u-jane"], dueDate: "2026-11-30", done: false });
-    // A row with only a type is named by it.
-    expect(lines[2]).toMatchObject({ name: "Banner", assetType: "Banner", blockId: asUuid("b2"), blockName: "Channel: Web", done: false });
+    // A row with only a type is named by it; a subheading above it is a title in the sheet, not a group.
+    expect(lines[2]).toMatchObject({ name: "Banner", assetType: "Banner", blockId: asUuid("b1"), blockName: "Phase 1", done: false });
   });
 
   it("reads people from a text column by name, first name or email", () => {

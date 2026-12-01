@@ -410,8 +410,8 @@ export class TrackerService {
         bandIds.filter((id) => {
           const at = rows.findIndex((r) => r.id === id);
           if (at === -1) return false;
-          const next = rows.findIndex((r, i) => i > at && r.kind !== "data");
-          return rows.slice(at + 1, next === -1 ? rows.length : next).every((r) => Object.keys(r.cells).length === 0);
+          const next = rows.findIndex((r, i) => i > at && r.kind === "section");
+          return rows.slice(at + 1, next === -1 ? rows.length : next).every((r) => r.kind === "data" && Object.keys(r.cells).length === 0);
         }),
       );
       const result = await this.saveSheetDraft(sheetId, { rows: rows.filter((r) => !empty.has(r.id)) }, sheet.updatedAt, actorId);
@@ -510,7 +510,8 @@ export class TrackerService {
         for (let i = from; i < to; i++) if (filled(rows[i]!)) at = i;
         return at;
       };
-      const firstBand = rows.findIndex((r) => r.kind !== "data");
+      // Groups are headings; a subheading is only a title in the sheet.
+      const firstBand = rows.findIndex((r) => r.kind === "section");
       const loose = lines.filter((l) => !l.blockName).map(rowFor);
       const bandIds: EntityId[] = [];
       if (loose.length) {
@@ -520,9 +521,9 @@ export class TrackerService {
       const blocks = [...new Set(lines.map((l) => l.blockName).filter((b): b is string => !!b))];
       for (const block of blocks) {
         const blockRows = lines.filter((l) => l.blockName === block).map(rowFor);
-        const band = rows.findIndex((r) => r.kind !== "data" && (r.label ?? "").trim().toLowerCase() === block.trim().toLowerCase());
+        const band = rows.findIndex((r) => r.kind === "section" && (r.label ?? "").trim().toLowerCase() === block.trim().toLowerCase());
         if (band !== -1) {
-          const next = rows.findIndex((r, i) => i > band && r.kind !== "data");
+          const next = rows.findIndex((r, i) => i > band && r.kind === "section");
           const end = next === -1 ? rows.length : next;
           rows.splice(Math.max(band, lastFilled(band + 1, end)) + 1, 0, ...blockRows);
         } else {

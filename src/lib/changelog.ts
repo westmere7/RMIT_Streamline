@@ -18,6 +18,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.185.0",
+    date: "2026-12-01",
+    title: "Headings and subheadings in sheets",
+    changes: [
+      "Phase and channel bands are now Heading and Subheading rows.",
+      "A heading names a group of assets in the task's Assets tab. A subheading shows in the sheet only: the rows under it stay in the heading's group.",
+      "The Row type button says what the picked rows are (Data row, Heading, Subheading or Mixed rows); its menu ticks it and says what each type does.",
+    ],
+  },
+  {
     version: "0.184.0",
     date: "2026-12-01",
     title: "Value bar for several cells",

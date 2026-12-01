@@ -114,7 +114,7 @@ describe("cell value bar: one cell", () => {
   it("renames a band row", async () => {
     const { onLabel, onWrite } = bar({ band: { id: "s1", kind: "section", label: "Display", cells: {} } });
     expect(screen.getByTestId("cell-value-bar")).toHaveAttribute("data-type", "band");
-    const input = screen.getByLabelText("Band name");
+    const input = screen.getByLabelText("Heading");
     await userEvent.clear(input);
     await userEvent.type(input, "Social{Enter}");
     expect(onLabel).toHaveBeenCalledWith("s1", "Social");

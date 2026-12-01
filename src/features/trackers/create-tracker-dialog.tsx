@@ -126,7 +126,7 @@ function CreateTrackerForm({ defaultTeamId, onClose }: { defaultTeamId?: string 
               if (!file) fileRef.current?.click();
             }}
             title="Import .xlsx"
-            hint={file ? file.name : "One sheet per worksheet; dropdowns and bands are recognised."}
+            hint={file ? file.name : "One sheet per worksheet; dropdowns and headings are recognised."}
           />
         </div>
         <input

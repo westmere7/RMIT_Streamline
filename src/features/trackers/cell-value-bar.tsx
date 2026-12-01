@@ -30,13 +30,13 @@ export interface CellValueBarProps {
   address: string | null;
   /** The selection's data cells (band rows left out). */
   cells: BarCell[];
-  /** The band row picked, when a band and nothing else is picked. */
+  /** The heading row picked, when a heading and nothing else is picked. */
   band: TrackerRow | null;
   canEdit: boolean;
   users: User[];
   /** Writes the same value to every target, as the cell editor would, in one go. */
   onWrite: (targets: CellTarget[], raw: string) => void;
-  /** Renames a band row. */
+  /** Renames a heading row. */
   onLabel: (rowId: string, label: string) => void;
   /** Adds an option to these dropdown columns. */
   onAddOption: (columnIds: string[], option: string) => void;
@@ -93,7 +93,7 @@ export function CellValueBar({ address, cells, band, canEdit, users, onWrite: wr
   let kind = "";
   if (cells.length === 0 && band) {
     kind = "band";
-    field = <TextValue key={key} value={band.label ?? ""} label="Band name" editable={canEdit} onWrite={(label) => onLabel(band.id, label)} onDone={onDone} />;
+    field = <TextValue key={key} value={band.label ?? ""} label={band.kind === "subsection" ? "Subheading" : "Heading"} editable={canEdit} onWrite={(label) => onLabel(band.id, label)} onDone={onDone} />;
   } else if (cells.length === 0) field = <span className="px-2 text-[13px] text-muted-foreground/70">Pick a cell</span>;
   else if (!column) {
     kind = "mixed";
@@ -119,7 +119,7 @@ export function CellValueBar({ address, cells, band, canEdit, users, onWrite: wr
     else field = <TextValue key={key} value={value === null || mixed ? "" : String(value)} placeholder={mixed ? MULTIPLE : undefined} label={column.name} multiline={column.type === "longText"} numeric={column.type === "number"} editable={editable} onWrite={onWrite} onDone={onDone} />;
   }
 
-  const label = cells.length === 0 && band ? "Band" : column ? (many ? `${column.name} · ${cells.length} cells` : column.name) : many ? `${cells.length} cells` : null;
+  const label = cells.length === 0 && band ? (band.kind === "subsection" ? "Subheading" : "Heading") : column ? (many ? `${column.name} · ${cells.length} cells` : column.name) : many ? `${cells.length} cells` : null;
   return (
     <div className="flex min-h-12 items-center gap-3 border-b bg-surface/50 px-3 py-1.5">
       {/* The cells' value: on a phone the row editor does this, so only the search stays. */}

@@ -809,12 +809,15 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
   const barBand = active && barCells.length === 0 && rows[active.row]?.kind !== "data" ? (rows[active.row] ?? null) : null;
   const cellName = (address: CellAddress) => `${columnLetter(address.col)}${(sourceOf(address.row) ?? address.row) + 1}`;
   const barAddress = !range ? null : range.top === range.bottom && range.left === range.right ? cellName({ row: range.top, col: range.left }) : `${cellName({ row: range.top, col: range.left })}:${cellName({ row: range.bottom, col: range.right })}`;
+  // The types of the picked rows, each once, for the Row type button.
+  const pickedKinds: TrackerRowKind[] = range ? [...new Set(rows.slice(range.top, range.bottom + 1).map((r) => r.kind))] : [];
   const activeDataRow = active ? (rows[active.row]?.kind === "data" ? rows[active.row]! : null) : null;
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <GridToolbar
         canEdit={canEdit}
+        rowKinds={pickedKinds}
         hasSelection={!!range}
         activeCol={active?.col ?? null}
         frozen={frozen}
@@ -1042,6 +1045,29 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
 }
 
 type EditMove = "down" | "up" | "right" | "left" | "none";
+
+/**
+ * What each kind of row is called, and what it does to a task's assets when
+ * the sheet holds them: a data row is an asset, a heading names the group of
+ * the rows under it, a subheading is a title in the sheet only.
+ */
+export const ROW_KIND_LABELS: Record<TrackerRowKind, string> = { data: "Data row", section: "Heading", subsection: "Subheading" };
+export const ROW_KIND_HINTS: Record<TrackerRowKind, string> = { data: "An asset in the Assets tab", section: "Names a group in the Assets tab", subsection: "Shows in the sheet only" };
+
+/** A row type in a menu: its name, and under it what it does in the Assets tab. */
+function RowKindText({ kind, label }: { kind: TrackerRowKind; label?: string }) {
+  return (
+    <span className="flex min-w-0 flex-col">
+      <span>{label ?? ROW_KIND_LABELS[kind]}</span>
+      <span className="text-2xs text-muted-foreground" data-testid="row-kind-hint">
+        {ROW_KIND_HINTS[kind]}
+      </span>
+    </span>
+  );
+}
+const ROW_KINDS: TrackerRowKind[] = ["data", "section", "subsection"];
+/** The Row type button's word for the picked rows. */
+const rowKindsLabel = (kinds: readonly TrackerRowKind[]) => (kinds.length === 1 ? ROW_KIND_LABELS[kinds[0]!] : kinds.length > 1 ? "Mixed rows" : "Row type");
 
 /** Excel's status-bar habit: count, sum and average of what is selected. */
 function SelectionStats({ sheet, rows, left, right }: { sheet: TrackerSheet; rows: TrackerRow[]; left: number; right: number }) {
@@ -1641,19 +1667,22 @@ const GridRow = React.memo(function GridRow({
         <ContextMenuSub>
           <ContextMenuSubTrigger>Row type</ContextMenuSubTrigger>
           <ContextMenuSubContent>
-            <ContextMenuItem onSelect={() => rowMenu.setKind("data")}>
-              <Check className={cn("size-3.5", row.kind === "data" ? "opacity-100" : "opacity-0")} /> Data row
-            </ContextMenuItem>
-            <ContextMenuItem onSelect={() => rowMenu.setKind("section")}>
-              <Check className={cn("size-3.5", row.kind === "section" ? "opacity-100" : "opacity-0")} /> Phase band
-            </ContextMenuItem>
-            <ContextMenuItem onSelect={() => rowMenu.setKind("subsection")}>
-              <Check className={cn("size-3.5", row.kind === "subsection" ? "opacity-100" : "opacity-0")} /> Channel band
-            </ContextMenuItem>
+            {ROW_KINDS.map((kind) => (
+              <ContextMenuItem key={kind} onSelect={() => rowMenu.setKind(kind)} className="items-start">
+                <Check className={cn("mt-0.5 size-3.5", row.kind === kind ? "opacity-100" : "opacity-0")} />
+                <RowKindText kind={kind} />
+              </ContextMenuItem>
+            ))}
           </ContextMenuSubContent>
         </ContextMenuSub>
-        <ContextMenuItem onSelect={() => rowMenu.insertSection("section")}>Insert phase band above</ContextMenuItem>
-        <ContextMenuItem onSelect={() => rowMenu.insertSection("subsection")}>Insert channel band above</ContextMenuItem>
+        <ContextMenuItem onSelect={() => rowMenu.insertSection("section")} className="items-start">
+          <span className="size-3.5" />
+          <RowKindText kind="section" label="Insert heading above" />
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={() => rowMenu.insertSection("subsection")} className="items-start">
+          <span className="size-3.5" />
+          <RowKindText kind="subsection" label="Insert subheading above" />
+        </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem variant="destructive" onSelect={rowMenu.remove}>
           <Trash2 /> Delete row{n > 1 ? "s" : ""}
@@ -1708,11 +1737,11 @@ function SectionCell({
             e.stopPropagation();
           }}
           onMouseDown={(e) => e.stopPropagation()}
-          aria-label="Band label"
+          aria-label={ROW_KIND_LABELS[row.kind]}
           className="h-6 w-80 max-w-full rounded bg-white/90 px-1.5 text-[13px] text-foreground outline-none"
         />
       ) : (
-        <span className="block max-w-[60vw] truncate">{row.label || (canEdit ? "Double-click to name this band" : "")}</span>
+        <span className="block max-w-[60vw] truncate">{row.label || (canEdit ? `Double-click to name this ${ROW_KIND_LABELS[row.kind].toLowerCase()}` : "")}</span>
       )}
     </td>
   );
@@ -1926,6 +1955,8 @@ interface GridToolbarProps {
   onView: (patch: Partial<TrackerViewSettings>) => void;
   onUndo: () => void;
   onRedo: () => void;
+  /** The types of the picked rows, each once: shown on the Row type button and ticked in its menu. */
+  rowKinds: TrackerRowKind[];
   actions: {
     insertRow: () => void;
     insertColumn: () => void;
@@ -1948,7 +1979,7 @@ interface GridToolbarProps {
 }
 
 /** Editing actions and view settings, Excel-ribbon style but small. */
-function GridToolbar({ canEdit, hasSelection, activeCol, frozen, view, onView, onUndo, onRedo, actions, format, formatting, onEditRow }: GridToolbarProps) {
+function GridToolbar({ canEdit, hasSelection, activeCol, frozen, view, onView, onUndo, onRedo, rowKinds, actions, format, formatting, onEditRow }: GridToolbarProps) {
   const frozenHere = activeCol !== null && frozen === activeCol + 1;
   const isMobile = useIsMobile();
   return (
@@ -2011,14 +2042,18 @@ function GridToolbar({ canEdit, hasSelection, activeCol, frozen, view, onView, o
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm" disabled={!hasSelection}>
-                <PanelTop /> Row type <ChevronDown className="size-3 opacity-60" />
+              {/* Says what the picked rows are: one type, or Mixed rows. */}
+              <Button variant="ghost" size="sm" disabled={!hasSelection} aria-label={`Row type: ${rowKindsLabel(rowKinds)}`} data-testid="row-type-button">
+                <PanelTop /> {rowKinds.length ? rowKindsLabel(rowKinds) : "Row type"} <ChevronDown className="size-3 opacity-60" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-44">
-              <DropdownMenuItem onSelect={() => actions.setKind("data")}>Data row</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => actions.setKind("section")}>Phase band</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => actions.setKind("subsection")}>Channel band</DropdownMenuItem>
+            <DropdownMenuContent align="start" className="w-60" data-testid="row-type-menu">
+              {ROW_KINDS.map((kind) => (
+                <DropdownMenuItem key={kind} onSelect={() => actions.setKind(kind)} className="items-start" data-testid={`row-type-${kind}`} data-current={rowKinds.includes(kind) || undefined}>
+                  <Check className={cn("mt-0.5 size-3.5", rowKinds.includes(kind) ? "opacity-100" : "opacity-0")} />
+                  <RowKindText kind={kind} />
+                </DropdownMenuItem>
+              ))}
             </DropdownMenuContent>
           </DropdownMenu>
           <ToolButton label={frozenHere ? "Unfreeze columns" : "Freeze columns up to the active one"} onClick={actions.freeze} disabled={activeCol === null} pressed={frozenHere}>

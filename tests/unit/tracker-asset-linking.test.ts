@@ -247,13 +247,14 @@ describe("sheetAssetLines", () => {
   const mapping = mapWith({ name: "n", type: { columnId: "t", value: null }, quantity: { columnId: "q", value: null }, pic: { columnId: "p", value: null }, due: { columnId: "d", value: null }, done: { columnId: "s", values: [] } });
   const lines = (rows: TrackerRow[], m: TrackerAssetMapping = mapping, people: AssetPerson[] = PEOPLE) => sheetAssetLines({ columns, rows }, m, people);
 
-  it("turns bands into blocks with stable uuids, default names for blank bands, and rows before a band into no block", () => {
+  it("turns headings into blocks with stable uuids, default names for blank ones, rows before a heading into no block, and passes over subheadings", () => {
     const out = lines([data("r0", { n: "Loose" }), band("b1", "  Phase 1  "), data("r1", { n: "A" }), band("b2", "", "subsection"), data("r2", { n: "B" }), band("b3", "   "), data("r3", { n: "C" })]);
     expect(out.map((l) => [l.rowId, l.blockId, l.blockName])).toEqual([
       ["r0", null, null],
       ["r1", asUuid("b1"), "Phase 1"],
-      ["r2", asUuid("b2"), "Channel"],
-      ["r3", asUuid("b3"), "Phase"],
+      // A subheading shows in the sheet only: B stays in Phase 1's group.
+      ["r2", asUuid("b1"), "Phase 1"],
+      ["r3", asUuid("b3"), "Heading"],
     ]);
     expect(out.map((l) => l.position)).toEqual([0, 1, 2, 3]);
   });
@@ -439,7 +440,7 @@ describe("sheetLineColumns and sheetLineCells (pure)", () => {
   it("refuses the whole patch when any one part cannot be written, so nothing half-applies", () => {
     const m = mapWith({ name: "n" });
     expect(sheetLineCells({ columns }, m, { name: "X", dueDate: "2026-01-01" })).toEqual({ cells: [], refused: "No column in the sheet gives the due date. Choose one in its asset settings." });
-    expect(sheetLineCells({ columns }, m, { name: "X", blockName: "Other" }).refused).toBe("Bands come from the sheet. Change them there.");
+    expect(sheetLineCells({ columns }, m, { name: "X", blockName: "Other" }).refused).toBe("Headings come from the sheet. Change them there.");
     // A mapped column that has since been deleted is refused too.
     expect(sheetLineCells({ columns }, mapWith({ name: "gone" }), { name: "X" }).refused).toMatch(/No column in the sheet gives the name/);
     // A list as Done with no finished choice cannot be ticked.
@@ -840,7 +841,7 @@ describe("a linked sheet, through real saves", () => {
       await expect(edit("r1", { links: [] })).rejects.toThrow("The link comes from several columns of the sheet. Change it there.");
       await expect(edit("r1", { dueDate: "2030-01-01" })).rejects.toThrow("No column in the sheet gives the due date. Choose one in its asset settings.");
       await expect(edit("r1", { completedAt: "2030-01-01T00:00:00Z" })).rejects.toThrow(/done mark/);
-      await expect(edit("r1", { name: "Kept?", blockName: "Elsewhere" })).rejects.toThrow("Bands come from the sheet. Change them there.");
+      await expect(edit("r1", { name: "Kept?", blockName: "Elsewhere" })).rejects.toThrow("Headings come from the sheet. Change them there.");
       // Reordering a sheet line on the task is refused with its own message.
       await expect(edit("r1", { position: 3 })).rejects.toThrow("Lines from a sheet keep the sheet's order. Move the rows there.");
       expect((await current()).updatedAt).toBe(before.updatedAt);

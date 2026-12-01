@@ -637,7 +637,7 @@ function TaskAssetsForm({ sheet, presetItem, initialMapping, afterLink, onClose 
               <span className="min-w-0">
                 {nonAssetSummary(detected)}
                 <span className="block text-2xs text-muted-foreground">
-                  {handleDetected ? "Sections become bands; headers and totals are left out of the assets and stay in the sheet." : "They are read as assets like any other row."}
+                  {handleDetected ? "Sections become headings; headers and totals are left out of the assets and stay in the sheet." : "They are read as assets like any other row."}
                 </span>
               </span>
               <Switch checked={handleDetected} onCheckedChange={setHandleDetected} aria-label="Deal with rows that are not assets" data-testid="task-assets-nonasset-switch" />
@@ -1039,11 +1039,11 @@ function ColumnPickerBody({ request, sheet, mapping, bandIds, onClose }: { reque
   );
 }
 
-/** "2 rows left out, 1 becomes a band · 3 marked by hand" */
+/** "2 rows left out, 1 becomes a heading · 3 marked by hand" */
 function rowsSummary(plan: { bandIds: readonly string[]; ignoreRows: readonly string[] }, byHand: number): string {
   const parts: string[] = [];
   if (plan.ignoreRows.length) parts.push(`${plan.ignoreRows.length} ${plan.ignoreRows.length === 1 ? "row" : "rows"} left out`);
-  if (plan.bandIds.length) parts.push(`${plan.bandIds.length} ${plan.bandIds.length === 1 ? "becomes a band" : "become bands"}`);
+  if (plan.bandIds.length) parts.push(`${plan.bandIds.length} ${plan.bandIds.length === 1 ? "becomes a heading" : "become headings"}`);
   const text = parts.length ? parts.join(", ") : "Every row is an asset";
   return byHand ? `${text} · ${byHand} marked by hand` : text;
 }
@@ -1126,7 +1126,7 @@ function RowMarkBody({
     <>
       <DialogHeader>
         <DialogTitle>Mark rows</DialogTitle>
-        <DialogDescription>Rows left out stay in the sheet. A band groups the rows under it.</DialogDescription>
+        <DialogDescription>Rows left out stay in the sheet. A heading groups the rows under it.</DialogDescription>
       </DialogHeader>
       <div className="flex min-h-8 flex-wrap items-center gap-2 text-xs" data-testid="row-mark-actions">
         {selected.size > 0 ? (
@@ -1158,7 +1158,7 @@ function RowMarkBody({
             >
               <span>
                 <Button type="button" size="sm" variant="outline" disabled={!bandable} onClick={() => mark("band")} data-testid="row-mark-band">
-                  Band
+                  Heading
                 </Button>
               </span>
             </SimpleTooltip>
@@ -1344,8 +1344,8 @@ function SheetPreview({
               <tr key={row.id} data-testid="preview-band" {...selectable(row.id, spotted.has(row.id))} className={cn(rowSelect && spotted.has(row.id) && "cursor-pointer hover:bg-primary/10", picked(row.id))}>
                 <td className="border-t border-border/40 px-1 text-center text-[10px] text-muted-foreground">{index + 1}</td>
                 <td colSpan={sheet.columns.length} className={cn("border-t border-border/40 bg-surface/70 px-2 py-1 font-semibold", rowSelect?.selected.has(row.id) && "bg-primary/25")}>
-                  {row.label || (row.kind === "section" ? "Phase" : "Channel")}
-                  <span className="ml-1.5 text-[10px] font-normal text-muted-foreground">{spotted.has(row.id) ? "becomes a band" : "band"}</span>
+                  {row.label || (row.kind === "section" ? "Heading" : "Subheading")}
+                  <span className="ml-1.5 text-[10px] font-normal text-muted-foreground">{spotted.has(row.id) ? "becomes a heading" : row.kind === "section" ? "heading · a group of assets" : "subheading · sheet only"}</span>
                 </td>
               </tr>
             ) : (

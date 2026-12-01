@@ -98,7 +98,7 @@ test.describe("sheet value bar", () => {
     // A band is one cell across the row.
     await page.locator('tbody tr[data-r="1"] td:not([role=rowheader])').first().click();
     await expect(bar(page)).toHaveAttribute("data-type", "band");
-    const name = page.getByLabel("Band name");
+    const name = page.getByLabel("Subheading", { exact: true });
     await expect(name).toHaveValue("Display");
     await name.fill("Display ads");
     await name.press("Enter");
@@ -139,5 +139,36 @@ test.describe("sheet value bar", () => {
     await expect(page.getByTestId("cell-value-mixed-types")).toContainText("Multiple values");
     await expect(page.getByTestId("cell-value-input")).toHaveCount(0);
     await expect(page.getByTestId("cell-value-list")).toHaveCount(0);
+  });
+  test("the Row type button says what the picked rows are, and its menu ticks it", async ({ page }) => {
+    const objective = await columnIndex(page, "OBJECTIVE");
+    const kindButton = page.getByTestId("row-type-button");
+    const heading = page.locator('tbody tr[data-r="0"] td:not([role=rowheader])').first();
+
+    await cell(page, 2, objective).click();
+    await expect(kindButton).toHaveText(/Data row/);
+    await heading.click();
+    await expect(kindButton).toHaveText(/Heading/);
+    await expect(bar(page)).toContainText("Heading");
+
+    // Rows 1 to 3: a heading, a subheading and a data row.
+    await cell(page, 2, objective).click({ modifiers: ["Shift"] });
+    await expect(kindButton).toHaveText(/Mixed rows/);
+    await kindButton.click();
+    await expect(page.getByTestId("row-type-data")).toHaveAttribute("data-current", "true");
+    await expect(page.getByTestId("row-type-section")).toHaveAttribute("data-current", "true");
+    await expect(page.getByTestId("row-type-subsection")).toHaveAttribute("data-current", "true");
+    // Each type says what it does in the Assets tab.
+    await expect(page.getByTestId("row-type-data")).toContainText("An asset in the Assets tab");
+    await expect(page.getByTestId("row-type-section")).toContainText("Names a group in the Assets tab");
+    await expect(page.getByTestId("row-type-subsection")).toContainText("Shows in the sheet only");
+    await page.keyboard.press("Escape");
+
+    // A data row made a subheading: the button follows.
+    await cell(page, 3, objective).click();
+    await kindButton.click();
+    await page.getByTestId("row-type-subsection").click();
+    await page.locator('tbody tr[data-r="3"] td:not([role=rowheader])').first().click();
+    await expect(kindButton).toHaveText(/Subheading/);
   });
 });
