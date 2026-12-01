@@ -18,6 +18,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.183.0",
+    date: "2026-12-01",
+    title: "Sheet value bar",
+    changes: [
+      "Above a sheet, a bar shows the picked cell and its value, edited the column's way: a field for text and numbers, a calendar for dates, the dropdown's chips, the people picker, a tick box, or a band's name.",
+      "Enter keeps it, Escape puts it back, and picking another cell keeps what was typed on the cell it was typed for.",
+      "Search this sheet moved onto the same row.",
+    ],
+  },
+  {
     version: "0.182.0",
     date: "2026-12-01",
     title: "Right-click menus",

@@ -66,6 +66,8 @@ import { STATUS_COLORS, TEMPLATE_STYLE, chipColor, nextChipColor, resolveOptionC
 import { cn } from "@/lib/utils";
 import { normalizeLinkHref } from "@/lib/rich-text";
 import { MobileRowEditor } from "@/features/trackers/mobile-row-editor";
+import { ListEditor } from "@/features/trackers/list-editor";
+import { CellValueBar } from "@/features/trackers/cell-value-bar";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { TrackerService } from "@/services/tracker-service";
 import { type TrackerViewSettings, useUiStore } from "@/stores/ui-store";
@@ -529,6 +531,22 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
     focusGrid();
   };
 
+  // ---- the value bar -----------------------------------------------------------
+
+  /** Writes a cell from the value bar, by ids: the same coerce and edit as the cell editor, without moving. */
+  const writeCell = (rowId: string, columnId: string, raw: string) => {
+    const row = sheet.rows.find((r) => r.id === rowId);
+    const column = columns.find((c) => c.id === columnId);
+    if (!row || !column || row.kind !== "data") return;
+    const value = TrackerService.coerce(column, raw);
+    if (value !== (row.cells[column.id] ?? null)) commit((s) => TrackerService.applyEdits(s, [{ rowId, columnId, value }]));
+  };
+  const addOptionAt = (c: number, option: string) => {
+    const column = columns[c];
+    if (!column) return;
+    commit((s) => TrackerService.updateColumn(s, column.id, { options: [...(column.options ?? []), option], optionColors: { ...resolveOptionColors(column), [option]: nextChipColor(column) } }));
+  };
+
   // ---- clipboard -------------------------------------------------------------
 
   const copySelection = (event?: React.ClipboardEvent) => {
@@ -783,7 +801,21 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
         formatting={formatting}
         onEditRow={canEdit && activeDataRow ? () => setRowEditorOpen(true) : null}
       />
-      <SheetViewBar sheet={sheet} view={sheetView} hidden={projection.hiddenDataRows} visibleDataRows={dataRowCount(rows)} onChange={setSheetView} searchRef={searchRef} />
+      <CellValueBar
+        address={active ? `${columnLetter(active.col)}${(sourceOf(active.row) ?? active.row) + 1}` : null}
+        column={active ? (columns[active.col] ?? null) : null}
+        row={active ? (rows[active.row] ?? null) : null}
+        canEdit={canEdit}
+        users={users}
+        onWrite={writeCell}
+        onLabel={(rowId, label) => {
+          const row = sheet.rows.find((r) => r.id === rowId);
+          if (row && row.kind !== "data" && label !== (row.label ?? "")) commit((s) => TrackerService.setRowLabel(s, rowId, label));
+        }}
+        onAddOption={(option) => active && addOptionAt(active.col, option)}
+        onDone={focusGrid}
+        trailing={<SheetViewBar inline sheet={sheet} view={sheetView} hidden={projection.hiddenDataRows} visibleDataRows={dataRowCount(rows)} onChange={setSheetView} searchRef={searchRef} />}
+      />
       <MobileRowEditor sheet={sheet} row={activeDataRow} open={rowEditorOpen} onOpenChange={setRowEditorOpen} commit={commit} users={users} />
       <div
         ref={containerRef}
@@ -890,13 +922,7 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
                 onCancelEdit={cancelEdit}
                 onLabelChange={(label) => commit((s) => TrackerService.setRowLabel(s, row.id, label))}
                 onToggleCheckbox={(c) => toggleCheckbox({ row: r, col: c })}
-                onAddOption={(c, option) => {
-                  const column = columns[c];
-                  if (!column) return;
-                  commit((s) =>
-                    TrackerService.updateColumn(s, column.id, { options: [...(column.options ?? []), option], optionColors: { ...resolveOptionColors(column), [option]: nextChipColor(column) } }),
-                  );
-                }}
+                onAddOption={addOptionAt}
                 rowMenu={
                   canEdit
                     ? {
@@ -2228,144 +2254,6 @@ function CellEditor({
       className={cn(base, column.type === "number" && "text-right tabular")}
       aria-label={column.name}
     />
-  );
-}
-
-function ListEditor({
-  column,
-  value,
-  initial,
-  onCommit,
-  onAddOption,
-  onCancel,
-}: {
-  column: TrackerColumn;
-  value: string;
-  initial?: string;
-  onCommit: (value: string) => void;
-  onAddOption: (option: string) => void;
-  onCancel: () => void;
-}) {
-  const options = column.options ?? [];
-  const colors = resolveOptionColors(column);
-  const [filter, setFilter] = React.useState(initial ?? "");
-  const query = filter.trim();
-  const visible = options.filter((o) => o.toLowerCase().includes(query.toLowerCase()));
-  const exact = options.some((o) => o.toLowerCase() === query.toLowerCase());
-  // Rows the arrow keys walk: the matching options, then the two "custom value" actions.
-  const extra = query && !exact ? ["__add__", "__use__"] : [];
-  const items = [...visible, ...extra];
-  const [highlight, setHighlight] = React.useState(Math.max(0, options.indexOf(value)));
-  const inputRef = React.useRef<HTMLInputElement>(null);
-  const rootRef = React.useRef<HTMLDivElement>(null);
-  React.useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
-  const pick = (item: string | undefined) => {
-    if (item === undefined) return;
-    if (item === "__add__") onAddOption(query);
-    else if (item === "__use__") onCommit(query);
-    else onCommit(item);
-  };
-  return (
-    <div
-      ref={rootRef}
-      className="absolute top-0 left-0 z-40 w-72 overflow-hidden rounded-lg border bg-popover shadow-xl"
-      onMouseDown={(e) => e.stopPropagation()}
-      onBlur={(e) => {
-        if (!rootRef.current?.contains(e.relatedTarget as Node)) onCancel();
-      }}
-      role="listbox"
-      aria-label={`Choose ${column.name}`}
-      data-testid="chip-picker"
-    >
-      <div className="flex items-center gap-2 border-b px-2.5">
-        <input
-          ref={inputRef}
-          value={filter}
-          onChange={(e) => {
-            setFilter(e.target.value);
-            setHighlight(0);
-          }}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === "Escape") onCancel();
-            else if (e.key === "ArrowDown") {
-              e.preventDefault();
-              setHighlight((h) => Math.min(items.length - 1, h + 1));
-            } else if (e.key === "ArrowUp") {
-              e.preventDefault();
-              setHighlight((h) => Math.max(0, h - 1));
-            } else if (e.key === "Enter" || e.key === "Tab") {
-              e.preventDefault();
-              pick(items[highlight] ?? (query ? query : ""));
-            } else if (e.key === "Backspace" && filter === "" && value) onCommit("");
-          }}
-          placeholder="Search or type a new value…"
-          aria-label="Search options"
-          className="h-9 min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground/70"
-        />
-        {value && (
-          <button type="button" onClick={() => onCommit("")} className="shrink-0 rounded px-1.5 py-0.5 text-2xs text-muted-foreground hover:bg-accent hover:text-foreground">
-            Clear
-          </button>
-        )}
-      </div>
-      <ul className="max-h-64 overflow-y-auto p-1.5">
-        {visible.map((option, i) => (
-          <li key={option}>
-            <button
-              type="button"
-              role="option"
-              aria-selected={option === value}
-              onClick={() => pick(option)}
-              onMouseEnter={() => setHighlight(i)}
-              className={cn("flex h-8 w-full items-center gap-2 rounded-md px-1.5 text-left", i === highlight && "bg-accent")}
-            >
-              <Chip label={option} color={colors[option]} />
-              {option === value && <Check className="ml-auto size-3.5 text-muted-foreground" />}
-            </button>
-          </li>
-        ))}
-        {visible.length === 0 && !query && <li className="px-2 py-3 text-center text-2xs text-muted-foreground">No options yet — type to add one.</li>}
-        {extra.length > 0 && (
-          <>
-            {visible.length > 0 && <li className="my-1 h-px bg-border" aria-hidden />}
-            <li>
-              <button
-                type="button"
-                role="option"
-                aria-selected={false}
-                onClick={() => pick("__add__")}
-                onMouseEnter={() => setHighlight(visible.length)}
-                className={cn("flex h-8 w-full items-center gap-2 rounded-md px-1.5 text-left text-[13px]", highlight === visible.length && "bg-accent")}
-                data-testid="chip-add-option"
-              >
-                <Plus className="size-3.5 text-muted-foreground" />
-                <span className="truncate">
-                  Add <Chip label={query} color={nextChipColor(column)} size="sm" className="mx-0.5 align-middle" /> to the dropdown
-                </span>
-              </button>
-            </li>
-            <li>
-              <button
-                type="button"
-                role="option"
-                aria-selected={false}
-                onClick={() => pick("__use__")}
-                onMouseEnter={() => setHighlight(visible.length + 1)}
-                className={cn("flex h-8 w-full items-center gap-2 rounded-md px-1.5 text-left text-[13px]", highlight === visible.length + 1 && "bg-accent")}
-              >
-                <span className="size-3.5" />
-                <span className="truncate text-muted-foreground">
-                  Use <Chip label={query} size="sm" className="mx-0.5 align-middle" /> once
-                </span>
-              </button>
-            </li>
-          </>
-        )}
-      </ul>
-    </div>
   );
 }
 

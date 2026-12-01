@@ -25,7 +25,10 @@ export function SheetViewBar({
   visibleDataRows,
   onChange,
   searchRef,
+  inline,
 }: {
+  /** Sits inside another bar (the value bar) instead of on a row of its own. */
+  inline?: boolean;
   sheet: TrackerSheet;
   view: SheetView;
   hidden: number;
@@ -36,7 +39,7 @@ export function SheetViewBar({
   const active = isViewActive(view);
   const columnName = (id: string) => sheet.columns.find((c) => c.id === id)?.name ?? "column";
   return (
-    <div className="flex flex-wrap items-center gap-1.5 border-b px-3 py-1.5 text-[13px]" data-testid="sheet-view-bar">
+    <div className={cn("flex flex-wrap items-center gap-1.5 text-[13px]", inline ? "min-w-0 justify-end" : "border-b px-3 py-1.5")} data-testid="sheet-view-bar">
       <div className="relative w-56 min-w-32 shrink">
         <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
         <Input
