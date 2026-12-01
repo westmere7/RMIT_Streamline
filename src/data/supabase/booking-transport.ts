@@ -34,6 +34,11 @@ export class HttpBookingTransport implements BookingTransport {
     return found.bookings;
   }
 
+  /** A booked task's receipt link, signed on the server, for someone who can edit the task. */
+  async staffTaskLink(input: { itemId: string }): Promise<string | null> {
+    return (await callApi<{ link: string | null }>(`/api/booking-link-for/${encodeURIComponent(input.itemId)}`, { method: "GET" }, { auth: "required" })).link;
+  }
+
   /** Allocating goes through src/app/api/allocate (src/server/allocation.ts), with the member's session. */
   async allocate(input: { itemId: string; boardId: string }): Promise<{ item: Item; board: Board }> {
     return callApi<{ item: Item; board: Board }>("/api/allocate", { method: "POST", body: JSON.stringify(input) }, { auth: "required" });

@@ -28,7 +28,7 @@ export const resetBodySchema = z.object({ itemId: z.uuid() });
 export const resubmitBodySchema = z.object({ request: bookingRequestSchema, reply: z.string().max(RESUBMIT_REPLY_MAX + 200).optional() });
 
 /** The signed-in caller, from their bearer token. */
-async function caller(request: Request, doing: string): Promise<string> {
+export async function caller(request: Request, doing: string): Promise<string> {
   const header = request.headers.get("authorization") ?? "";
   const jwt = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
   if (!jwt) throw new HttpError(401, `Sign in to ${doing}.`);
@@ -49,7 +49,7 @@ interface BoardRow {
 }
 
 /** Refuses unless the caller can edit the board the task is on, by the app's own rule (as src/server/allocation.ts). */
-async function requireEditor(userId: string, itemId: string, refused = "Only people who can edit this task can send it back."): Promise<void> {
+export async function requireEditor(userId: string, itemId: string, refused = "Only people who can edit this task can send it back."): Promise<void> {
   const admin = getSupabaseAdminClient();
   const item = await admin.from("items").select("id, board_id").eq("id", itemId).maybeSingle();
   if (item.error) throw new HttpError(500, `items.lookup: ${item.error.message}`);

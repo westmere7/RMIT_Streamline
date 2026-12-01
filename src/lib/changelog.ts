@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.189.1",
+    date: "2026-12-01",
+    title: "A booked task is shared already",
+    changes: [
+      "A task booked through the form, while the form gives task links, opens Share by link with its booking link already on, for anyone who has it, with the same address as the receipt. The panel shows it as Shared. Another link with a password or an end date can still be made below.",
+    ],
+  },
+  {
     version: "0.189.0",
     date: "2026-12-01",
     title: "A compact task journey",

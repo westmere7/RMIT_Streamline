@@ -68,6 +68,8 @@ export interface BookingTransport {
   allocate?(input: { itemId: EntityId; boardId: EntityId }): Promise<{ item: Item; board: Board }>;
   /** The bookings made with this email, when the published form lists them on its receipt. */
   pastBookings?(input: { workspaceSlug: string; key: string | null; email: string }): Promise<BookingPastSummary[]>;
+  /** A booked task's receipt link, for someone who can edit it (src/server/task-link.ts); null when it has none. */
+  staffTaskLink?(input: { itemId: EntityId }): Promise<string | null>;
 }
 
 /**
@@ -196,6 +198,17 @@ export class BookingService {
     const live = await bookingFormForSubmission(this.repos, workspace, null);
     if (live.template.review.shareTaskLink !== true) return null;
     return this.taskLinks.linkFor(itemId, workspace.slug).catch(() => null);
+  }
+
+  /**
+   * A booked task's receipt link, for its Share dialog: the same link its
+   * requester was given, while the booking form gives task links. Null for a
+   * task that was not booked, or when the form gives none.
+   */
+  async staffTaskLink(workspaceId: EntityId, item: Pick<Item, "id" | "bookedVia" | "parentItemId">): Promise<string | null> {
+    if (!item.bookedVia || item.parentItemId) return null;
+    if (this.transport?.staffTaskLink) return this.transport.staffTaskLink({ itemId: item.id });
+    return this.taskLinkFor(workspaceId, item.id);
   }
 
   /** This workspace's person for an email, by whichever directory is in use. */

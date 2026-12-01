@@ -71,6 +71,19 @@ test.describe("the receipt's task link", () => {
     await page.goto("/workspace/rmit/boards/task-allocation");
     await expect(row(page, title)).toBeVisible({ timeout: 30_000 });
     await clickRowButton(row(page, title), `Open ${title}`);
+    // Shared already: the receipt's link, on, for anyone, in the Share dialog; and the panel says so.
+    const panel = page.getByTestId("item-panel");
+    await expect(panel.getByTestId("panel-shared-badge")).toContainText("Shared", { timeout: 15_000 });
+    await panel.getByTestId("panel-menu").click();
+    await page.getByTestId("panel-share").click();
+    const shareDialog = page.getByTestId("share-item-dialog");
+    await expect(shareDialog.getByTestId("share-booking-link")).toBeVisible({ timeout: 15_000 });
+    await expect(shareDialog.getByTestId("share-booking-link-on")).toBeChecked();
+    await expect(shareDialog.getByTestId("share-booking-link-access")).toContainText("Anyone with the link");
+    await expect(shareDialog.getByTestId("share-booking-link-url")).toHaveValue(link);
+    // The dialog's own link is still there, for a password or an end date, and off until switched on.
+    await expect(shareDialog.getByTestId("share-enabled")).not.toBeChecked();
+    await page.keyboard.press("Escape");
     await expect(page.getByTestId("allocation-section")).toBeVisible({ timeout: 15_000 });
     await page.getByTestId("allocation-target").click();
     await page.getByTestId("allocation-board-rmitinerary-2026").click();
