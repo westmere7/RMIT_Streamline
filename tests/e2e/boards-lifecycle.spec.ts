@@ -95,17 +95,20 @@ test.describe("board lifecycle", () => {
     await expect(page.getByText(/board not found/i)).toBeVisible({ timeout: 15000 });
   });
 
-  test("favourite pins to the sidebar and survives a reload", async ({ page }) => {
+  test("a favourite shows on Home and survives a reload", async ({ page }) => {
     await page.goto("/workspace/rmit/boards/dooh-production");
-    const nav = page.getByRole("navigation", { name: "Workspace navigation" });
     await page.getByTestId("favourite-toggle").click();
-    // The sidebar listing it under Favourites means the write came back.
-    await expect(nav.getByRole("link", { name: "DOOH Production" })).toHaveCount(2, { timeout: 15000 });
+    await expect(page.getByTestId("favourite-toggle")).toHaveAttribute("aria-pressed", "true", { timeout: 15000 });
     await page.reload();
     await expect(page.getByTestId("favourite-toggle")).toHaveAttribute("aria-pressed", "true", { timeout: 15000 });
+    // Favourites are on Home; the sidebar lists the board once, under its team (v0.193.4).
+    await expect(page.getByRole("navigation", { name: "Workspace navigation" }).getByRole("link", { name: "DOOH Production" })).toHaveCount(1);
+    await page.goto("/workspace/rmit");
+    await expect(page.getByRole("main").getByRole("link", { name: /DOOH Production/ }).first()).toBeVisible({ timeout: 15000 });
 
+    await page.goto("/workspace/rmit/boards/dooh-production");
     await page.getByTestId("favourite-toggle").click();
-    await expect(nav.getByRole("link", { name: "DOOH Production" })).toHaveCount(1, { timeout: 15000 });
+    await expect(page.getByTestId("favourite-toggle")).toHaveAttribute("aria-pressed", "false", { timeout: 15000 });
     await page.reload();
     await expect(page.getByTestId("favourite-toggle")).toHaveAttribute("aria-pressed", "false", { timeout: 15000 });
   });

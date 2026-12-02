@@ -27,8 +27,8 @@ test.describe("board management", () => {
     await expect(star).toHaveAttribute("aria-pressed", "false");
     await star.click();
     await expect(star).toHaveAttribute("aria-pressed", "true");
-    const sidebarFavourites = page.locator("aside").getByRole("link", { name: "DOOH Production" });
-    await expect(sidebarFavourites).toHaveCount(2);
+    // Favourites are on Home, not in the sidebar (v0.193.4).
+    await expect(page.locator("aside").getByRole("link", { name: "DOOH Production" })).toHaveCount(1);
   });
 
   test("resets demo data from the developer menu", async ({ page }) => {

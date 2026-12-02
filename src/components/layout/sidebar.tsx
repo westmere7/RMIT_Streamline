@@ -51,6 +51,9 @@ import { useAutoCollapseSidebar } from "@/hooks/use-mobile";
 import { SIDEBAR_MIN_WIDTH, useUiStore, type SidebarTeamKind } from "@/stores/ui-store";
 
 /** Actions rows can trigger that need dialogs owned by the sidebar itself. */
+/** The Favourites list in the sidebar. Off for now: Home shows the favourite boards. */
+const SHOW_FAVOURITES = false;
+
 interface SidebarActions {
   openBoardSettings: (board: Board, section: BoardSettingsSection) => void;
   openBoardShare: (board: Board) => void;
@@ -284,6 +287,18 @@ function SidebarBody({ variant, onNavigate }: { variant?: "drawer"; onNavigate?:
         {/* A hairline under the main menu: the workspace's own pages above, its teams and boards below. */}
         <div aria-hidden className={cn("my-2 h-px bg-sidebar-border/80", collapsed ? "mx-2" : "mx-2.5")} data-testid="sidebar-main-rule" />
 
+        {/* Adding a team, board, spreadsheet or doc, first under the main menu. */}
+        {!collapsed && canAddNew && (
+          <div className="mb-1">
+            <AddNewMenu sidebar={sidebar}>
+              <button type="button" className={subtleButtonClasses} data-testid="sidebar-add-new">
+                <Plus className="size-3.5" /> Add new
+                <ChevronRight className="ml-auto size-3.5" />
+              </button>
+            </AddNewMenu>
+          </div>
+        )}
+
         {adminTeam && (adminBoards.length > 0 || adminTrackers.length > 0 || adminDocs.length > 0) && (
           <AdminNode
             team={adminTeam}
@@ -298,6 +313,8 @@ function SidebarBody({ variant, onNavigate }: { variant?: "drawer"; onNavigate?:
           />
         )}
 
+        {/* Favourites are on Home for now: kept here, not shown (SHOW_FAVOURITES). */}
+        {SHOW_FAVOURITES && (
         <Section title="Favourites" icon={Star} collapsed={collapsed} storeKey="favourites">
           {favouriteBoards.length === 0 && starredHere === 0 ? (
             !collapsed && <p className="px-2 py-1 text-2xs text-muted-foreground">Star a board to pin it here.</p>
@@ -322,26 +339,9 @@ function SidebarBody({ variant, onNavigate }: { variant?: "drawer"; onNavigate?:
             </li>
           )}
         </Section>
+        )}
 
         <div className="mt-3">
-          {!collapsed && (
-            // The same Add new menu as at the foot of the list, a + on the heading while it is hovered.
-            <div className="group/teams flex items-center justify-between pt-2 pr-1 pb-1 pl-2.5">
-              <p className="label-quiet">Teams</p>
-              {canAddNew && (
-                <AddNewMenu sidebar={sidebar}>
-                  <button
-                    type="button"
-                    aria-label="Add new"
-                    className="flex size-6 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity group-hover/teams:opacity-100 hover:bg-sidebar-accent hover:text-foreground focus-visible:opacity-100 data-[state=open]:opacity-100"
-                    data-testid="sidebar-teams-add"
-                  >
-                    <Plus className="size-3.5" />
-                  </button>
-                </AddNewMenu>
-              )}
-            </div>
-          )}
           <ul className={collapsed ? "space-y-1" : "space-y-1.5"}>
             {teams.map((team) => (
               <TeamNode
@@ -369,16 +369,6 @@ function SidebarBody({ variant, onNavigate }: { variant?: "drawer"; onNavigate?:
                 ))}
                 {!collapsed && <ArchivedFolder boards={archivedWithoutTeam} activeBoardSlug={treeBoardSlug} />}
               </ul>
-            </div>
-          )}
-          {!collapsed && canAddNew && (
-            <div className="mt-2">
-              <AddNewMenu sidebar={sidebar}>
-                <button type="button" className={subtleButtonClasses} data-testid="sidebar-add-new">
-                  <Plus className="size-3.5" /> Add new
-                  <ChevronRight className="ml-auto size-3.5" />
-                </button>
-              </AddNewMenu>
             </div>
           )}
         </div>

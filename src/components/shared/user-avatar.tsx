@@ -55,20 +55,20 @@ export function PersonName({ user, children, className }: { user: Pick<User, "id
  * avatars, a little heavier on the large ones a page sizes itself.
  */
 const ONLINE_RING: Record<AvatarSize, string> = {
-  xs: "ring-1",
-  sm: "ring-[1.5px]",
-  md: "ring-[1.5px]",
-  lg: "ring-2",
-  xl: "ring-[2.5px]",
+  xs: "ring-[0.75px]",
+  sm: "ring-1",
+  md: "ring-1",
+  lg: "ring-[1.5px]",
+  xl: "ring-2",
 };
 
 /** How far in the picture sits while online: the outline, then the gap. */
 const ONLINE_INSET: Record<AvatarSize, string> = {
-  xs: "inset-[2px]",
-  sm: "inset-[3px]",
-  md: "inset-[3.5px]",
-  lg: "inset-[4.5px]",
-  xl: "inset-[5.5px]",
+  xs: "inset-[1.75px]",
+  sm: "inset-[2.5px]",
+  md: "inset-[3px]",
+  lg: "inset-[4px]",
+  xl: "inset-[5px]",
 };
 
 export function UserAvatar({ user, size = "md", className, tooltip = true }: UserAvatarProps) {

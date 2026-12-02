@@ -18,6 +18,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.193.4",
+    date: "2026-12-02",
+    title: "A shorter sidebar",
+    changes: [
+      "The sidebar no longer lists Favourites (they're on Home) or a Teams label. Add new sits under the main menu, above Admin.",
+      "The green online outline is thinner.",
+    ],
+  },
+  {
     version: "0.193.3",
     date: "2026-12-02",
     title: "Photos that get through",
