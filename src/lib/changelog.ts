@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.193.1",
+    date: "2026-12-02",
+    title: "The guide, up to date",
+    changes: [
+      "The guide in Settings covers everything up to this release: Spreadsheets (merged cells, formulas, row types), the one Portal, one link per task, the task journey, and a new Calendar, leave and holidays chapter.",
+    ],
+  },
+  {
     version: "0.193.0",
     date: "2026-12-02",
     title: "Spreadsheets, and a tidier sidebar",

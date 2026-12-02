@@ -43,7 +43,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
     audience: "Departments requesting creative or marketing work",
     sections: [
       { title: "Before you start", bullets: [
-        "Ask the team for the booking link or the Guest portal link. You need no account.",
+        "Ask the team for the booking link or the portal link. You need no account.",
         "Have ready: the goal, the audience, what you need and how many, the date, and links to your files.",
         "Name one person on your side to gather feedback.",
       ] },
@@ -51,8 +51,8 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         { shot: "booking-essentials", alt: "The booking form's Essentials step: name, email, department, title, date and kind of work" },
         { shot: "booking-brief", alt: "The booking form's Brief step, with questions for the chosen kind of work" },
       ], steps: [
-        "Open the booking link, or Book a task on the Guest portal.",
-        "Essentials: your name, email, department, a title, the date, and the kind of work.",
+        "Open the booking link, or Book a task on the portal.",
+        "Essentials: your name, email, department, a title, the date, and the kind of work. The form says if the team is closed that day.",
         "Brief: answer the questions for that kind of work.",
         "Assets: each item with its type, quantity and size. You can skip this.",
         "Confirm: check everything, then book.",
@@ -62,6 +62,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
       ], bullets: [
         "The ticket, such as CP_014, is how you refer to the request.",
         "Download PDF saves a copy.",
+        "Your task link shows the task's whole history and journey. If it says it was replaced, switched off or has expired, ask the team.",
         "If the booking seemed to fail, ask the team before booking again.",
       ] },
       { title: "If the team sends it back", figures: [
@@ -72,9 +73,9 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "Send again. The same task and ticket take your new answers.",
       ], note: { title: "One use, 14 days", text: "The link works once, for 14 days. If it no longer opens, ask the team." } },
       { title: "Follow progress", figures: [
-        { shot: "guest-portal", alt: "The Guest portal listing a department's requests by status" },
+        { shot: "guest-portal", alt: "The portal listing a department's requests by status" },
       ], bullets: [
-        "On the Guest portal, choose your department and a period, or search for your ticket.",
+        "On the portal, choose your department and a period, or search for your ticket.",
         "Open a request for its brief, status, deliverables, updates and journey.",
         "Send feedback in one message, quoting the ticket.",
       ] },
@@ -95,7 +96,8 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "Settings → Teams: create the teams. In Team settings, add people under Members and set Access.",
         "Settings → Departments and Asset & Work types: who you work for, and what you make.",
         "Team settings → Bookings: where each team's bookings land.",
-        "Portal and Booking: publish the booking form, open the Guest portal, and share the links.",
+        "Settings → Holidays: the days the team is closed.",
+        "Portal and Booking: publish the booking form, open the portal to guests, and share the links.",
       ], note: { title: "Manager is not a workspace role", text: "Roles are Owner, Admin, Member and Guest. Team and board access decide what a manager can do. Give Admin only for workspace-wide jobs." } },
       { title: "Route new requests", figures: [
         { shot: "allocation-menu", alt: "A booked task's menu with Allocate to and Send back at the top" },
@@ -104,7 +106,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "Something missing? Send back asks the requester for it.",
         "Otherwise, Allocate to → team → board.",
         "Tell the team's manager it has arrived.",
-      ] },
+      ], note: { title: "Everything in one place", text: "The portal's All work lists every team's tasks, and bookings still Waiting allocation." } },
       { title: "Keep things running", bullets: [
         "Switch on a few automation recipes.",
         "Add allocators in Task Allocation's Board settings → Members.",
@@ -167,21 +169,26 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         ["My Work", "Every task you are PIC on, by due date."],
         ["Inbox / Messages", "Notifications; direct conversations."],
         ["Dashboard", "Output, workload and requests, against last year."],
+        ["Calendar", "Every board's dated work, leave, holidays and key dates."],
         ["Automations", "Rules that run on their own."],
-        ["Portal and Booking", "The Guest portal and booking links; book work."],
-        ["Teams / Boards / Trackers / Docs", "Where work, records and pages live."],
+        ["Portal and Booking", "The portal and booking links; book work."],
+        ["Admin", "Task Allocation and the Admin team's boards, for admins and allocators."],
+        ["Teams / Boards / Spreadsheets / Docs", "Where work, records and pages live."],
         ["Settings", "Workspace setup, appearance, snapshots, and this guide."],
       ] } },
       { title: "Find anything", bullets: [
         "Ctrl+K or Ctrl+F (⌘K or ⌘F on a Mac) searches tasks, boards, teams and people.",
         "Type a ticket, such as CP_014, or just its number.",
-        "A green dot on someone's picture means they have Streamline open.",
+        "A thin green outline round someone's picture means they have Streamline open.",
+        "Hover the Teams heading in the sidebar for a +: it adds a team, board, spreadsheet or doc.",
+        "Right-click a row, asset, update or sidebar item for the same menu as its ⋮ button.",
         "In several workspaces? Switch from the name at the top of the sidebar. Your account, profile and departments are shared.",
       ] },
       { title: "Your profile", figures: [
         { shot: "profile", alt: "A profile page with details and figures for open, overdue and done work" },
       ], bullets: [
-        "Account menu → Your profile → Edit: name, job title, department, timezone, work hours and photo.",
+        "Account menu → Your profile (or your name at its top) → Edit: name, job title, department, timezone, work hours and photo.",
+        "The Leave tab lists your time off. Add leave there or on the Calendar.",
         "Change password sits under your email. Your other devices are signed out.",
         "Its figures open the lists they count, such as Overdue tasks.",
         "Ask an admin to change your email.",
@@ -251,13 +258,13 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
       { title: "Teams, boards, and groups", figures: [
         { shot: "board-table", alt: "A board in Main Table with coloured groups of tasks" },
       ], bullets: [
-        "A team groups people, boards, trackers and docs.",
+        "A team groups people, boards, spreadsheets and docs.",
         "A board holds tasks; groups are its sections.",
         "Seeing a board does not always mean you can edit it. See Roles and access.",
       ] },
       { title: "Create a board", steps: [
         "Create board: a name, a team or Private, and a template: Blank or one saved here.",
-        "Every board has the special columns: Status, PIC, Requester, Due date, Timeline, Priority, Department, Size, Assets recap, Brief. Add others as needed.",
+        "Every board has the special columns: Status, PIC, Requester, Start day, Due date, Timeline, Priority, Department, Size, Assets recap, Brief. Add others as needed.",
         "Name and order the groups. Board settings → Landing group is where tasks from other boards arrive.",
         "Check what each status label means: done, stuck or in progress.",
       ] },
@@ -276,6 +283,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "Star boards to keep them under Favourites.",
         "Select several tasks to move, duplicate, archive, delete or allocate them. The bar that appears can undo the last change.",
         "View only, in the board menu, locks it against slips. It does not change who may edit.",
+        "The lightning button at the top of a board shows only when one of its automations runs by itself; quick runs don't count. Automations is always in the board menu.",
         "Removing a special column only takes it off the board. Add its type back and the values return.",
         "Hiding a column is display only, not privacy.",
       ] },
@@ -297,7 +305,14 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "Click a task to open it beside the board, or choose Open in pop-up.",
         "Side panel or Pop-up is a board setting, next to Hide.",
         "The pop-up: updates and history in one feed on the left; description, columns, links and subitems on the right.",
-        "The journey button shows the task's story from booking to archive.",
+        "A task whose assets are kept in a spreadsheet lists it under Linked spreadsheets, below the description: assets, how many are done, and when it was last edited. Click to open the sheet.",
+      ] },
+      { title: "Task journey", figures: [
+        { shot: "task-journey", alt: "A task's journey: time in each status as one bar, then one line a step, newest first" },
+      ], bullets: [
+        "The Task journey button, in the task's header, shows its story from booking to archive.",
+        "The total at the top, then the time in each status as one thin bar, then one line a step, newest first.",
+        "Point at a status for how long, its share of the time, and when it began. Point at a step for the exact moment, who, and how long the task then stayed.",
       ] },
       { title: "Create a task", steps: [
         "Add it at the foot of a group, with a name that says what it is.",
@@ -309,6 +324,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         ["Status", "Where the work is. Each label means done, stuck or in progress."],
         ["PIC", "Who is in charge. Feeds My Work and Workload."],
         ["Requester", "Who asked. Bookings fill it in."],
+        ["Start day", "The day the team begins. If empty, it becomes today the first time the status says the work is in progress."],
         ["Due date / Timeline", "The deadline; the start and end."],
         ["Priority", "Four steps, the same on every board."],
         ["Department", "Who it is for, from Settings → Departments."],
@@ -324,9 +340,21 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         ["Countdown", "Time left. Type 45m, 3d 4h or 2mo."],
         ["Last updated", "Who last changed it, and when."],
         ["Button", "A few steps in one press: set a status, assign you, move it, post an update."],
-        ["Number / Checkbox / Link / Tags", "A number, a tick, a web address, or labels."],
+        ["Number / Checkbox / Tags", "A number, a tick, or labels."],
+        ["Link", "A Web link, or In the app: a task, board, team, spreadsheet, sheet, asset or asset block. Shows the current name; people who can't open it see a lock."],
         ["Dependency", "Tasks on this board it waits for."],
       ] } },
+      { title: "Dates kept in step", bullets: [
+        "Start day and Due date are the two ends of the Timeline.",
+        "Changing one offers to bring the others in line, and asks first: Update or Keep, or for an empty date, Fill or Leave empty.",
+        "Date pickers suggest the task's other dates, such as the Timeline's start for Start day.",
+      ] },
+      { title: "PIC and assets", paragraphs: ["Someone with assets on the task can't be taken off its PIC, or swapped for someone else, until their assets move. Their name shows a lock in the picker. Adding people is unchanged."] },
+      { title: "Statuses nobody sets", table: { headers: ["Shown", "When"], rows: [
+        ["Waiting allocation", "The task is in Booked by Form on Task Allocation."],
+        ["Sent back", "It waits on the requester."],
+        ["Archived", "It has been archived."],
+      ] }, paragraphs: ["They show in place of the status, which is kept underneath and comes back. The dashboard and automations read the real status."] },
       { title: "When is it finished?", paragraphs: ["When its status label means done. The board's owner sets meanings in Edit labels. Deliverables are ticked separately: check both."] },
       { title: "Tickets", bullets: [
         "A ticket such as CP_014 is the task's quotable code. Add a ticket gives any task the next one.",
@@ -350,7 +378,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         ["Main Table", "Editing, groups, subitems, bulk actions."],
         ["Kanban", "Moving cards between lanes."],
         ["Timeline", "Spans of work side by side."],
-        ["Calendar", "Due dates by month or week."],
+        ["Calendar", "This board's due dates by month or week. Every board's: Calendar in the sidebar."],
         ["Gantt", "Schedules, dependencies, slip against a baseline."],
         ["Workload", "Who has what, week by week."],
       ] }, paragraphs: ["Every view edits the same tasks."] },
@@ -364,6 +392,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "Drag a card into any cell to change both.",
         "Double-click a lane's name to rename it; drag its header to reorder.",
         "Days in status: amber from a week, red from two.",
+        "Display sets how the lanes look: Cards (Compact, Standard, Detailed), Width, Open cards in (Pop-up or Panel), Days in status, and Tint lanes.",
       ] },
       { title: "Gantt baselines", steps: [
         "When the plan is agreed, open Baseline and save one.",
@@ -395,7 +424,35 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "Check the archive, and that you opened the right board.",
       ] },
     ],
-    related: ["boards", "tasks", "troubleshooting"],
+    related: ["boards", "tasks", "calendar", "troubleshooting"],
+  },
+  {
+    id: "calendar",
+    title: "Calendar, leave, and holidays",
+    category: "Managing work",
+    summary: "Every board's dated work across the year, with leave, holidays and key dates.",
+    audience: "Everyone; holidays and key dates for admins",
+    sections: [
+      { title: "The year at a glance", bullets: [
+        "Calendar, in the sidebar. Year shades each day by the tasks active on it; Week shows one week. Holidays are marked.",
+        "Hover a day for its tasks in the panel beside it; click to pin the day. Open a task from there.",
+        "A task runs from its start to its deadline.",
+        "A warning sign marks a deadline on a holiday, a weekend, or leave of someone on the task.",
+        "Filter picks what shows: Tasks, Leave, Holidays, Key dates, and which boards and people.",
+        "Who is away today shows under the title, and on Home.",
+      ] },
+      { title: "Leave, holidays and key dates", steps: [
+        "Add → Leave for your own time off. Admins can add anyone's.",
+        "Admins: Add → Holiday or Key date.",
+        "Settings → Holidays lists the year's closures. Vietnam adds the public holidays; Copy to carries them into next year.",
+      ], paragraphs: ["Your leave is also on your profile's Leave tab. Booking forms say when the team is closed on the date asked for."] },
+      { title: "Your calendar feed", steps: [
+        "Subscribe, at the top of the Calendar.",
+        "Copy the address into Google, Outlook or Apple Calendar: your tasks, leave and the holidays.",
+        "Keep the address private. New address stops the old one.",
+      ] },
+    ],
+    related: ["views", "tasks", "settings", "dashboard"],
   },
   {
     id: "assets",
@@ -424,7 +481,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "Assets recap counts done, total quantity, overdue and owners. A line with no quantity counts as one.",
         "Output rates, in Settings → Asset & Work types, turn quantities into estimated hours. An estimate, not a timesheet.",
       ] },
-      { title: "Long lists: use a tracker sheet", paragraphs: ["Choose Tracker, beside Asset block, then a sheet or New tracker for this task. The sheet's rows count like any other asset. See Trackers."] },
+      { title: "Long lists: use a spreadsheet", paragraphs: ["On the Assets tab, the spreadsheet button (Keep this task's assets in a spreadsheet) opens Use a spreadsheet: pick a sheet, New sheet, or New spreadsheet for this task. The sheet's rows count like any other asset. See Spreadsheets."] },
     ],
     related: ["tasks", "trackers", "settings", "dashboard"],
   },
@@ -468,7 +525,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         ["Then", "Notify, post an update, set a value, assign, move, shift a date, create a task, archive, call a webhook."],
       ] } },
       { title: "Start from a recipe", steps: [
-        "Open Automations in the sidebar, or the lightning button on a board.",
+        "Open Automations in the sidebar, or Automations in a board's menu.",
         "Pick a recipe, such as a reminder two days before a deadline.",
         "Choose the board, check the rule, and save. Its card's switch turns it off.",
       ] },
@@ -484,6 +541,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "Only if → the time: is before, is after, is between, or is not between.",
         "Any day, or in the week: before Sunday 17:00; between Friday 17:00 and Monday 09:00.",
         "Read at the moment of the change, in the workspace's time.",
+        "Shifting a date can count every day, or working days only: weekends and Settings → Holidays are skipped.",
       ] },
       { title: "Quick runs and buttons", bullets: [
         "A quick run is a saved set of actions you fire by hand, on up to 50 tasks. You need edit rights.",
@@ -509,8 +567,8 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         { shot: "booking-essentials", alt: "The Essentials step of the booking form" },
         { shot: "booking-confirm", alt: "The Confirm step: the request, brief and assets to check before booking" },
       ], steps: [
-        "Open the booking link, Book a task on the Guest portal, or Portal and Booking in the app.",
-        "Essentials: name, email, department, title, date, and kind of work. Signed in, your details are filled in.",
+        "Open the booking link, Book a task on the portal, or Portal and Booking in the app.",
+        "Essentials: name, email, department, title, date, and kind of work. Signed in, your details are filled in. The form says if the team is closed on the date asked for.",
         "Brief and Assets: the questions for that work, and each output with type, quantity and size.",
         "Confirm: check, then book.",
       ] },
@@ -518,12 +576,12 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         { shot: "booking-receipt", alt: "The receipt: ticket, the team's reply, Download PDF, and Follow your request" },
       ], bullets: [
         "It shows the ticket, the team's reply, and Download PDF.",
-        "Follow your request links to the task, when the form offers it (see On the ticket).",
+        "Follow your request links to the task, when the form offers it (see One link per task).",
         "A known email is that person; a new one is added as a pending member. A booking never renames anyone.",
       ] },
       { title: "Where bookings land", bullets: [
         "Each service's Bookings go to: Task Allocation, a team's board, any board, or Auto-allocation by work type.",
-        "On Task Allocation they arrive in Booked by Form. It takes new bookings only: nothing can be moved back into it.",
+        "On Task Allocation they arrive in Booked by Form, shown as Waiting allocation. It takes new bookings only: nothing can be moved back into it, so moving a task out asks first.",
         "On other boards they arrive in the board's landing group.",
         "Admins are notified of every booking.",
       ] },
@@ -531,8 +589,11 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         { shot: "allocation-menu", alt: "A booked task's menu: Allocate to and Send back stand out at the top" },
       ], steps: [
         "Open the booked task's menu. Allocate to and Send back sit at the top.",
-        "Allocate to → team → board. Several at once from the bulk bar.",
-        "It moves with its ticket, brief, deliverables and department.",
+        "Allocate to → team → board. Several at once from the bulk bar. It asks first, naming the board.",
+        "It moves with its ticket, brief, deliverables and department. Open, on the message that follows, goes to it.",
+      ], bullets: [
+        "Re-allocate…, in a booked task's menu on a team's board, sends it back to Task Allocation, reset as if just booked. It lists what is removed and what is kept first.",
+        "The portal's All work lists bookings still Waiting allocation; open one there to allocate it.",
       ], paragraphs: ["Task Allocation is for admins and the allocators they add in its Board settings → Members."] },
       { title: "Send back for what's missing", figures: [
         { shot: "send-back-dialog", alt: "The Send back dialog: a note of what's missing and what happens to the task" },
@@ -546,7 +607,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "The link works once, for 14 days.",
         "The requester must change something before Send again works. A reply alone is not enough.",
         "No update is posted for sending back or recalling. The activity shows it with your note; the journey keeps every round.",
-        "Reset booking, above Archive in a booked task's menu on Task Allocation, puts it back exactly as booked: name, description, brief, columns and asset lines. Subitems go; updates stay. It asks first and cannot be undone.",
+        "Reset booking, above Archive in a booked task's menu on Task Allocation, puts it back exactly as booked: name, description, brief, columns and asset lines. Subitems go; updates stay. It asks first and cannot be undone. Not while sent back, or once allocated.",
       ] },
       { title: "Shape the form", figures: [
         { shot: "form-editor", alt: "The booking form editor on the Brief step, with services and their questions" },
@@ -560,9 +621,13 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
       ] },
       { title: "On the ticket", bullets: [
         "Confirm step → On the ticket: the reply shown after booking, and Also show: Download PDF, Past bookings of this email, Link to the task.",
-        "Link to the task opens the task read-only, with no sign-in. One link for the task's life; it still works once allocated or archived.",
-        "Switching it off closes every link it gave out.",
         "Past bookings of this email lets anyone who types an email see that person's bookings.",
+      ] },
+      { title: "One link per task", bullets: [
+        "With Link to the task on, each booking shares its task with anyone who has the link. The receipt's link and the task's Share by link are the same thing.",
+        "It opens the task read-only, with no sign-in, through allocation and archive, with its whole history.",
+        "After that the task's Share settings decide, for the requester too: switch it off, keep it to the Workspace, add an end date or a password, or make a New link. The old one then says it was replaced.",
+        "Switching Link to the task off only affects new bookings. It asks whether to switch off the links already given: Switch them off, or Keep them.",
       ] },
       { title: "Saved forms", figures: [
         { shot: "saved-forms-overwrite", alt: "The Saved forms list, each form with a save icon beside it" },
@@ -580,38 +645,41 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
     id: "portal",
     title: "The portal",
     category: "Requests and sharing",
-    summary: "The Guest portal for departments, and the Internal portal for the team.",
+    summary: "One portal: departments follow their requests; the team sees Requests and All work.",
     audience: "Administrators and department coordinators",
     sections: [
       { title: "Portal and Booking", figures: [
-        { shot: "portal-booking", alt: "Portal and Booking: the Guest portal and Booking form cards, each with switch, settings, Open and copy" },
+        { shot: "portal-booking", alt: "Portal and Booking: the portal and Booking form cards, each with switch, settings, Open and copy" },
       ], bullets: [
-        "Two cards, Guest portal and Booking form, each with its switch, settings, Open and copy.",
-        "Closing the Guest portal closes the booking form too.",
+        "Two cards, Portal and Booking form, each with its switch, settings, Open and copy.",
+        "The switches are separate: Open the portal to guests, and Take requests. A closed portal can still take bookings.",
         "The gear opens each link's settings: name, theme, columns, what it opens on, and the page shown while the form takes no requests.",
         "Save each dialog; Discard drops your changes.",
         "Members can open and copy the links; only admins change them.",
+        "Home has one Portal card.",
       ] },
-      { title: "The Guest portal", figures: [
-        { shot: "guest-portal", alt: "The Guest portal: whose work to show, team, period, and the requests" },
+      { title: "For guests", figures: [
+        { shot: "guest-portal", alt: "The portal: whose work to show, team, period, and the requests" },
       ], bullets: [
         "One link for the whole workspace. No account needed.",
         "Visitors choose whose work to show, a team, and a period, or search for a ticket across every date.",
         "Open a request for its brief, status, deliverables, updates and journey.",
         "Book a task books more.",
       ] },
-      { title: "What visitors see", bullets: [
+      { title: "What guests see", bullets: [
         "Requests with a department, or booked through the form: title, ticket, status, dates, PIC, deliverables, brief, updates, journey.",
         "Never descriptions, contact details, deliverable notes, or links.",
         "Hiding a column tidies the page; it does not control access.",
-        "To stop access, close the portal.",
+        "To stop access, close the portal to guests.",
       ] },
-      { title: "The Internal portal", figures: [
-        { shot: "internal-portal", alt: "The Internal portal: every team's work in one place" },
+      { title: "For the team", figures: [
+        { shot: "internal-portal", alt: "The portal's All work view: every team's work in one place" },
       ], bullets: [
-        "Every team's work in one place, for admins and allocators.",
-        "Open it from the Guest portal card, or from Home.",
-        "It ignores the Guest portal's settings, and shows Sent back on boards you can edit.",
+        "Signed in as a member, the same link opens with two views. Hover either for what it holds.",
+        "Requests: what guests see. A task on a board you can see opens in the app's own panel; Book a task opens the form here.",
+        "All work, for admins and allocators: every task on the boards you can see, booked or not, and bookings still Waiting allocation. Open one to allocate it.",
+        "Members are never asked for the portal's password. View as guest shows it as guests get it.",
+        "While the portal is closed to guests, admins and allocators still have All work. Old Internal portal links open All work.",
       ] },
     ],
     related: ["booking", "sharing", "settings"],
@@ -626,23 +694,22 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
       { title: "Which link", table: { headers: ["Link", "For"], rows: [
         ["Board or task address", "Getting around; the reader needs access."],
         ["Board share", "A read-only board."],
-        ["Task share", "A read-only task."],
-        ["Task link", "The requester's link, from the receipt."],
+        ["Task share", "A read-only task. For a booked task, the same link as the receipt's."],
         ["Dashboard share", "A read-only dashboard; admins only."],
-        ["Guest portal", "Departments following and booking work."],
+        ["Portal", "Departments following and booking work; Requests and All work for the team."],
         ["Join link", "Joining the workspace; not for sharing work."],
       ] } },
       { title: "Share a board or task", steps: [
         "Share by link… in the board or task menu; switch it on.",
-        "Choose who can open it: signed-in members, or anyone with the link.",
-        "Add a password or an end date if needed.",
-        "Open it to check, then pass it on. A new link stops the old one.",
-      ] },
+        "Choose who can open it: Workspace (signed-in members) or Anyone with the link.",
+        "Add an end date (Stops working after) or, for Anyone, a password.",
+        "Open it to check, then pass it on. New link retires the old one; Stop sharing ends it.",
+      ], note: { title: "A booked task is shared already", text: "When the form gives task links, a booked task's link is on, for Anyone, at the receipt's address. Changing it here changes what the requester can open." } },
       { title: "The shared task page", figures: [
         { shot: "task-link-page", alt: "A shared task page laid out like the pop-up, with its ⋯ menu open" },
       ], bullets: [
-        "A task share and a receipt's task link open the same page, laid out like the pop-up.",
-        "⋯ → Copy link.",
+        "A task share and a receipt's task link open the same page, laid out like the pop-up, with the task's whole history, moves between boards included.",
+        "⋯ → Copy link, or Task journey.",
         "Open in its board: when you are signed in and can see the board; its archive once archived.",
         "Open in the portal: while the portal is open and shows the task.",
         "Show hidden columns: on that page only.",
@@ -689,11 +756,14 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
     audience: "All workspace members",
     sections: [
       { title: "Updates and replies", bullets: [
-        "Post updates for decisions, progress and reviews. Type @ to mention someone.",
+        "Post updates for decisions, progress and reviews. Type @, or use the @ button, to mention someone.",
         "@all tells everyone in the workspace, @task the people on the task, @board the board's members.",
+        "The same @ tags things: a task, board, team, spreadsheet, sheet, or one of the task's assets or asset blocks. Pick a category to see what you can open.",
+        "A tag opens what it names; a tagged asset opens on the Assets tab, highlighted. A tag you can't open shows a lock and only its kind; point at it for why.",
         "A mention in a task's description tells the person too, once.",
         "Reply under an update to keep the thread together.",
         "React with an emoji instead of replying. Hover a reaction to see who.",
+        "Headings, lists and the rest are in the small menus on the toolbar.",
         "Edit your own updates. Delete with the bin, then Delete? to confirm.",
         "On linked tasks, updates and replies reach both unless switched off.",
       ] },
@@ -751,6 +821,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
       { title: "Panels worth knowing", table: { headers: ["Panel", "Shows"], rows: [
         ["Work types", "Deliverables by kind of work, against last year."],
         ["Aging work", "Open tasks by how long they have sat in their status."],
+        ["Turnaround / Production time / Waiting", "Median days: made to done; start to done; booked to start. The start is the Timeline's start, else Start day, else the day the task reached the team."],
         ["Departments", "Open, waiting, turnaround, on time and sent back, per department."],
       ] }, paragraphs: ["Each panel's ? explains it. Click a slice or band for its tasks."] },
       { title: "The measures", table: { headers: ["Measure", "Means"], rows: [
@@ -770,49 +841,75 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
   },
   {
     id: "trackers",
-    title: "Trackers and spreadsheet files",
+    title: "Spreadsheets",
     category: "Reporting and records",
-    summary: "Spreadsheet-style workbooks, asset sheets for tasks, and Excel files.",
+    summary: "Workbooks of sheets, asset lists for tasks, formulas, and Excel files.",
     audience: "Workspace members maintaining structured records and asset lists",
     sections: [
-      { title: "When to use a tracker", figures: [
-        { shot: "trackers", alt: "A tracker sheet with typed columns, bands and a summary row" },
+      { title: "When to use a spreadsheet", figures: [
+        { shot: "trackers", alt: "A spreadsheet's sheet with typed columns, header rows and a summary row" },
       ], bullets: [
         "Run sheets, logs and long asset lists.",
         "Boards are for assigned work and conversations.",
-        "Members other than guests can edit trackers.",
+        "Members other than guests can edit spreadsheets.",
+        "A spreadsheet holds sheets, as tabs along the bottom.",
       ] },
       { title: "Create one", steps: [
-        "Trackers → create a workbook, or import an Excel file.",
+        "Spreadsheets → New spreadsheet. Start from Campaign assets, a Blank grid, or Import .xlsx.",
         "Set each column's type: text, long text, dropdown, date, link, number, checkbox or people.",
-        "Add rows, bands to group them, and summaries at the foot.",
+        "Add rows, header rows to group them, and summaries at the foot.",
         "It saves a moment after you stop. Wait for the indicator before leaving.",
       ] },
       { title: "Editing", bullets: [
-        "Double-click a tab, a header, or the name to rename it.",
-        "Drag a column's edge to resize; double-click it to fit.",
+        "The value bar above the sheet shows the picked cell (C12) and its value, edited the column's way. Enter keeps it, Escape puts it back.",
+        "Pick several cells and the bar shows them all: one value, or Multiple values. Cells of one type are changed together.",
+        "Right-click a cell for Cut, Copy, Paste, Clear, Fill down, Format, sorting, Only rows with this value, and Insert.",
+        "Double-click a tab, a header, or the name to rename it. Drag a column's edge to resize; double-click it to fit.",
         "Drag tabs to reorder. Duplicate sheet copies rows; Duplicate layout copies only columns.",
+        "Insert copied row, on a row's right-click, puts the rows you last copied back in above it.",
         "Two people can edit at once; changes merge cell by cell.",
       ] },
-      { title: "Use a tracker sheet for a task's assets", steps: [
-        "In the sheet, choose Use for a task. Or on the task's Assets tab, choose Tracker, then a sheet, New sheet, or New tracker for this task.",
+      { title: "Row types", table: { headers: ["Row type", "Does"], rows: [
+        ["Data row", "An ordinary row; on a task's sheet, one asset."],
+        ["Sheet/asset header", "A label across the row that names a group in the task's Assets tab."],
+        ["Sheet header", "Styled as a header, in the sheet only. The rows under it stay in the group above."],
+      ] }, bullets: [
+        "Set it from Row type in the toolbar, or Insert on a right-click.",
+        "Making a row with values a Sheet/asset header joins them into its label and wipes its cells; it asks first.",
+        "Making one a Sheet header asks: Re-format (one label across the row) or Leave as is.",
+      ] },
+      { title: "Merged cells", bullets: [
+        "Merge cells, in the toolbar or on a right-click, joins cells across a row or down rows. Only the top-left value is kept; it asks before clearing others.",
+        "A merge down data rows is shared by each of them: three banners under one merged Quantity of 3 are 9 on the task.",
+        "When a merge would add, remove or change a task's assets, the sheet says so first.",
+        "Unmerge cells gives each row the value back.",
+      ] },
+      { title: "Formulas", bullets: [
+        "Type = in a cell. SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, IF, ROUND, ABS and CONCAT are suggested as you type.",
+        "Use + - * / ^ % & and comparisons. Click or drag over cells to add them.",
+        "Each reference has its own colour, and the cells it reads are outlined in it.",
+        "References follow their cells; fill down moves them as Excel does. The value bar shows the formula.",
+      ] },
+      { title: "Use a spreadsheet for a task's assets", steps: [
+        "In the sheet, choose Use for a task. Or on the task's Assets tab, press the spreadsheet button, then a sheet, New sheet, or New spreadsheet for this task.",
         "Pick the task. One sheet per task, one task per sheet.",
         "In Task assets, match columns to parts: name, type, quantity, PIC, due date, done. Pick columns on the sheet lets you click them.",
         "A value the same for every row can be given once instead of a column.",
         "Check the count, then Use for this task.",
-      ], note: { title: "Counted like any other asset", text: "Rows count in the recap, My Work, Workload and the dashboard. Change them on the task or in the sheet. Unlinking leaves the rows in the sheet." } },
+      ], note: { title: "Counted like any other asset", text: "Rows count in the recap, My Work, Workload and the dashboard. Change them on the task or in the sheet. The task lists the sheet under Linked spreadsheets. Unlinking leaves the rows in the sheet." } },
       { title: "Rows and columns that don't fit", bullets: [
-        "Repeated headers and totals are left out; section labels become bands.",
-        "Mark rows decides by hand: Asset, Leave out, or Band.",
+        "Repeated headers and totals are left out; section labels become headers.",
+        "Mark rows decides by hand: Asset, Leave out, or Heading.",
         "Dates typed as text, and counts like 3 pcs, are read as you would expect.",
         "A column that doesn't fit its part asks what to do: clear what it can't read, Choose another column, or New column.",
       ] },
       { title: "Moving, editing rights, deleting", bullets: [
         "Move into sheet, beside Added on this task, turns the task's other assets into rows.",
         "While a sheet holds a task's assets, only people who can edit the task can change it.",
+        "A merge can't cover a column the assets read beyond its first column. Merged and formula cells are changed in the sheet, not the Assets tab.",
         "Deleting the sheet asks whether to keep the assets on the task.",
       ] },
-      { title: "Import and export", paragraphs: ["Export a workbook as .xlsx, or a sheet as CSV. Imports keep what trackers support; formulas arrive as their results, so keep the original."] },
+      { title: "Import and export", paragraphs: ["Export as an Excel workbook (.xlsx), all sheets, or CSV, this sheet only. Excel keeps merged cells and formulas. Imports bring merged cells in as merges; formulas arrive as their results, so keep the original."] },
     ],
     related: ["assets", "data", "permissions", "troubleshooting"],
   },
@@ -897,7 +994,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
       { title: "Workspace roles", table: { headers: ["Role", "Can"], rows: [
         ["Owner", "Everything an admin can, in every workspace, plus workspaces, Owners and snapshots."],
         ["Admin", "Members, teams and access, settings, Task Allocation, the portal and form, the danger zone."],
-        ["Member", "Create boards and teams, edit trackers, work where they are editors."],
+        ["Member", "Create boards and teams, edit spreadsheets, work where they are editors."],
         ["Guest", "Only boards they are invited to."],
       ] } },
       { title: "Board access", paragraphs: ["Board roles are Owner, Editor and Viewer. Everyone else is decided by Who can see and Who can edit: set for all of a team's boards in Team settings → Access, or for one board in Board settings → Access."], table: { headers: ["Setting", "Who"], rows: [
@@ -938,6 +1035,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         ["Departments", "Who work is for. Shared by every workspace."],
         ["Asset & Work types", "Deliverable types, output rates, and the work types they belong to."],
         ["Sizes", "What each T-shirt size means in working time."],
+        ["Holidays", "The days the team is closed. Deadlines on them are flagged on the Calendar."],
         ["Roles", "What each workspace role can do."],
         ["Danger zone", "Wipe this workspace's board data. Admins and Owners."],
         ["Workspaces", "Every workspace and its Owners. Owners only."],
@@ -969,7 +1067,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
     sections: [
       { title: "When work is saved", bullets: [
         "Board and task edits save straight away; an error shows if one fails.",
-        "Trackers and docs save a moment after you stop typing.",
+        "Spreadsheets and docs save a moment after you stop typing.",
         "Settings and the booking form editor have their own Save or Publish.",
         "If the app warns about unsaved work, stay until it saves.",
       ] },
@@ -983,7 +1081,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "Download one as a file, or upload one.",
         "Restore, then type RESTORE. The current state is saved first, so a restore can be undone.",
       ], note: { title: "A restore replaces everything", text: "Everything made since the snapshot is removed. Sign-in accounts and uploaded images are not included. Keep snapshot files private." } },
-      { title: "The danger zone", paragraphs: ["Wipe all board data removes this workspace's boards, tasks and trackers for a clean start. Docs, settings, teams and people stay. It needs your password and takes a snapshot first."] },
+      { title: "The danger zone", paragraphs: ["Wipe all board data removes this workspace's boards, tasks and spreadsheets for a clean start. Docs, settings, teams and people stay. It needs your password and takes a snapshot first."] },
       { title: "The local demo", paragraphs: ["The single-browser demo keeps its data in that browser. Reset demo data, in your account menu, puts the original data back."] },
     ],
     related: ["trackers", "settings", "troubleshooting"],
@@ -1000,7 +1098,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         { shot: "mobile-task", alt: "A task open full screen on a phone", phone: true },
       ], bullets: [
         "Five tabs along the bottom: Home, My Work, Browse, Inbox, More.",
-        "Browse: teams, boards, trackers and docs. More: everything else.",
+        "Browse: teams, boards, spreadsheets and docs. More: everything else.",
         "Search is in the top bar.",
       ] },
       { title: "Work on a board", steps: [
@@ -1030,6 +1128,8 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "Who can edit, on the board or its team, may not include you. Ask the board's owner.",
         "A board in View only shows Unlock.",
         "A sent-back task is locked until the requester answers or it is recalled.",
+        "A locked name in the PIC picker still has assets on the task. Move their assets first.",
+        "Merged and formula cells of a task's sheet are changed in the sheet, not on the Assets tab.",
         "Shares and the portal are always read-only.",
       ] },
       { title: "A column disappeared", paragraphs: ["A special column may have been removed: add its type back and its values return. Others may be hidden: check Hide."] },
@@ -1050,9 +1150,9 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
       ] },
       { title: "A link no longer opens", bullets: [
         "Join links expire and are replaced when renewed.",
-        "Share links can end or be replaced; the portal can be closed.",
+        "Share links can end or be replaced; the portal can be closed to guests.",
         "A send-back link works once, for 14 days.",
-        "A task link closes while the form's Link to the task is off.",
+        "A task link follows the task's Share settings: it says whether it is switched off, has expired, or was replaced. Workspace only needs a sign-in.",
       ] },
       { title: "Report a bug", paragraphs: ["Report a bug is in your account menu, About, or More on a phone. Say what happened and add up to three screenshots."] },
       { title: "When asking for help", bullets: [
@@ -1084,8 +1184,11 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         ["Booked by Form", "Where new bookings arrive on Task Allocation."],
         ["Allocation", "Moving a request to the team doing it."],
         ["Send back", "Asking the requester for what's missing, on their own form."],
-        ["Task link", "A read-only link to a booked task, from the receipt."],
-        ["Guest portal / Internal portal", "Departments' view of their work / every team's work, for admins and allocators."],
+        ["Waiting allocation", "A booking not yet allocated, shown in place of its status."],
+        ["Task link", "A booked task's share link, given on the receipt."],
+        ["Portal", "One link: departments follow their requests; members get Requests, and admins and allocators All work."],
+        ["Spreadsheet / sheet", "A workbook of records / one of its tabs."],
+        ["Start day", "The day the team begins a task."],
         ["Linked task", "A task on another board that shares fields and deliverables."],
         ["Automation / quick run", "A rule that runs on its own / actions fired by hand."],
         ["Template", "A saved board layout."],
@@ -1093,6 +1196,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         ["Saved view", "A board's view, filters and columns under a name."],
         ["Baseline", "The Gantt's saved plan."],
         ["Work type", "Asset types grouped by kind of work."],
+        ["Asset block", "A named group of a task's assets."],
         ["Journey", "A task's story, with time at each stage."],
         ["Snapshot", "A saved copy of every workspace."],
       ] } },

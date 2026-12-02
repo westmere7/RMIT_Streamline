@@ -6,8 +6,8 @@ import { caller, requireEditor } from "./send-back";
 /**
  * A booked task's receipt link, for its Share dialog: signed with the
  * server's secret (src/domain/booking/task-link.ts), for someone who can edit
- * the task, as the dialog itself is. Null when the task was not booked or the
- * booking form gives no task links now.
+ * the task, as the dialog itself is. Null when the task was not booked or its
+ * share no longer opens from the receipt address (never made, or New link).
  */
 export async function staffTaskLink(request: Request, itemId: string): Promise<{ link: string | null }> {
   const userId = await caller(request, "see this task's link");

@@ -2,13 +2,15 @@ import type { EntityId } from "@/domain/common/types";
 
 /**
  * The link a booking's receipt can give its requester: their task, read-only,
- * for as long as the task exists, open, done or archived.
+ * open, done or archived.
  *
  * `<task id>.<signature>`: the signature is an HMAC of the task id with a
- * secret only the server holds (src/server/booking-task-link.ts), so the link
+ * secret only the server holds (src/server/task-link-signer.ts), so the link
  * cannot be guessed, and it is the same every time it is worked out for the
- * same task, with nothing stored that could be changed or switched off. The
- * form's own switch (review.shareTaskLink) decides whether it opens.
+ * same task. Whether it opens is the task's share's to say (0165,
+ * BookingTaskLinkService.admit): on, not past its end date, and still opened
+ * by the receipt address. The form's switch (review.shareTaskLink) only
+ * decides whether a new booking is shared this way.
  */
 export const TASK_LINK_SIGNATURE_LENGTH = 40;
 

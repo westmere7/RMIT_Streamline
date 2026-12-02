@@ -6,9 +6,9 @@ Streamline is the RMIT creative and marketing team's own work-management applica
 
 - configurable task boards, with automations and board templates;
 - stakeholder booking through one portal, and allocation of that booked work to teams;
-- deliverable tracking, and a live dashboard;
-- spreadsheet-style trackers;
-- threaded discussions, direct messages and notifications;
+- deliverable tracking, a live dashboard and a workspace calendar;
+- spreadsheets (called trackers in the code), with merges and formulas;
+- threaded discussions with mentions and tags, direct messages and notifications;
 - workspace administration, including snapshots.
 
 This document is the technical and operational reference for developers, maintainers, administrators, testers and coding agents. It describes the implementation in this repository, how its parts fit together, and which files to read before changing behaviour.
@@ -28,8 +28,12 @@ This document is the technical and operational reference for developers, maintai
 
 **Brought up to date again on 27 November 2026** (package `0.170.1`, revision `1eb728c2`). The third changes table below covers v0.154 → v0.170.1, compiled from `src/lib/changelog.ts`, the commit messages and the code; each named file, symbol, route and migration was checked in the repository.
 
-- **Heads now:** migration **0159** (157 files; still no 0069 or 0141), policy **0040** (40 files), `supabase/sequence.txt` listing all 197 SQL files, IndexedDB **22**.
-- **Counted, not estimated:** 38 `page.tsx` files and 50 `route.ts` files under `src/app`; 35 repositories in `Repositories`; 1,855 unit tests in 195 files (`vitest list`); 329 Playwright tests in 52 files on the default config (`playwright test --list`), 53 spec files in all.
+- **Heads then:** migration **0159** (157 files), policy **0040**, `supabase/sequence.txt` listing 197 SQL files, IndexedDB **22**; 1,855 unit tests in 195 files and 329 Playwright tests in 52 files (listed by the runners).
+
+**Brought up to date again on 2 December 2026** (package `0.193.0`, revision `32e9157f`). The fourth changes table below covers v0.170.2 → v0.193.0, compiled from `src/lib/changelog.ts`, the commit messages, the SQL and the code. Where an older paragraph no longer held (the Internal portal page, "Guest portal" as a name, Trackers as the UI word, task links as bare signatures, unlinking keeping both tickets), it was rewritten in place.
+
+- **Heads now:** migration **0165** (163 files; still no 0069 or 0141), policy **0040** (40 files), `supabase/sequence.txt` listing all 203 SQL files, IndexedDB **22** (the calendar's local store is localStorage, not IndexedDB).
+- **Counted files:** 41 `page.tsx` and 51 `route.ts` files under `src/app`; 37 repositories in `Repositories`; 214 unit test files under `tests/unit`; 69 Playwright spec files under `tests/e2e`. Test cases were not re-listed by the runners for this update.
 
 **Evidence precedence.** When sources disagree, trust them in this order:
 
@@ -101,6 +105,23 @@ What was executed for this rewrite, and what was only read, is recorded in the a
 | Shared task page | Share by link and the task link render one page in the pop-up layout, with a menu that knows where else the task opens (v0.170). §13 |
 | Activity | Task, board, asset, column and requester names in activity open where they say (v0.168.1, v0.170); profile figures open their lists. §14 |
 
+### Changes since the 27 November update (v0.170.2 → v0.193.0)
+
+| Area | What changed |
+| --- | --- |
+| Portal | One Portal at `/<ws>/portal`: guests get the guest view; active non-guest members get **Requests** and, for admins and allocators, **All work** (the old Internal portal, now including Task Allocation's waiting bookings). Members skip the portal password on the server; `/workspace/<ws>/internal-portal` redirects to `?scope=all`; Home has one Portal card; the unused staff comment and asset routes are gone (v0.190.0–v0.190.2). §13c |
+| Task links | One share setting per task: a booking whose form gives task links creates the task's `item_shares` row (on, anyone), and the receipt address `/<ws>/booking/t/<id>.<sig>` opens only as that share allows; New link retires the receipt address (0165 with a backfill, v0.189.1–v0.191.0). §12, §13 |
+| Spreadsheets | Trackers are called Spreadsheets on screen and at `/workspace/<ws>/spreadsheets`; `/trackers` redirects with its query; code identifiers still say tracker (v0.193.0). Value bar, cell right-click menu, merged cells (`cell-spans.ts`), formulas (`formulas.ts`), Data row / Sheet header / Sheet/asset header, the re-format prompt, Insert copied row, save retries with backoff under contention (v0.183–v0.192). §15 |
+| Task overview | Linked spreadsheets under the description (v0.188.0); description takes mentions, with Save and Discard (v0.171.0); PIC lock while the person holds asset lines on the task (v0.190.1). §11 |
+| Booked work | Special statuses Waiting allocation, Sent back and Archived drawn over the real status (v0.172.0); Reset booking on Task Allocation (`/api/booking-reset`, v0.173); leaving Booked by Form asks first (v0.171.1); "Allocated to" toast with Open (v0.187.1). §10, §12 |
+| Calendar | `/workspace/<ws>/calendar`: the year as a heat map or one week, with a day panel; holidays, leave, key dates, a private iCal feed (0162, v0.175–v0.178); closures on the booking form; working days in date automations. §14 |
+| Start day | `START_DATE` special column (0163), dates kept in step with the Timeline (`date-sync.ts`), Start day set on the first move into progress, Production time and Waiting on the dashboard; `calendar_tasks` reads Start day (0164) (v0.177). §10, §13b |
+| Updates | `@all`, `@task`, `@board` (v0.171.0); tags to tasks, boards, teams, spreadsheets, sheets, assets and asset blocks, stored by id as `{#kind:id}`; one @ picker for people and tags, in its own layer (v0.179–v0.192). Link cells can point into the app (v0.181.0). §14, §10 |
+| Journey and shares | Compact task journey with hover cards (v0.189.0); a task's public link shows its whole history, moves between boards included, and the journey from its menu (v0.188.1). §11, §13 |
+| Tickets | Unlinking gives the newer task the next ticket; the older keeps it (v0.173.3–v0.173.5). §11 |
+| Speed | Hover prefetch of a task, batched brief and count reads, `values_naming_user` (0160) and `board_item_counts` (0161), one read of view settings per board (v0.174). §16 |
+| Look | Right-click menus match the ⋮ menus (v0.182.0); presence is a green outline (v0.192.0); sidebar hairline, Admin drawn like a team, + on the Teams heading; automation icon only for rules that run by themselves; shaded kanban lanes (v0.193.0). §10, §14 |
+
 ### Navigation
 
 1. [Product and terminology](#2-product-and-terminology)
@@ -116,11 +137,11 @@ What was executed for this rewrite, and what was only read, is recorded in the a
 11. [Booking and allocation](#12-booking-and-allocation)
 12. [Board and task sharing](#13-board-and-task-sharing)
     - [Workspace dashboard](#13b-workspace-dashboard)
-    - [Stakeholder portal](#13c-stakeholder-portal)
+    - [The Portal](#13c-the-portal)
     - [The phone experience](#13d-the-phone-experience)
     - [Automations](#13e-automations)
 13. [Personal work and collaboration](#14-personal-work-and-collaboration)
-14. [Trackers and Excel interchange](#15-trackers-and-excel-interchange)
+14. [Spreadsheets and Excel interchange](#15-spreadsheets-and-excel-interchange)
 15. [State, synchronization, and saving](#16-state-synchronization-and-saving)
 16. [Database operations, snapshots and the danger zone](#17-database-operations)
 17. [Deployment, build identity and updates](#18-deployment-build-identity-and-updates)
@@ -132,18 +153,19 @@ What was executed for this rewrite, and what was only read, is recorded in the a
 
 ## 2. Product and terminology
 
-A workspace contains teams, people, boards and trackers. Boards contain groups, columns, items and subitems. Column definitions describe a board's structure; separate item-column value records hold each task's data.
+A workspace contains teams, people, boards, spreadsheets and docs. Boards contain groups, columns, items and subitems. Column definitions describe a board's structure; separate item-column value records hold each task's data.
 
 | Term | Meaning in this application |
 | --- | --- |
 | Workspace | The organisation-level container: membership, roles, booking key, booking form, ticket prefix and counter, output rates. |
-| Team | A group of members that organises boards and trackers and can name a board that receives bookings. The built-in Admin team (`system = "ADMIN"`) holds Task Allocation and has its own sidebar panel. |
+| Team | A group of members that organises boards, spreadsheets and docs and can name a board that receives bookings. The built-in Admin team (`system = "ADMIN"`) holds Task Allocation and sits above Teams in the sidebar, drawn like a team with an Admins tag. |
 | Board | A configurable work surface with ownership, visibility, members, groups and typed columns. |
 | Group | An ordered section of a board, such as Planning or Completed. |
 | Item / task | A task with identity, name, description, position, optional cover and optional ticket. |
 | Subitem | An item whose `parentItemId` points at another item. It uses the board's columns. |
 | Column | A board's field definition: type, position, width, settings, optional role, and the `hidden`, `hiddenInPanel` and `removed` flags. |
-| Special column | One of the 10 system types every board holds exactly once: Status, PIC, Requester, Due date, Timeline, Priority, Department, Size, Assets recap and Brief. Task Allocation also has Booking time. |
+| Special column | One of the system types every board holds exactly once: Status, PIC, Requester, Due date, Start day, Timeline, Priority, Department, Size, Assets recap, Progress and Brief. Task Allocation also has Booking time. |
+| Special status | Waiting allocation, Sent back or Archived: drawn in place of a task's status from where the task is, never written to the Status column. |
 | Column role | A column's declared job on its board ("Used as"): status, pic, dueDate, timeline, priority, stakeholder, size, assetsRecap, requester, department, requestedTeam, assetType, brief. |
 | Status role | What a status label means — done, stuck or progress — separate from its wording. |
 | Ticket | A task's quotable code, `PREFIX_NNN` (for example `CP_014`), drawn from the workspace's counter. |
@@ -160,8 +182,11 @@ A workspace contains teams, people, boards and trackers. Boards contain groups, 
 | Danger zone | Settings' wipe of all board data. It takes a snapshot first. |
 | Thread / reply / reaction | An update with one level of replies under it, and emoji reactions on either. |
 | Task journey | A task's milestones from booking to archive, timed, in one dialog. |
-| Board / task share | A read-only link to a board or one task: public or member-only, optional password and expiry. |
-| Portal | One workspace-wide reading and booking link. Department and date choices filter an already authorised set. |
+| Board / task share | A read-only link to a board or one task: public or member-only, optional password and expiry. A booked task's share also answers at its booking receipt's address. |
+| Portal | One workspace-wide link, `/<ws>/portal`. Guests see the requests published to them; members also get Requests and, for admins and allocators, All work. Department and date choices filter an already authorised set. |
+| Spreadsheet | A workbook of sheets (`trackers` and `tracker_sheets` in the database, `Tracker` in the code). A sheet can hold one task's assets. |
+| Tag | A reference in an update to a task, board, team, spreadsheet, sheet, asset or asset block, stored by id and named for each reader by their own access. |
+| Calendar | The workspace's dated tasks with holidays, leave and key dates (`/workspace/<ws>/calendar`), distinct from a board's Calendar view. |
 | Dashboard | Figures derived from the boards, in tasks, asset units or estimated effort; can be shared publicly. |
 | Invitation | A token-based onboarding link for a pending member. |
 
@@ -170,7 +195,8 @@ A workspace contains teams, people, boards and trackers. Boards contain groups, 
 - **Team member:** sign in, find work (Home, My Work, search), update fields, discuss a task in its thread, track deliverables, read the Inbox.
 - **Team manager:** organise boards and groups, assign people, set up automations, review workload and the dashboard, save a board as a template.
 - **Admin:** run Task Allocation, the portal and the form editor; manage members, teams, departments, asset types, tickets; take snapshots.
-- **Stakeholder:** open the portal or booking link, book in four steps, get a ticket, follow progress on the portal.
+- **Stakeholder:** open the portal or booking link, book in four steps, get a ticket and a task link, follow progress on the portal.
+- **Member on the portal:** see Requests as guests do, open tasks in the app's panel, book in-app; admins and allocators see All work.
 - **Share-link reader:** open a board, task or dashboard link and pass its gate.
 
 Booking keys, board/task/dashboard share tokens, portal tokens, invitation tokens and the automation runner secret are separate credentials for separate purposes.
@@ -214,7 +240,7 @@ Use Node.js **22.x** (the package's `engines`). The package is private, named `r
 | `src/app` | App Router pages and layouts, providers, styles, and the 29 HTTP route handlers under `api/`. |
 | `src/components/layout` | App shell, sidebar, phone shell, menus (`menu-sheet.tsx` renders menus as sheets on phones), loader. |
 | `src/components/shared`, `src/components/ui` | Reusable controls (avatars with hover cards, rich text, labels) and primitives. |
-| `src/domain` | Types, value unions, constants and pure helpers: board, item, ticket, automation, booking, portal, dashboard, template. |
+| `src/domain` | Types, value unions, constants and pure helpers: board (with `date-sync.ts`, `pic-guard.ts`), item, ticket, automation, booking, portal, dashboard, template, calendar, comment (group mentions), tracker (`cell-spans.ts`, `formulas.ts`). |
 | `src/data/repositories` | The 25 repository contracts shared by providers. |
 | `src/data/local` | IndexedDB schema (v17), connection and repositories. |
 | `src/data/supabase` | Supabase repositories, row mapping, HTTP transports for server routes. |
@@ -222,12 +248,12 @@ Use Node.js **22.x** (the package's `engines`). The package is private, named `r
 | `src/data/seed` | Deterministic demo data, extras, 2025 history, trackers, top-up logic. |
 | `src/services` | Use cases: boards, items, tickets, links, assets, booking, portal, automations (service and engine), templates, search, dashboard, notifications, comments. |
 | `src/server` | Service-role server code: booking, requesters, portal, sharing, onboarding, automations runner, snapshots and wipe, HTTP helpers. |
-| `src/features` | Screens and hooks by area: boards, items, automations, booking, portal, dashboard, journey, undo, version, workspace (settings, guide), members, profile, trackers, mobile… |
+| `src/features` | Screens and hooks by area: boards, items, automations, booking, portal, dashboard, calendar, comments (tags), journey, undo, version, workspace (settings, guide), members, profile, trackers (the Spreadsheets screens), mobile… |
 | `src/lib`, `src/stores`, `src/hooks` | Config, routes, permissions, dates, rich text, realtime, query keys, changelog; Zustand stores; `useIsMobile`, clock hooks. |
 | `supabase/migrations`, `supabase/policies` | Ordered SQL, applied in the order `supabase/sequence.txt` gives. |
 | `supabase/optional` | SQL applied by hand only (the pg_cron automation driver). |
 | `scripts` | Migration runner, seeds, top-up, special columns, snapshot rehearsal, ticket dedupe, account tools, e2e runners. |
-| `tests/unit`, `tests/e2e` | Vitest suites (106 files after the audit) and Playwright specs (32). |
+| `tests/unit`, `tests/e2e` | Vitest suites (214 files at v0.193.0) and Playwright specs (69). |
 | `Test_prompts` | Audit prompts and reports. Evidence, not the executable harness. |
 
 Imports beginning with `@/` resolve to `src/`. `tsconfig.json` includes every `.ts`/`.tsx` file, **tests included**, so a type error in a test also fails `next build`.
@@ -344,7 +370,7 @@ A second dev server beside your own needs its own build folder. `.claude/launch.
 Opening the local provider seeds IndexedDB when `meta.seededAt` is missing:
 
 - the RMIT workspace, eight teams plus Admin, demo boards and their tasks;
-- 2025 history, collaboration records, trackers;
+- 2025 history, collaboration records, spreadsheets;
 - pending members Anh, Lucas and Mai, with fixed invitation tokens `demo-invite-<key>-2026`.
 
 Sign in from the account tiles (`login-<first name>`). No password is needed locally. Pending and deactivated checks still apply. Local data belongs to one browser profile and origin, so ports 3000, 3100 and 3200 each have their own store.
@@ -353,7 +379,7 @@ Sign in from the account tiles (`login-<first name>`). No password is needed loc
 
 Use `src/lib/routes.ts` for links. Slugs are distinct from ids.
 
-### Page routes (27)
+### Page routes
 
 | Route | Purpose |
 | --- | --- |
@@ -372,13 +398,15 @@ Use `src/lib/routes.ts` for links. Slugs are distinct from ids.
 | `/workspace/[slug]/automations` | Workspace automations page. |
 | `/workspace/[slug]/book` | Portal and Booking (admins); others are redirected to `/book/[slug]`. |
 | `/workspace/[slug]/members`, `/people/[userId]`, `/teams/[teamId]` | People and teams. |
-| `/workspace/[slug]/trackers`, `/trackers/[trackerId]` (`?sheet=`) | Trackers. |
+| `/workspace/[slug]/spreadsheets`, `/spreadsheets/[trackerId]` (`?sheet=`) | Spreadsheets (`routes.trackers`, `routes.tracker`). `/trackers` and `/trackers/[trackerId]` redirect here keeping their query (`carried-query.ts`), so old links in updates still open. |
+| `/workspace/[slug]/calendar` (`?view=year\|week`, `?d=`, `?task=&board=`) | The workspace Calendar (§14). |
+| `/workspace/[slug]/docs`, `/docs/[docId]` | Docs. |
 | `/workspace/[slug]/settings` (`?section=`, `&guide=`) | Settings and the in-app guide. |
 | `/workspace/[slug]/browse`, `/more` | Phone directory and phone "More". |
 
 Portal parameters are `?for` (department id), `?range`, `?group=board|status|stakeholder`, `?view` and `?task`. `routes.board()` omits `view=table`.
 
-### HTTP endpoints (29 route files)
+### HTTP endpoints
 
 Every handler awaits its promised `params`. `src/server/http.ts` wraps them:
 
@@ -398,9 +426,8 @@ Every handler awaits its promised `params`. `src/server/http.ts` wraps them:
 | `/api/share/[token]`, `/api/share/item/[token]` | GET, POST | Share token (+ password). GET reports the gate; POST returns the payload. Member-only links need the caller's bearer. |
 | `/api/dashboard/[token]` | GET, POST | Dashboard token (+ password). Trimmed snapshot. |
 | `/api/portal/[token]` | GET | Portal gate. |
-| `/api/portal/[token]/board`, `/tasks`, `/tasks/[itemId]`, `/tasks/[itemId]/journey`, `/requester` | POST | Portal grant (token, switch, credential version, password). |
-| `/api/portal/[token]/book` | PUT, POST | PUT reads the form behind the gate; POST books, idempotent on a submission key. `departmentId` may be null (resolved by name, v0.49.1). |
-| `/api/portal/[token]/comments`, `/assets` | POST | Portal grant plus a signed-in, active member with an OWNER/EDITOR seat on the task's board. No UI calls them yet. |
+| `/api/portal/[token]/board`, `/tasks`, `/tasks/[itemId]`, `/tasks/[itemId]/journey`, `/requester` | POST | Portal grant (token, switch, credential version, password). The first four also take the caller's bearer: an active non-guest member of the workspace skips the password (v0.190.0, §13c). |
+| `/api/portal/[token]/book` | PUT, POST | PUT reads the form behind the gate; POST books, idempotent on a submission key. `departmentId` may be null (resolved by name, v0.49.1). No password waiver here: members book through the in-app form. |
 | `/api/automations/run` | GET, POST | Runner secret (Bearer or `x-automation-secret`): full tick. Otherwise any valid Supabase session: drain only (≤50 events, no sweep, no schedules, no heartbeat). 503 when no secret is configured and no session is given. |
 | `/api/automations/run-now` | POST | Member session with edit rights on the board. Fires a quick run on up to 50 tasks. |
 | `/api/snapshots` | GET, POST | Admin/owner. List; take (name ≤120). |
@@ -434,21 +461,35 @@ At v0.170.1 there are 38 page files and 50 route files under `src/app` (counted)
 
 | Route | What it does |
 | --- | --- |
-| `/[workspace]/portal` | The Guest portal at the workspace's short address (`routes.workspacePortal`, `WorkspacePortalPage` in `src/features/portal/short-links.tsx`). The switches, password and settings still decide what it shows. |
+| `/[workspace]/portal` | The Portal at the workspace's short address (`routes.workspacePortal`, `WorkspacePortalPage` in `src/features/portal/short-links.tsx`). Guests get the guest view, behind the switches, password and settings; members get Requests and All work (`?scope=all`, `routes.portalAllWork`); `?as=guest` shows the guest view to anyone (§13c). |
 | `/[workspace]/booking` | The one external booking form (`routes.workspaceBooking`); a signed-in member is still known as the booker. |
 | `/[workspace]/booking/r/[token]` | The requester's send-back form (`ResubmitScreen`); the 32-character token is the only key. noindex, no-referrer. |
-| `/[workspace]/booking/t/[token]` | A booking's task link (`TaskLinkScreen` → `SharedItemScreen`). |
-| `/workspace/[slug]/internal-portal` | Internal portal (admins and allocators, `canUseInternalPortal`). |
+| `/[workspace]/booking/t/[token]` | A booking's task link (`TaskLinkScreen` → `SharedItemScreen`), opened through the task's share since v0.191.0 (§12). |
+| `/workspace/[slug]/internal-portal` | Since v0.190.0 a server redirect to `/<ws>/portal?scope=all`, keeping every query parameter except `scope` and `as`. |
 | `GET /api/portal-link/[slug]` | The portal token behind a short address (`StakeholderPortalService.tokenForWorkspace`); makes the portal row, off with booking on, on a first visit. Answers anyone with the address. |
 | `GET /api/portal/[token]/where` | Where an old portal link lives now (`workspaceForToken`); null for a token no longer current. |
 | `POST /api/booking-send-back` | `{itemId, note}`. Bearer session; `requireEditor` checks `canEditBoard` by the app's own rule, then `BookingSendBackService.send` runs with the service role (`src/server/send-back.ts`). |
 | `POST /api/booking-send-back/cancel` | `{itemId}`. Same check; recalls the open send-back. |
 | `GET`, `POST /api/booking-resubmit/[token]` | No session. GET opens the form, prefill, note and sender; POST `{request, reply?}` resubmits. An unknown token is 404, a used, recalled or expired one 410, a validation failure 400, `NOTHING_CHANGED` 409. |
-| `GET /api/booking-link/[token]` | The task behind a receipt's task link, read-only (`portalServices().taskLinks.open`). Share errors map through `shareErrorStatus`. |
+| `GET /api/booking-link/[token]` | The task behind a receipt's task link, read-only (`portalServices().taskLinks.open`), or `{handover}` to the share's own page when the share is Workspace-only or has a password. Share errors map through `shareErrorStatus`. |
 | `GET /api/booking-link/[token]/openings` | Where else that task opens for the caller (`loadTaskLinkOpenings`). |
 | `POST /api/share/item/[token]/openings` | The same for a Share by link task, behind the link's password (`loadShareItemOpenings`). |
 
 Workspace addresses can't take the app's own paths (`RESERVED_WORKSPACE_SLUGS`, `workspace-service.ts`).
+
+### Added since v0.170
+
+At v0.193.0 there are 41 page files and 51 route files under `src/app` (counted).
+
+| Route | What it does |
+| --- | --- |
+| `/workspace/[slug]/calendar` | The Calendar (`CalendarPage`, `src/features/calendar/calendar-page.tsx`). |
+| `/workspace/[slug]/spreadsheets`, `/spreadsheets/[trackerId]` | Spreadsheets; they render `TrackersPage` / `TrackerPage`. The `/trackers` pages are now redirects (`OldTrackersRoute`, `OldTrackerRoute`). |
+| `POST /api/booking-reset` | `{itemId}`. Bearer session; `requireEditor`, then `resetBookingRequest` (`src/server/send-back.ts`) under `withExclusiveLock("booking-reset:<id>")`: a second reset meanwhile is 409 "Already resetting." (§12). |
+| `GET /api/booking-link-for/[itemId]` | A booked task's receipt link for its Share dialog (`staffTaskLink`, `src/server/task-link.ts`). Bearer required (401), then the caller must edit the task. `{link}`, null for a task not booked, a subitem, or a share whose receipt address was retired. |
+| `GET /api/calendar/[token]` | A person's private iCalendar feed, `/api/calendar/<token>.ics` (`calendarFeedIcs`, `src/server/calendar-feed.ts`); `cache-control: private, max-age=900`. |
+
+**Removed in v0.190.0:** `POST /api/portal/[token]/comments` and `/assets` (no UI had ever called them), with `HttpPortalTransport.comment`/`setDeliverableDone` and the service's `publicComment`, `publicSetDeliverableDone` and `admitWriter`.
 
 ## 7. Domain and persistence
 
@@ -464,11 +505,12 @@ Workspace addresses can't take the app's own paths (`RESERVED_WORKSPACE_SLUGS`, 
 | Booking and portal | Published form and draft, named templates, saved blocks; departments (durable ids); the portal link; request provenance; submission claims. |
 | Automations | Rule, event (queue), run (log), mark (depth), schedule receipt, heartbeat. |
 | Operations | Snapshot (`workspace_snapshots`, a gzipped JSON `bytea`). |
-| Tracker | Tracker, ordered sheet (columns, rows, frozen count). |
+| Spreadsheet (code: tracker) | Tracker, ordered sheet (columns, rows with formats and merges, frozen count, optional linked task and asset mapping). |
+| Calendar | Workspace holiday, leave entry, key date, calendar feed (0162). |
 
 Domain types are camelCase and SQL is snake_case; `src/data/supabase/rows.ts` converts between them. JSON columns keep their application shapes: column settings, typed values, rule JSON, tracker documents.
 
-### Repository contracts (25)
+### Repository contracts
 
 `Repositories` (`src/data/repositories/index.ts`) exposes:
 
@@ -480,6 +522,7 @@ Domain types are camelCase and SQL is snake_case; `src/data/supabase/rows.ts` co
 | Lists, portal and booking | `workspaceLists`, `stakeholderPortals`, `bookingTemplates`, `bookingSavedBlocks` |
 | Templates and sharing | `boardTemplates`, `boardShares`, `itemShares`, `dashboardShares` |
 | Automations and admin | `automations`, `admin` |
+| Later additions | the v0.91 and v0.153 lists below, then `calendar` and `tags` (v0.175, v0.179): 37 in all |
 
 The Supabase provider keeps comments, activities, notifications, preferences and admin together in `misc-repositories.ts`. A contract change touches:
 
@@ -545,7 +588,7 @@ Tickets, column roles, hidden-in-panel, link pairs and reactions are plain field
 
 - **Local mode.** `exportAll()`, `importAll()` and `resetToSeed()` still exist, but only **Reset demo data** has a control (the user menu). The Settings → Storage section that held Export and Import was removed in v0.47.3.
 - **Supabase.** The admin repository refuses reset, export and import. Supabase uses Snapshots (§17) instead.
-- **Tracker files.** Tracker `.xlsx` interchange is separate from all of these.
+- **Spreadsheet files.** A spreadsheet's `.xlsx` interchange is separate from all of these.
 
 ### Added since v0.91
 
@@ -562,6 +605,13 @@ Tickets, column roles, hidden-in-panel, link pairs and reactions are plain field
 - **New fields:** `boards.landing_group_id` (0153). Form JSON (no migration): `review.shareTaskLink`.
 - **Triggers added:** `private.board_landing_group_guard` (0153: own group, never a built-in board), `private.booking_brief_kept` (0152), and `private.intake_booked_tasks_only` redefined by 0159 (§10).
 - **Activity types:** `BOOKING_SENT_BACK`, `BOOKING_RESUBMITTED`, `BOOKING_SEND_BACK_CANCELLED` (0158).
+
+### Added since v0.170
+
+- **Repositories:** 37 now. `calendar` (`CalendarRepository`: holidays, leave, key dates, feeds and `listTasks`; Supabase `calendar-repository.ts`, local `LocalCalendarRepository` in localStorage under `streamline.calendar.*`, memory returns empty lists and refuses writes) and `tags` (`TagRepository`: the lean reads behind the @ picker and tag names; `available` is false on shared and portal pages). `items.countLiveMany(boardIds)` (the `board_item_counts` RPC on Supabase) and `items.listValuesNamingUser` (now the `values_naming_user` RPC). `itemShares` gained `fromBooking`, `receiptLink` and `switchOffReceiptLinks` through `ItemShareService`.
+- **Tables:** `workspace_holidays`, `leave_entries`, `calendar_key_dates`, `calendar_feeds` (0162): 61 tables in `public` from migrations, plus `schema_migrations`.
+- **New fields:** `item_shares.from_booking`, `receipt_link` (0165). Enum value `START_DATE` (0163). In JSON, no migration: `TrackerRow.spans` (merged cells), formula strings in sheet cells (`=…`, stored with ids, §15), a LINK value's `target` (`{kind, id}`, an in-app link), comment bodies' `{#kind:id}` tags, and `BookingForm.closures` (computed, not stored).
+- **Functions:** `values_naming_user(board_ids, user_id)` (0160, SECURITY DEFINER: the jsonb test first, then `private.can_view_item`; 1.4 s → milliseconds on live), `board_item_counts(board_ids)` (0161, SECURITY INVOKER, one read for every sidebar badge), `calendar_tasks(workspace, from, to)` (0162, replaced by 0164; SECURITY INVOKER). All three are revoked from `anon`.
 
 ## 8. Authentication and onboarding
 
@@ -646,11 +696,11 @@ Deactivation (audit F-001, 9 September) takes the active role away before owners
   - Only Owners create and delete workspaces, make and remove Owners, and use snapshots. The last Owner and the last workspace cannot be removed. Only someone who has finished joining, and is not deactivated, can be made an Owner.
   - The OWNER role is refused to anyone who is not in `app_owners`, and an Owner's seat can't be demoted, deactivated or removed while they are one (trigger `workspace_member_owner_guard`). An admin sees Owners' rows with no actions, and cannot edit an Owner's profile.
 - **An Admin runs one workspace**: the one their ADMIN seat is in. Inside it, admins and Owners have the same powers.
-- Non-guest active members can create boards and edit trackers. **Teams are workspace admins' since v0.150.1** (0148): creating, renaming and archiving one, choosing its people, and its access settings; deleting one too (`canDeleteTeam`, never the built-in Admin team). Anyone may leave a team.
+- Non-guest active members can create boards and edit spreadsheets. **Teams are workspace admins' since v0.150.1** (0148): creating, renaming and archiving one, choosing its people, and its access settings; deleting one too (`canDeleteTeam`, never the built-in Admin team). Anyone may leave a team.
 
 ### Several workspaces
 
-- **Shared:** the people (one account and one profile per person across every workspace) and the departments. Everything else is a workspace's own: teams, boards and everything on them, trackers, asset types, booking forms, the portal, the dashboard, automations, tickets, messages, notifications and settings.
+- **Shared:** the people (one account and one profile per person across every workspace) and the departments. Everything else is a workspace's own: teams, boards and everything on them, spreadsheets, asset types, the calendar's holidays, leave and key dates, booking forms, the portal, the dashboard, automations, tickets, messages, notifications and settings.
 - **Access is per workspace.** Each person has a seat, with its own role, in each workspace they are given. Deactivating removes one workspace; the account itself is switched off only when no active seat is left, and back on when a seat is given again.
 - **The directory.** Anyone active in some workspace can read every profile (`profiles_select`), and `directory_people()` returns who has finished joining somewhere.
 - **Members lists the whole pool (v0.63.0).** "Everyone" (the default) shows this workspace's members, then everyone else in `directory_people()` under "Not in {workspace}". An Other workspaces column shows the workspaces each person is in, but only the ones the reader is also in (read from `listMembers` of the reader's own workspaces): an Owner sees all, an admin sees the shared ones. "This workspace" shows members only. Admins give someone from the pool a seat with **Add to {workspace}** (role and teams, `addExistingMember`, no link). People not in this workspace have no profile link, because profiles are read inside a shared workspace. Status, role and team filters apply to members only; search covers both. The export adds them as "Not in this workspace". Hooks: `usePeoplePool` and `useAddToWorkspace`.
@@ -660,14 +710,14 @@ Deactivation (audit F-001, 9 September) takes the active role away before owners
 - **Only an active seat opens a workspace** (the workspace layout); a pending one does not.
 - **Profiles are their owners'.** An admin edits a person's details only while that person has not joined anywhere; after that only the person does. Nobody else ever changes an email. An admin still switches an account off and on (`deactivated_at`) when deactivating. Enforced by `private.profile_edit_guard` and `profiles_update_admin` (the admin must also administer every workspace the person is active in), and in `ProfileService.updateProfile` for local mode.
 - **Comments.** Deleted by their author, or by an admin or Owner who is a member of that board (its owner, or a seat on it); the admin role alone is not enough (`private.can_delete_comment`, `canDeleteComment`).
-- **Removing a person completely** (Members → Remove completely, `POST /api/people/<id>/remove`, `removePerson` in `src/server/snapshots.ts`). An Owner removes anyone but an Owner; an admin only somebody whose every seat is in the admin's workspace. The name is typed back and a whole-database snapshot is taken first. Their history goes: updates (with the replies under them), reactions, activity, messages, notifications, seats, board places, the sign-in account. Their work stays, handed to the remover: tasks, boards, deliverables, trackers, forms, templates, rules, share links, task links. They are taken off every people cell and deliverable (automations held off while that happens).
+- **Removing a person completely** (Members → Remove completely, `POST /api/people/<id>/remove`, `removePerson` in `src/server/snapshots.ts`). An Owner removes anyone but an Owner; an admin only somebody whose every seat is in the admin's workspace. The name is typed back and a whole-database snapshot is taken first. Their history goes: updates (with the replies under them), reactions, activity, messages, notifications, seats, board places, the sign-in account. Their work stays, handed to the remover: tasks, boards, deliverables, spreadsheets, forms, templates, rules, share links, task links. They are taken off every people cell and deliverable (automations held off while that happens).
 - **Departments.** One list for every workspace, edited by any admin. A save, rename or removal lands in every workspace: the list, the department registry and every Department cell. In Supabase this goes through `POST /api/departments/<workspaceId>`, because one workspace's admin cannot write another's cells. Usage counts every workspace. A new workspace takes the list as it stands (`WorkspaceListService.adoptShared`).
 - **Kept apart:** notifications carry `workspace_id` (set from the board by trigger) and each inbox shows its own, with unread counts for the others in the switcher; an update can mention only people active in the task's workspace; a private share link opens only for members of its own workspace; a direct message, and a notification about a workspace's work, can only go to someone in that workspace.
 - **Nothing moves between workspaces** (0089 triggers): a board never changes workspace and its team is its own workspace's; a task moves only between one workspace's boards; an automation rule sits in its board's workspace. Automations run with the service role, so the engine also refuses a `create_item` onto another workspace's board and assigns or notifies only people active in the rule's workspace; saving such a rule is refused too. A board template makes boards only in its own workspace. Team and board seats go only to people with a seat in that workspace.
 - **Realtime with several workspaces.** Unfiltered bindings (dashboard, My Work, the link panel, board links) check each row's board or workspace before refetching (`RealtimeBinding.accept`, `useWorkspaceRowChecks`); deletions carry only an id and always pass. The board channel has a one-second floor between reads. "View as" ends when another workspace is opened.
 - **Departments** changes that remove or rename take a `before_change` snapshot first (Supabase).
 - **The switcher** is the account menu's Workspace submenu, and the phone's More page. Signing in opens the last workspace used (`streamline:last-workspace` in localStorage), otherwise the oldest one.
-- **Settings is grouped by scope:** this workspace (headed with its name: Overview with the Portal and Booking menu switch, Tickets, Teams, Asset types, Roles, Danger zone, Members), every workspace (Departments, Workspaces, Snapshots), you (Appearance), and help. Every section says whom it reaches ("Everyone in …", "Every workspace", "Only you, in this browser").
+- **Settings is grouped by scope:** this workspace (headed with its name: Overview with the Portal and Booking menu switch, Tickets, Teams, Asset types, Holidays, Roles, Danger zone, Members), every workspace (Departments, Workspaces, Snapshots), you (Appearance), and help. Every section says whom it reaches ("Everyone in …", "Every workspace", "Only you, in this browser").
 - **Owners' tools:** New workspace (name and address), and Settings → Workspaces (rename, delete with the name typed back, the Owners list). Deleting takes a whole-database snapshot first (`DELETE /api/workspaces/<id>`).
 
 ### Effective board role: exact precedence
@@ -716,12 +766,18 @@ Rewritten by policies 0028, 0030 and 0031 (v0.114 → v0.118); `boardRoleFor()` 
 | React | UI: board editors. RLS 0070: anyone who can view the task ("viewers included") | Both |
 | Write activity | Editors of the item's board, with the server's clock | RLS p0034 |
 | Write a notification | Only as the app writes it: own actor, an editable board, the session's kinds, a recipient who can see the board | RLS p0036 + `NotificationService.deliver`, which drops non-viewers first (`board_viewers()` RPC) |
-| Edit trackers | Active non-guests | UI + RLS |
+| Edit spreadsheets | Active non-guests | UI + RLS |
+| Add or change holidays and key dates | Workspace admins | UI + RLS (0162, `private.is_workspace_admin`) |
+| Add or change leave | The person for their own, admins for anyone (both, and any cover, seated in the workspace) | UI + RLS (0162) |
+| Your calendar feed | Only you (`user_id = auth.uid()`); the feed route reads it with the service role | RLS + `/api/calendar/<token>` |
+| Reset a booking | Editors of a booked task still on Task Allocation | `/api/booking-reset` (`requireEditor`, then the service role) |
+| Take someone off a task's PIC while they hold asset lines on it | Nobody, until their lines move | `ItemService.setValue` (`guardPic`) |
+| The portal without its password | Active non-guest members of the workspace | `admitPortal` reads the bearer (`portalViewer`) |
 
 ### Team access settings (v0.114 → v0.118)
 
 - **Team:** `board_visibility` (WORKSPACE, TEAM) and `board_edit` (ADDED, TEAM, VIEWERS); **board:** `follows_team` and `edit_scope`. Set in Team settings → Access (admins, saved at once) and Board settings → Access ("Follow <team>'s settings", `AccessPickers`, `AccessGrid`; Task Allocation has no switch). Nobody's access changed when these arrived; a team without `board_edit` is read from the older `members_can_edit`.
-- **A team kept to itself is hidden** (`teams_select`) from all but its members, admins and anyone who can open one of its boards (`has_board_in_team`). Its trackers and docs follow `private.can_see_team`; a built-in team's trackers and docs stay with admins.
+- **A team kept to itself is hidden** (`teams_select`) from all but its members, admins and anyone who can open one of its boards (`has_board_in_team`). Its spreadsheets and docs follow `private.can_see_team`; a built-in team's stay with admins.
 - **Every access change touches the workspace row** (`teams_visibility_touches_workspace`), because Realtime only delivers rows the reader may read: an update that hides a team would otherwise never reach the people it hides it from.
 - **The Admin team is admins-only:** a trigger lets only owners and admins in (invited included) and removes anyone demoted or deactivated. Task Allocation never follows it.
 - **"Missing" vs "not yours":** `public.access_to(kind, workspace, ref)` answers ok, `denied` or `missing` (always `missing` outside the workspace); the pages say "You don't have access to this …".
@@ -776,7 +832,7 @@ Browser operations run as the signed-in user. Service-role routes enforce their 
 
 The built-in Admin team and Task Allocation board are recognised by `system`, not by name. `ensureSystemEntities()` repairs them on admin load.
 
-### Column types (25)
+### Column types (29)
 
 Sources:
 
@@ -797,6 +853,7 @@ Sources:
 | REQUESTER | Requester | `{type:"REQUESTER",userIds}` (one) | yes | Filled by bookings. Pending people shown with a hover card. |
 | PEOPLE | People | `{userIds}` | — | People with no bearing on the work. Never in workload or My Work. |
 | DATE | **Due date** | `{date}` | yes | The deadline. Overdue (red) only when not done. No Format menu. |
+| START_DATE | **Start day** | `{type:"START_DATE",date}` | yes | The day the team begins (0163, v0.177). Kept in step with the Timeline; set to today on the first move into progress; production time counts from it. Never overdue; not carried to the portal. |
 | TIMELINE | Timeline | `{start,end}` | yes | Gantt and Timeline placement. |
 | NUMBER | Number | `{number}` | — | Shows the unit if set. Zero is a value. There is no UI for unit or decimals. |
 | PLAIN_DATE | **Date** | `{date}` | — | A day with no deadline meaning. Format: short "Sep 16", medium "16 Sep 2026", numeric "16/09/2026", iso. |
@@ -805,7 +862,7 @@ Sources:
 | COUNTDOWN | Countdown | `{at:ISO, from?:ISO}` | — | Time left to a moment, redrawn every 15 s. Typed as `45m`, `3d 4h`, `2mo`, `in 45m` (v0.49.1); "m" is minutes, "mo" months. Quick picks 15m/1h/1d/1w/1mo. A small ring shows the share of time left since `from` (when it was set; the task's creation for values without it): green, amber in the warning window, red once over (v0.58.0). Format: style, units, what it says when time is up, when it turns amber, and Show (ring and time, time only, ring only; ring only puts the time in the tooltip). |
 | PRIORITY | Priority | `{labelId}` | yes | Four fixed steps (critical/high/medium/low) on every board. |
 | CHECKBOX | Checkbox | `{checked}` | — | Unchecked counts as empty. |
-| LINK | Link | `{url,text}` | — | The icon opens only http(s)/mailto, with a bare domain read as https (v0.49.1). Clicking the cell edits it. |
+| LINK | Link | `{url,text,target?}` | — | Web link or, since v0.181.0, In the app: `target` `{kind,id}` names a task, board, team, spreadsheet, sheet, asset or asset block (`url` blank), picked with `TagTargetPicker` and drawn as a `TagChip` under the reader's access. The icon opens only http(s)/mailto, with a bare domain read as https. Clicking the cell edits it. |
 | TAGS | Tags | `{tags}` (names) | — | Palette on the column; a rename remaps values. |
 | STAKEHOLDER | **Department** | `{group}` | yes | Only listed ACTIVE departments (UI; trigger 0074 on Supabase). |
 | SIZE | Size | `{size}` XS–XL | yes | T-shirt sizing. |
@@ -813,11 +870,13 @@ Sources:
 | BOOKED_AT | **Booking time** | nothing stored; reads `item.createdAt` | system (Task Allocation only) | Never editable. `addColumn` refuses it elsewhere; Duplicate and templates can still carry it (F-134). |
 | DEPENDENCY | Dependency | `{itemIds}` | — | Same-board, top-level tasks. "Blocked" while any is not done. Never synced. |
 
-`emptyValueFor()` and `isEmptyValue()` define emptiness. Zero is a value; an unchecked box is empty. Check with these helpers, not with truthiness.
+PROGRESS (a special column: assets done), LAST_UPDATED and BUTTON are described under their own headings below and in §11.
+
+`emptyValueFor()` and `isEmptyValue()` define emptiness. An in-app LINK is empty only when it has neither a URL nor a target. Zero is a value; an unchecked box is empty. Check with these helpers, not with truthiness.
 
 ### Special columns
 
-- **`SYSTEM_COLUMN_TYPES`** — STATUS, PERSON, REQUESTER, DATE, TIMELINE, PRIORITY, STAKEHOLDER, SIZE, ASSETS_RECAP, BRIEF, BOOKED_AT.
+- **`SYSTEM_COLUMN_TYPES`** — STATUS, PERSON, REQUESTER, DATE, START_DATE, TIMELINE, PRIORITY, STAKEHOLDER, SIZE, ASSETS_RECAP, PROGRESS, BRIEF, BOOKED_AT.
   - **`SPECIAL_BOARD_COLUMN_TYPES`** is the same list minus BOOKED_AT.
   - **`ONE_PER_BOARD_COLUMN_TYPES`** is all of them.
 - **Every board holds one of each.**
@@ -933,7 +992,7 @@ v0.47.4 dropped Requester department, Requested team and Allocated to. The top-u
 | View | Main use | Reads |
 | --- | --- | --- |
 | Main Table | Grouped rows, subitems, typed editing, bulk actions | Every visible column |
-| Kanban | Lanes and cards | Lanes by Status, Priority, PIC (first PIC column), Group or any Dropdown. Person lanes include pending and deactivated owners (v0.49.1). |
+| Kanban | Lanes and cards | Lanes by Status, Priority, PIC (first PIC column), Group or any Dropdown. Person lanes include pending and deactivated owners (v0.49.1). Since v0.193.0 lanes are lightly shaded and cards have a clear border and a soft shadow (`kanban-view.tsx`). |
 | Timeline | Spans on a date axis | Timeline role, else Due date |
 | Calendar | Month/week | Timeline, else Due date |
 | Gantt | Hierarchy, dependencies, milestones | Timeline / Due date, Dependency |
@@ -982,6 +1041,7 @@ Search, filter, sort and Hide sit on the table toolbar, but filters apply to eve
 - **New bookings only** (v0.168.1, 0159). `createItem`/`duplicateItem` refuse hand-made tasks there and 0133 refuses them from a session. Nothing moves into it, booked or not: `moveTargetsFor` returns `addableGroups` (which leave the intake group out) for Move to group, the phone and the bulk bar; the table opens no drop slot there and kanban drops nothing into it; `ItemService` throws `INTAKE_MOVE_MESSAGE` ("Booked by Form takes new bookings only. Nothing moves back into it."). Automations' Create a task never lands there.
 - **The database holds the rule too** (0159, v0.169.1). `private.intake_booked_tasks_only()` refuses, from an `authenticated` or `anon` session, a change of `group_id` into an INTAKE group and a subitem promoted to a task there. Reordering inside the group, moving out, a booking's insert and the server's own writes pass. 0136's earlier rule let booked tasks back in; 0159 replaced it.
 - **Book via form.** Task Allocation's New item opens the booking wizard in a dialog, signed in as the member, while the workspace takes bookings (`usePortalOverview`); otherwise it is plain New item.
+- **Leaving asks first** (v0.171.1). `askLeaveIntake({kind: "allocate" | "move", count, to})` (`src/features/booking/leave-intake-confirm.tsx`, a zustand store answered by one `LeaveIntakeConfirm` mounted in `MemberProviders`) asks before a drag, Move to group, the selection bar or any allocation takes a task out of Booked by Form, saying it can't come back. A newer question answers the old one false. There is no Undo after such a move (0159 would refuse it).
 - **Re-allocate** sends a booked task (`booked_via` set) back (§11). The dashboard counts the intake group's requests as Incoming.
 
 ### Counts, sizes and other board additions
@@ -991,8 +1051,8 @@ Search, filter, sort and Hide sit on the table toolbar, but filters apply to eve
 - **Assets recap format** (v0.142): tickable parts — asset count, quantity, PIC, effort hours, next due/overdue, done (3/5); settings kind `assetsRecap`.
 - **Clear archive** (v0.141.3, editors): `ItemService.clearArchive` deletes every archived task on the board with what hangs off it, whatever the page filter, logging `ITEM_DELETED`. The Delete group dialog counts the archived tasks its cascade takes too.
 - **Board and team settings** are tabbed dialogs (`SettingsDialogFrame`). Board: General, Access, Members, Share, Columns, Assets, Permissions, Archive, Danger Zone. Team: General, Access, Members, Bookings (a built-in team shows General and Members). Both read the live object (`ws.teamById`), not a stale copy.
-- **Sidebar.** Team rows: the icon on a tile of the team's colour, aligned with the primary menu's icons, the fold chevron after the name, the open list under a solid 1px line in the team's colour; boards under a team show `SquareKanban`. "Show in sidebar" per team hides trackers or docs (`teamHiddenKinds`, per device). The Admin team is a panel of its own under the primary menu.
-- **Header toggles** share one accent style: star, follow, share (while on), automations (while any rule is on).
+- **Sidebar** (`src/components/layout/sidebar.tsx`). The primary menu (with Calendar between Dashboard and Automations) ends in a hairline (`sidebar-main-rule`). Under it the Admin team (`AdminNode`) is drawn like a team row: icon tile, name, an outlined Admins tag (`sidebar-admin-tag`, fades on hover for the "…") and a fold chevron (`sidebar-admin-toggle`); its boards, Task Allocation among them, are indented under a line in its colour. Admin's fold reuses `expandedTeamIds` inverted, so it starts open. Team rows: the icon on a tile of the team's colour, the fold chevron after the name, the open list under a 1px line in the team's colour; boards under a team show `SquareKanban`. Hovering the Teams heading shows a + (`sidebar-teams-add`) opening the same `AddNewMenu` as the foot's Add new (Team, Board, Spreadsheet, Doc, as permissions allow; `canAddNew`). "Show in sidebar" per team hides spreadsheets or docs (`teamHiddenKinds`, per device).
+- **Header toggles** share one accent style: star, follow, share (while on), automations. The automation button shows only while a rule that runs by itself is on, or something is running (v0.193.0): `runsByItself(rules)` in `src/features/automations/hooks.ts` is true for an enabled rule whose trigger isn't `manual`, so quick runs alone don't light it (`tests/unit/automation-icon.test.ts`). Automations is always in the board menu (`board-menu-automations`).
 
 ### Landing groups (v0.156 → v0.156.1)
 
@@ -1009,6 +1069,21 @@ Search, filter, sort and Hide sit on the table toolbar, but filters apply to eve
 - **Sort / Filter** is one toolbar button (`SlidersHorizontal`); the sort is the panel's first row, a field picked again turns round. The Sort dropdown is gone.
 - **The unsaved Default view** (v0.167.1) has a working copy of the person's own settings and hidden columns: Hide and Open in show the Edited dot, still kept per person (`board_visits.view_settings`, hidden columns under `columns`). Discard resets to clean, Save makes it the Default view for everyone. Personal view-setting writes for a board run one after another.
 - **New-tasks dot** (v0.163.0, 0155) was removed in v0.165.0 and its function dropped by 0156. 0155 stays in the repository because it was applied.
+
+### Special statuses (v0.172.0)
+
+- **What.** `useItemSpecialStatus(item)` (`src/features/boards/board-context.tsx`) returns `archived` (the task is archived, or in `archivedItemIds`), else `sent_back` (`sentBackItemIds`), else `waiting_allocation` (a top-level task in the intake group, or in the portal's `waitingItemIds`). `SPECIAL_STATUSES` in `src/features/booking/sent-back-pill.tsx` gives each its label, hint, icon and test id (`archived-chip`, `sent-back-chip`, `waiting-allocation-chip`); `SpecialStatusPill` draws it.
+- **Where.** In place of the status in the table and panel (`StatusOrSentBack` → `SpecialStatusCell`, not editable, `data-special-status`), kanban cards, phone cards, the portal boards and the shared task page.
+- **Display only.** The Status column keeps the real value, frozen underneath, and it shows again when the special status ends. The dashboard and automations read the real status; archived work counts by the status it had.
+- **Kanban.** A sent-back card can't be dragged; on lanes by status, no card with a special status can, so it stays in its lane.
+
+### Start day and dates in step (v0.177 → v0.178)
+
+- **The trio.** `src/domain/board/date-sync.ts`: `dateTrio`/`readDateState` read the board's Start day, Due date (only a DATE column counts) and Timeline; `planDateSync(trio, now, changed)` returns `{fills, conflicts}`. A Start day or Due date change, with both set and start ≤ due, proposes Timeline = start–due (a fill when empty, a conflict otherwise; a start after the deadline proposes nothing). A Timeline change proposes its start for Start day and its end for Due date.
+- **On the board** (`followDates` in `use-board-mutations.ts`): only Start day and Due date edits ask, fills and conflicts in one question (`askDateSync`, `DateSyncConfirm` in `src/features/boards/date-sync-confirm.tsx`, mounted in `MemberProviders`: Fill / Leave empty, or Update / Keep). Timeline edits ask nothing; instead the pickers offer the task's other dates (`DateSuggestion` in `pickers/date-picker.tsx`: "Timeline end" for Due date, "Timeline start" for Start day, "Start day → Due date" for the Timeline). The board writes with `dateSync: false`.
+- **Everywhere else** (`ItemService.followDates`): automations, the API and other writes only fill empty dates, never overwrite (`SetValueContext.dateSync`).
+- **Auto-start.** A write to the board's status column whose label role is progress sets an empty Start day to today, Vietnam time (`ItemService.followDates`, with an optimistic copy on the board). From the board nothing is asked and the Timeline is not filled.
+- **Existing boards** get the column from `npm run db:special-columns`.
 
 ## 11. Items, tickets, links, and assets
 
@@ -1035,7 +1110,7 @@ An item has an id, board, group, optional parent, name, description, position, c
   - Spaces and dashes become "_", so "cp-14" is accepted and becomes CP_014. "cp14" is refused.
   - `TicketService.setTicket` refuses a code held by any other task in the workspace, except across links that carry the ticket.
   - **Only `setTicket` checks uniqueness** (F-123), and there is no unique index.
-- **Links.** Writing a ticket propagates it along ticket-carrying links. Linking takes the seed side's ticket. Unlinking renumbers nothing (F-124).
+- **Links.** Writing a ticket propagates it along ticket-carrying links. Linking takes the seed side's ticket. **Unlinking splits it** (v0.173.3–v0.173.5): `ItemLinkService.unlink` lets the older task (by `createdAt`) keep the ticket and gives the newer side, with anything still linked to it on that ticket (`ticketChainIds`), the next one (the BUG prefix on App development). `splitTicket` skips when the tickets differ, when the two are still joined another way, or when any holder isn't editable by the caller (all or nothing); a failed split is logged and never fails the unlink.
 - **Prefix change** (Settings → Tickets, admins):
   - "Rewrite N" or "Use for new tickets".
   - The rewrite is one statement, `rewrite_ticket_prefix`. Since 0081 it pads to the number's own length, so CP_1234 becomes PROD_1234 rather than PROD_123 (F-107).
@@ -1059,12 +1134,14 @@ An item has an id, board, group, optional parent, name, description, position, c
 - **Panes.**
   - Wide view and pop-up: Overview/Updates on the left (opening on Updates), Assets/Activity on the right.
   - Single pane: Overview, Updates, Assets, Activity.
-- **Overview.** Description, "Columns" (every shown column as a draggable row with its own menu: Insert, Hide on board / in panel / both, Remove), Allocation, Linked items, Subitems.
+- **Overview.** Description, send back and Allocation (when they apply), **Linked spreadsheets** (§15), "Columns" (every shown column as a draggable row with its own menu: Insert, Hide on board / in panel / both, Remove), Linked items, Subitems.
+- **Description** (`DescriptionSection` in `item-detail-panel.tsx`). An empty one is just its heading with Add (v0.188.0). While editing it has Save (Ctrl/⌘+Enter, `panel-description-save`) and Discard (`panel-description-discard`); leaving the box still saves. It takes the @ picker: `ItemService.updateDescription` notifies (MENTION) only people in the new text's audience who weren't in the old one's, so each hears once; Reset booking writes with `notify: false` (v0.171.0).
+- **Linked spreadsheets** (`ItemTrackersSection`, `src/features/items/item-trackers-section.tsx`, v0.188.0 → v0.193.0): when a sheet holds the task's assets, one line "Spreadsheet › Sheet" with "N assets · M done · edited <when>", opening the sheet. Nothing on shared or portal pages.
 - **Pop-up mode.**
   - Opens the task over the board, up to 1320 × 1040 px, when the board's Open tasks in says Pop-up (§10) or from the task menu.
   - Only one task is open at a time. Below 1024 px it falls back to the full-screen panel.
   - Its layout since v0.166 is below.
-- **Opening.** The panel is answered on the click and revealed once its comments, assets, links and share state have all loaded.
+- **Opening.** The panel is answered on the click and revealed once its comments, assets, links and share state have all loaded. On a board, resting the pointer on a name cell or kanban card for 120 ms (or pressing on it) prefetches those reads (`useTaskPrefetch`, `src/features/items/task-prefetch.ts`, v0.174.0).
   - `?item=` deep-links to a task.
   - An archived task redirects to its board's archive.
   - Escape closes the panel unless focus is in a field or a menu.
@@ -1078,7 +1155,7 @@ An item has an id, board, group, optional parent, name, description, position, c
 - **Feed options** (a button beside the tabs, `feed-options-panel`): Activity, Keep Updates on top, Fade activity. Saved with the board's view settings (`feedActivity`, `feedUpdatesOnTop`, `feedFade`; defaults on, off, on). Collapse all is an icon. The pop-up has no Pin to overview and no pinned copy above the feed; the side panel keeps both.
 - **Description** opens only on a click and closes and saves on a press outside or Tab away. Focus moving to the dialog's own frame doesn't count as leaving. Escape inside a field doesn't close the pop-up.
 - **Allocation on Task Allocation** sits right under the description as one row: board picker and Allocate (v0.167).
-- **Portals** use the same pop-up: the Guest portal, shared board links and the Internal portal (`TaskPanelHost` as a pop-up).
+- **Portals** use the same pop-up: the Portal for guests, shared board links, and the members' Requests and All work (`TaskPanelHost` as a pop-up).
 
 ![Activity with clickable names](public/guide/task-activity.webp)
 
@@ -1089,16 +1166,15 @@ An item has an id, board, group, optional parent, name, description, position, c
 - **Moved tasks.** `useMentionLinksHere(boardId, itemIds)` sends a task that has moved board since to where it is now.
 - **On the board.** `board-page.tsx` reads `tab` and `field` once, sets `requestedItemTab` or `requestedField` in the board UI store (`src/stores/board-ui-store.ts`), then clears them from the address so it is a plain task link again.
 
-### Task journey (v0.34 → v0.47.5)
+### Task journey (v0.34 → v0.189)
 
 ![Task journey](public/guide/task-journey.webp)
 
-
-- **Opening.** The panel's icon (`open-task-journey`) opens the `task-journey` dialog.
-- **Contents:**
-  - the header: ticket, name, "Booked through the portal by X for Dept", and the total time;
-  - **Time in each status**, as one bar, longest segment first, with the current status striped. Segments of 16% or more carry their label; thinner ones point to it;
-  - the timeline of steps, with "X later" gaps.
+- **Opening.** The panel's icon (`open-task-journey`) opens the `task-journey` dialog (`src/features/journey/task-journey-dialog.tsx`); shared task pages open it from their ⋮ menu (v0.188.1).
+- **Contents** (compact since v0.189.0):
+  - a slim one-line header: who booked or made it, for whom, when, and the total time;
+  - **time in each status** as one thin bar, a segment per status, longest first, with names and times under it. Hovering a status opens a card (`journey-status-tip`: how long, what share, when entered) and lights up the steps that moved the task into it (`statusVisits`);
+  - the steps, one line each, newest at the top, under a "Still going" or "Journey complete" row. Hovering a step gives the exact moment, who, how long the task then stayed in that status (`stayAfter`) and the time from the start; unrelated steps dim. "Now" refreshes every 30 s.
 - **How it's built** (`src/features/journey/journey.ts`), from activities only:
   - Booked or created.
   - Allocated: the first move away from the queue.
@@ -1163,7 +1239,7 @@ One app-wide offer (`src/stores/undo-store.ts`, `UndoBar`).
 
 - **Shape.** An `ItemAsset` has name, asset type, quantity (null counts as 1), several assignees, due date, completion, notes (the spec), `links`, `blockId`/`blockName`/`blockLinks` and position.
 - **Links** (migration 0087) are a list of `{ id, label, url, icon }`, ordered, at most 20. The old `preview_url`/`artwork_url` columns were copied in and are no longer read; a later migration drops them. They live in the row's "…" menu (open, copy, copy all), never on the row. `assetLinkHref()` opens only http(s) and mailto. Booking rows carry no links.
-- **Blocks** (0087, 0088) group lines under one name, one person in charge and their own links. Each line stays an ordinary line with its own type, quantity, due date and tick, so the recap, board, portal and dashboard count them as before. The block exists only through its lines (`block_id` shared, name and links copied on each); it goes with its last line. The Block button and the block's name open one dialog for everything (`ItemAssetService.saveBlock`).
+- **Asset blocks** (0087, 0088; "Asset block" everywhere on screen since v0.181.1) group lines under one name, one person in charge and their own links. Each line stays an ordinary line with its own type, quantity, due date and tick, so the recap, board, portal and dashboard count them as before. The block exists only through its lines (`block_id` shared, name and links copied on each); it goes with its last line. The Block button and the block's name open one dialog for everything (`ItemAssetService.saveBlock`).
 - **Changes.** Each change logs `ASSET_*` activity and recomputes the cached recap of every task sharing the line.
 - **Recap strip.**
   - Folded: "X of Y items done" with the bar across the line.
@@ -1183,8 +1259,10 @@ One app-wide offer (`src/stores/undo-store.ts`, `UndoBar`).
 
 ### Task assets, more
 
-- **Task panel.** The description is rich text (the updates' editor, no @ picker; saved on leaving). The header wash takes the status colour (`itemAccent`); no outline. The Assets tab's Block, Tracker and To-do are icon buttons; it shows a skeleton until the assets (and a linked sheet's lines) are read.
+- **Task panel.** The description is rich text (the updates' editor, with the @ picker since v0.171.0; Save and Discard, and saved on leaving). The header wash takes the status colour (`itemAccent`); no outline. The Assets tab's Block, Spreadsheet and To-do are icon buttons; it shows a skeleton until the assets (and a linked sheet's lines) are read.
 - **Pickers** offer "Task's PIC" and "Task's due" (`taskDefaults`, read through `resolveColumnRoles`).
+- **A PIC with assets stays** (v0.190.1). `ItemService.setValue` calls `guardPic` before writing the board's resolved PIC column: removing or swapping out someone who still has asset lines on the task throws `PicHoldsAssetsError` ("Emily has assets on this task. Move them first."; `lockedPicHolders`, `picRemovalsRefused` in `src/domain/board/pic-guard.ts`). Being in the write itself, it covers the board, panel, paste and automations. Adding people is unchanged, a plain People column is free, and nobody is forced onto the PIC. The picker shows a lock with an instant tooltip on such a person (`PersonPicker` `locked`, `person-chip-locked`).
+- **Right-click** on an asset or asset block opens the same menu as its ⋮ (v0.182.0).
 - **Links on lines** must be http(s) or mailto; a schemeless link becomes https.
 - **Sheets as a task's assets** are covered in §15.
 
@@ -1206,7 +1284,7 @@ Public bucket URLs don't inherit a private board's visibility.
 Since v0.156.0 there are two forms, both one `BookingWizard`:
 
 - **Inside the app**, every "Book a task" (`BookViaFormButton`) opens the form in a pop-up, signed in as the member.
-- **Outside**, one form at the workspace's short address `/<ws>/booking` (`WorkspacePortalPage` with `startOnBooking`), behind the portal's gate: the Booking card's switch and the password decide. `/<ws>/portal` is the Guest portal at the same gate.
+- **Outside**, one form at the workspace's short address `/<ws>/booking` (`WorkspacePortalPage` with `startOnBooking`), behind the portal's gate: the Booking card's switch and the password decide. `/<ws>/portal` is the Portal at the same gate (members get more there, §13c).
 - **Old addresses** redirect: `/book/<slug>` and `/book/<slug>/<key>` to `/<slug>/booking`; `/portal/<token>(/book)` to the short address while the token is current (`GET /api/portal/<token>/where`). Every link the app makes is short; New link is gone. The members' booking page and the keyed public link (`BookingScreen`) were removed.
 
 `/workspace/<slug>/book` is Portal and Booking.
@@ -1233,7 +1311,7 @@ Essentials → Brief → Assets → Confirm (renamed from Details and Deliverabl
 - **Details:**
   - requester name, email and department (all required);
   - title (required);
-  - needed by (UI minimum today; the schema accepts past dates);
+  - needed by (the form refuses a day that has passed, v0.173.2; the schema accepts past dates). A day on which the workspace is closed or a weekend gets a warning, not a block (`BookingForm.closures`, filled by `BookingService.buildForm` from holidays ending today or later, at most 40; `booking-due-closed`);
   - priority;
   - the **service** (Brand/Design/Production by default) and its sub-services (at least one when offered).
   - The routing note says where it goes: "our allocation queue", "straight to {team}", or "marked for {team}".
@@ -1316,7 +1394,8 @@ These are several writes, not one transaction.
   - the bulk bar.
 - **Emphasis** (v0.170.0). On a booked task's menu, Allocate to and Send back sit at the top in semibold full-contrast text with a brand-red icon: `MenuAction.accent` → `ACCENT_ITEM` in `src/components/layout/row-menu.tsx` (`data-testid="menu-accent"` on the submenu trigger).
 - **Board pickers** that group boards by team (allocation, a service's routing) show teams and boards at one size, each board stepped in under its team (v0.167).
-- **While it runs.** The row shows "Moving…" and a sweep until the task has left.
+- **Asking first.** Allocating from Booked by Form confirms the board and that the task leaves the queue for good (`askLeaveIntake`, v0.171.1).
+- **While it runs.** The row shows "Moving…" and a sweep until the task has left. Then a toast says "Allocated to <board>" with Open, to the task, or to the board when several went (`use-allocation.ts`, `allocation-section.tsx`, v0.187.1).
 - **What it does.** `BookingService.allocate()` **moves the original task**, keeping its id, ticket, assets, subitems and portal provenance.
   - Values map as links do: hand-made pairs, then special types by type, then names.
   - The brief travels as a value. It goes into the description only when the target has no Brief column.
@@ -1342,7 +1421,7 @@ These are several writes, not one transaction.
 - **Live badge** (v0.162.0): `LiveBadge` (`src/components/shared/live-badge.tsx`) on the Booking form card, the editor's Published/Scheduled cards and the Saved forms dialog, only while booking is on (`useBookingFormLive`).
 - **Formatting** (v0.155): hints, help lines, descriptions, text blocks, notes and question labels take bold, italic, underline and a link from a bubble over the selection (`FormattingTextBox`, Tiptap BubbleMenu, `inlineTextToDoc`/`docToInlineText`). The form renders them with `InlineRichText`. Choices, dropdown items and names stay plain; wherever a label is used as words (the brief, errors, the duplicate check, aria-labels, the PDF) it goes through `plainLabel`.
 - **Save over a saved form** (v0.170.1). With no saved form loaded, each row of the saved forms list (`src/features/booking/editor/templates-menu.tsx`) has a save icon (`template-overwrite-<id>`, "Save the editor over …") that replaces that form with what is in the editor, after a warning. The form in use and scheduled days are not affected.
-- **Task link switch** (v0.169.0): the last step's "Link to the task" sets `review.shareTaskLink` (`editor-share-task-link`).
+- **Task link switch** (v0.169.0): the last step's "Link to the task" sets `review.shareTaskLink` (`editor-share-task-link`); since v0.191.0 it decides whether new bookings get a shared task, and switching it off asks about links already given (below).
 
 ![Saved forms with save icons](public/guide/saved-forms-overwrite.webp)
 
@@ -1364,21 +1443,32 @@ A booked task nobody has started goes back to its requester for what is missing.
 - **Who and when.** Anyone who can edit the task, from the panel (under the description) or the task menu (Send back, and Recall send back while it waits; a locked row keeps its menu). `sendBackRefusal` allows only a task booked through the form, top-level, not archived, whose status is neither done nor in progress.
 - **Sending.** A note of 1–2,000 characters. The link is `/<ws>/booking/r/<token>`, 32 random `[a-z0-9]`, works once and runs out after 14 days (`SEND_BACK_DAYS`). The status moves to the board's Waiting label when it has one. **No update is posted** (v0.170.0): the activity `BOOKING_SENT_BACK` carries the note in `metadata.summary` (first 280 characters), and the journey shows every round. If that activity can't be written the send-back is cancelled again. Recall logs `BOOKING_SEND_BACK_CANCELLED`, also without an update, and restores the status.
 - **One at a time.** The partial unique index `booking_sendbacks_one_open` keeps one open per task. The service checks first (`ALREADY_WAITING`); a race that loses at the index gets Postgres 23505, which the Supabase repository maps to `RefusedError(ALREADY_WAITING)`: 409 (v0.169.0).
-- **While it waits.** The task is locked (`ItemEditScope`, `useItemSentBack`) except for updates and Recall. Board, cards, the Guest portal and the Internal portal show a **Sent back** chip (`sent-back-chip`) in place of the status. A send-back bumps the workspace revision (0158 adds `booking_sendbacks` to `note_dashboard_statement`).
+- **While it waits.** The task is locked (`ItemEditScope`, `useItemSentBack`) except for updates and Recall. Board, cards and every Portal view show a **Sent back** chip (`sent-back-chip`) in place of the status. A send-back bumps the workspace revision (0158 adds `booking_sendbacks` to `note_dashboard_statement`).
 - **The requester's side.** `open(token)` returns today's form, the stored request as prefill (a service the form no longer offers is cleared), the note, who asked and the expiry. A booking made before v0.168 has no stored request and opens empty.
-- **Resubmitting.** The form must change: `changedParts(before, after)` empty throws `NOTHING_CHANGED` (409), and the wizard checks the same before sending (v0.170.0). The send-back is claimed first (`claimResubmission`, a second press gets "already answered"); then only values whose answer moved are rewritten (`sameJson` ignores jsonb key order), the brief always, the title and the description only while it is still the booking's, new asset lines are added by name (dropped ones stay), `booking_requests` is replaced, and one update says what changed and mentions the sender. `BOOKING_RESUBMITTED` is logged and the status put back. A failure releases the claim.
+- **Resubmitting.** The form must change: `changedParts(before, after)` empty throws `NOTHING_CHANGED` (409), and the wizard checks the same before sending (v0.170.0). The send-back is claimed first (`claimResubmission`, a second press gets "already answered"); then only values whose answer moved are rewritten (`sameJson` ignores jsonb key order), the brief always, the title and the description only while it is still the booking's, new asset lines are added by name (dropped ones stay), `booking_requests` is replaced, and one update says what changed and mentions the sender. `BOOKING_RESUBMITTED` is logged and the status put back. A failure releases the claim. The requester's reply is posted with every "@" quieted by a word joiner (`quietMentions`), so it mentions nobody, `@all` included (v0.173.5); a passed Needed by is kept unless the requester changes it.
 - **Data.** `booking_requests` (service role only: it holds the requester's email) and `booking_sendbacks` (0158). Policy 0040: send-backs readable by people who can edit the task (`coalesce(private.can_edit_item(item_id), false)`); nobody's session writes either table.
 
 ![Sent back chip on the board](public/guide/sent-back-row.webp)
 
 ![The requester's form with the team's note](public/guide/resubmit-form.webp)
 
-### Task link on the receipt (v0.169.0)
+### Reset booking (v0.173)
 
-- **The link.** `/<ws>/booking/t/<itemId>.<signature>`: 40 hex characters of HMAC-SHA256 of the task id (`src/domain/booking/task-link.ts`, `hmacHex`). Nothing is stored, so it is the same every time for the life of the task.
-- **The secret.** `serverTaskLinkSigner()` (`src/server/task-link-signer.ts`): `BOOKING_LINK_SECRET` when set, else one derived from `SUPABASE_SERVICE_ROLE_KEY`. Changing either (without the first) changes every link. Without both the route answers 503. The local demo signs with its own constant.
-- **Checks** (`BookingTaskLinkService.admit`, `src/services/booking-task-link-service.ts`): the signature in constant time; a task that exists, was booked (`bookedVia`) and is top-level (archived still opens); the live form's `review.shareTaskLink`, read now, so switching it off closes every link ("The team has turned off task links on their booking form.").
-- **What it shows.** `readPublicItem`, read-only, no sign-in, on the shared task page (§13). The receipt and the send-back receipt carry it (`BookingService.taskLinkFor`; `booking-task-link-*` test ids).
+- **What.** A booked task still on Task Allocation is put back exactly as booked: name (the request's title), description (`describeBooking`, written with `notify: false`), the brief, every column (the booked value from `mapBookingToColumns`, else empty; a status falls back to the board's default label), and its asset lines (removed and re-added unless untouched). Subitems are deleted; updates and history stay. It cannot be undone.
+- **Where.** Reset booking above Archive in the row menu and the panel's menu (`useResetBooking`, `src/features/booking/reset-booking.tsx`), offered to editors of a booked, top-level, unarchived task on Task Allocation that isn't sent back; a destructive confirm first.
+- **How.** `POST /api/booking-reset` (§6), because the stored request (`booking_requests`) is service-role only. `BookingSendBackService.reset` refuses a task not booked through the form or a subitem, one off Task Allocation, an archived one, one waiting on its requester, and one booked before answers were kept (v0.168). `withExclusiveLock` (`src/server/advisory-lock.ts`: `pg_try_advisory_xact_lock(hashtext(name))` in a transaction on `SUPABASE_DB_URL`) makes a second reset meanwhile a 409.
+
+### Task link on the receipt (v0.169.0 → v0.191.0)
+
+Since v0.191.0 the receipt's task link is a second address for the task's own share (`item_shares`): one setting per task.
+
+- **The address.** `/<ws>/booking/t/<itemId>.<signature>`: 40 hex characters of HMAC-SHA256 of the task id (`src/domain/booking/task-link.ts`, `hmacHex`), signed by `serverTaskLinkSigner()` (`src/server/task-link-signer.ts`): `BOOKING_LINK_SECRET` when set, else one derived from `SUPABASE_SERVICE_ROLE_KEY`; without both the route answers 503. The local demo signs with its own constant. The signature only proves the address was made by the app; the share decides whether it opens.
+- **Made by the booking.** When the live form's `review.shareTaskLink` is on, `BookingService` calls `taskLinks.shareForBooking` → `ItemShareService.shareForBooking` after the task is written: an existing share takes `receipt_link = true` and keeps its settings; otherwise a share is made on, PUBLIC, no end date, no password, with `from_booking` and `receipt_link` set (0165). If that fails the booking still stands and the receipt has no link. The form switch is read **only at booking time**.
+- **Opening** (`BookingTaskLinkService.admit`, `src/services/booking-task-link-service.ts`), in order: the signature in constant time; a task that exists, was booked (`bookedVia`) and is top-level (archived still opens); a share exists ("Sharing is switched off for this request."); `receiptLink` is still set, else "This link has been replaced. Ask the team for the new one."; the share is enabled and not past its end date; a Workspace-only (PRIVATE) share or one with a password answers `{handover: /share/item/<token>}`, and `TaskLinkScreen` replaces the address with the share's own page, which asks for the sign-in or password. Otherwise `readPublicItem` serves the task (§13).
+- **The team's side.** The task's Share dialog shows the receipt's address as the link (`ShareItemDialog`, one panel since v0.191.0, note `share-receipt-note`), read through `GET /api/booking-link-for/<id>` (`staffTaskLink`, editors only). **New link** gives the share a new token and clears `receipt_link`, retiring the receipt address. **Stop sharing** on a receipt share only switches it off (`enabled: false`), so switching it on reopens the requester's link; other shares are deleted. The panel shows a booked task as Shared like any other.
+- **Turning the form's switch off** (`ReviewPane`, `editor-share-task-link`) affects new bookings. It asks "Switch off links already given?" (`ReceiptLinksOffPrompt`, `src/features/booking/editor/receipt-links-prompt.tsx`): "Switch them off" runs at once, before publishing, and disables every enabled receipt share on the workspace's booked top-level tasks the admin's session may change (`ItemShareService.switchOffReceiptLinks`); "Keep them" leaves them.
+- **Backfill.** 0165 gave every booked top-level task in a workspace whose live form had the switch on a share (on, PUBLIC) or marked its existing share `receipt_link`, so no link already handed out stopped working.
+- **Where it shows.** The receipt and the send-back receipt (`BookingService.taskLinkFor`, null once the receipt address is retired; `booking-task-link-*` test ids). Some doc comments in `booking-service.ts`, `src/server/task-link.ts` and `src/domain/booking/task-link.ts` still describe the pre-v0.191 rule that the form switch decides at open time; the code above is what runs.
 
 ### Limits and retry boundaries
 
@@ -1406,11 +1496,13 @@ A booked task nobody has started goes back to its requester for what is missing.
   - up to 200 board activities (the journey uses them);
   - referenced people as `toPublicUser()` (id, name, avatar; everything else blank).
   - It doesn't redact what people type into descriptions, cells or Updates.
-- **Task shares** (`/share/item/<token>`) carry:
+- **Task shares** (`/share/item/<token>`) carry (`readPublicItem`, `src/services/item-share-service.ts`):
   - the task, its direct subitems and their values;
-  - scoped assets and comments, and up to 100 activities;
+  - scoped assets and comments, and up to 100 activities (`ITEM_ACTIVITY_LIMIT`). Since v0.188.1 these are the task's whole history, moves between boards included (`publicActivities(…, { boardMoves: true })` in `board-share-service.ts`); a board's link still leaves other boards out;
+  - only the people an update names by name: each comment's `mentionUserIds` is cut to `extractMentions` of its body, so a stored `@all` audience doesn't travel (v0.173.5);
   - the board's metadata, groups and columns — no links and no siblings.
-  - An archived task can't be opened this way.
+  - An archived task can't be opened this way (its task link can).
+- **A booked task's share** (0165): `item_shares.from_booking` marks a share the booking made; `receipt_link` says the receipt's address opens it too, until New link clears it (§12).
 - **Refresh.** Share pages poll every 4 s (`SHARE_REFRESH_MS`) while visible, and on focus. Since v0.103.8 each poll is admitted first (link live, expiry, password, private-link sign-in, task not archived) and then answered `{ unchanged, revision }` when the workspace revision plus the link's own state hasn't moved; `HttpShareTransport`/`HttpItemShareTransport` hold the last payload (latest 8). Admission runs on every poll.
 - **Who sees the link rows.** Share rows (token, password hash) are readable by board managers only; dashboard shares by admins (p0033). The dialog's switch reads "Link is on/off"; there is no address row before the first link.
 - **What is left out** (v0.149.3): archived tasks and their deliverables, cross-board moves, seat changes and removed-column history. An archived board, or a subitem whose task is archived, refuses its link.
@@ -1420,7 +1512,7 @@ A booked task nobody has started goes back to its requester for what is missing.
 ![Shared task page with its menu open](public/guide/task-link-page.webp)
 
 - **One page for both links.** Share by link (`/share/item/<token>`, `shared-item-page.tsx`) and a booking's task link (`/<ws>/booking/t/<token>`, `TaskLinkScreen`) both render `SharedItemScreen` (`src/features/share/shared-item-screen.tsx`) in the pop-up's layout: the card on the left, the columns on the right. Share by link still refuses an archived task; the task link opens one.
-- **Its … menu** (`src/features/items/shared-panel-menu.tsx`, `SharedTaskMenuProvider`): Copy link; Open in its board (its archive once archived); Open in the portal; Show hidden columns, on that page only. Nothing there is saved back to the board.
+- **Its … menu** (`src/features/items/shared-panel-menu.tsx`, `SharedTaskMenuProvider`): Copy link; Task journey (v0.188.1, from the payload's activities); Open in its board (its archive once archived); Open in the portal; Show hidden columns, on that page only. Nothing there is saved back to the board.
 - **Where it opens** is worked out once per visit, on the server, by `ItemOpeningsService.for` (`src/services/item-openings-service.ts`) through `/api/share/item/<token>/openings` (POST, password in the body) or `/api/booking-link/<token>/openings` (GET):
   - **board**: only when the caller sends a bearer and their own session can read the board. `boardSightOf(jwt)` in `src/server/share.ts` builds an anon-key client carrying that JWT, so RLS answers, not the service role. Never for an archived board.
   - **portal**: while the portal is open and shows the task (`StakeholderPortalService.showsItem`); live top-level tasks only.
@@ -1504,7 +1596,7 @@ Named workload stays.
 
 ### Workspace revisions (0109, 0116, 0117, 0150)
 
-- `public.workspace_revisions` holds one counter per workspace. Statement-level triggers on every table the dashboard, portal and shares read note the touched workspaces in `private.workspace_revision_pending`; a deferred constraint trigger bumps them at commit, in id order (no deadlocks). The function is `private.note_dashboard_statement`, re-created whenever a table joins (portal tables and comments 0116, every board activity 0117, `comment_pins` 0150, `booking_sendbacks` 0158).
+- `public.workspace_revisions` holds one counter per workspace. Statement-level triggers on every table the dashboard, portal and shares read note the touched workspaces in `private.workspace_revision_pending`; a deferred constraint trigger bumps them at commit, in id order (no deadlocks). The function is `private.note_dashboard_statement`, re-created whenever a table joins (portal tables and comments 0116, every board activity 0117, `comment_pins` 0150, `booking_sendbacks` 0158, the three calendar tables 0162).
 - **Rule:** a new table any of those snapshots reads needs a revision trigger, or pages stay stale.
 - Snapshot restore (triggers off) calls `private.bump_all_workspace_revisions()`; the rehearsal expects that table to change.
 
@@ -1522,11 +1614,17 @@ A drill can carry a `DrillAmount` (unit plus a per-task map): the task list gain
 - **Days in the reader's timezone** (v0.159.2): `localDateOf` (`src/features/dashboard/local-date.ts`, which also holds `BUSINESS_TIMEZONE`) turns every stored timestamp into a day in the page's timezone; plain dates are left alone. Before, work made between midnight and 7 am in Vietnam counted on the day before.
 - **A board with no columns** no longer breaks the dashboard (v0.156.1).
 
-## 13c. Stakeholder portal
+### Production time and Waiting (v0.177)
 
-![Guest portal](public/guide/guest-portal.webp)
+- **Beside Turnaround** (`flow-section.tsx`, `dashboard-production`; the PDF too): Production time is the median of start → done, Waiting the median of booked (or made) → start, over tasks finished in the period, with a comparison and splits by team and department (`productionDays`, `waitingDays`, `medianProduction`, `medianWaiting` in `src/features/dashboard/flow.ts`).
+- **The start** is `productionStart()` (`src/domain/board/date-sync.ts`): the Timeline's start, else Start day, else the day the task reached a team (`allocated_at`), else the day it was booked or made. `analytics.ts` puts it on `TaskFact.productionStart`.
+- **Whole days.** `dayGap` counts calendar days, never below 0; `formatWholeDays` shows under a day as "0 d" (v0.177.1). Help topics `production` and `waiting` in `help.ts`.
 
-Called the **Guest portal** in the UI since v0.159.0 ("Open Guest Portal", Guest portal settings); the code keeps `StakeholderPortalService` and `department_portals`. Its address is `/<ws>/portal` since v0.156 (§12).
+## 13c. The Portal
+
+![The Portal as guests see it](public/guide/guest-portal.webp)
+
+Called the **Portal** in the UI since v0.190.0 (it was the Guest portal from v0.159, the stakeholder portal before); the code keeps `StakeholderPortalService`, `department_portals` and `src/features/portal/*`. Its address is `/<ws>/portal` since v0.156 (§12). Guests (anyone not an active non-guest member of the workspace) see what this section describes from "Gate" on; members get the views under "Members: Requests and All work".
 
 ### One workspace link
 
@@ -1535,7 +1633,7 @@ Called the **Guest portal** in the UI since v0.159.0 ("Open Guest Portal", Guest
 - One `department_portals` row per workspace with `department_id` null (0037), created switched off, with a 32-character token.
 - Old per-department links answer "This link has been replaced". Portal pages set noindex and no-referrer.
 - **Portal and Booking** (v0.102 onward) is two cards side by side, **Portal** and **Booking form**, each with its own on/off switch (independent since v0.144: a closed portal can still take bookings, and an open one can show "Booking turned off"), a gear, Open and Copy link. "New link" sits in each card's settings and changes both links (one address). An existing password can be removed from the Portal card; there is no setter on the page any more. The Booking card shows the current published form.
-- **Members** see the cards read-only (Open, Copy link, settings listed as words, Book a task) through `portal_link_for_member()` (0118), which never returns the password hash; guests see "managed by workspace admins".
+- **Members** see the cards read-only (Open, Copy link, settings listed as words, Book a task) through `portal_link_for_member()` (0118), which never returns the password hash; guests see "managed by workspace admins". The Portal card's Open goes to All work for those who have it (`routes.portalAllWork`).
 - **Settings dialogs** (`portal-portal-settings`, `portal-booking-settings`) edit a draft. Save writes every change in one call; Discard resets; closing with unsaved changes asks first.
 - **Portal settings:**
   - team name (≤60), opening view, **default range** (1w/2w/1m/3m/6m, 0058), default theme and whether visitors may switch it;
@@ -1622,17 +1720,21 @@ A wrong password is 401; other refusals are 404; submission conflicts are 409.
 - **Loading** shows a skeleton in the board's shape (`PortalBoardSkeleton`).
 - **Sent back** shows in place of a task's status while it waits on its requester (§12).
 - **Pop-up and Sort / Filter** as on boards (v0.166, §11).
-- **Home** lists three links in order: the Guest portal, the Internal portal and the booking form (v0.159.0).
+- **Home** has one Portal card and the Booking form card since v0.190.0 (`PortalLinks`, `src/features/portal/portal-links.tsx`): "Requests and all work." opening All work for admins and allocators, else "Departments see their work." opening Requests; Copy link copies the guests' link. It shows while the portal serves someone (`allWork` or the guest switch on).
 
-### Internal portal (v0.157 → v0.159)
+### Members: Requests and All work (v0.190.0 → v0.190.2)
 
-![Internal portal](public/guide/internal-portal.webp)
+![All work](public/guide/internal-portal.webp)
 
-- **Who.** Admins and allocators: `canUseInternalPortal` (`src/lib/permissions/permissions.ts`) is a workspace admin, or whoever can edit Task Allocation. Never a guest. Page `/workspace/<slug>/internal-portal` (`src/features/portal/internal-portal-page.tsx`).
-- **Where it opens.** The Internal portal button on Portal and Booking's Portal card (also on "No portal yet") and Home's quick links. In no menu. It follows none of the Guest portal's settings (v0.159.0).
-- **What it shows.** Every open top-level task on the team boards the reader can see (built-in boards left out, linked copies once), on the portal's board with its views, groupings (board, status, department, team), filters, 3-month default range and figures. `StakeholderPortalService.internalBoard` reads through the reader's own session, board by board; no comments, no visitor trimming.
-- **Tasks** open the app's real `ItemDetailPanel` over a board context for their board (`TaskPanelHost`, `src/features/items/task-panel-host.tsx`), editable as on that board, as a pop-up when the page's setting says so. The row menu is Open and "Open task's board"; the panel has an "On <board> · Open board" strip.
-- **Freshness.** Read on open, on focus and after a task closes; since v0.162 it also listens to its tasks, values, links, groups and columns over Realtime. Sent back is read under the reader's own session.
+- **Who is a member here.** `WorkspacePortalPage` (`short-links.tsx`) asks `usePortalAudience(slug, asGuest)` (`src/features/portal/portal-audience.ts`): "member" only for an ACTIVE seat in this workspace whose role isn't GUEST; "guest" when signed out, for a guest or inactive seat, on a failed read, with `?as=guest`, and always on `/<ws>/booking`. It shows a skeleton until both the token and the audience are known, so a member never sees the guest view first. This only picks the screen; the server and RLS decide what is read.
+- **The member screen.** `MemberPortal` (`src/features/portal/member-portal.tsx`) inside `MemberProviders` (`src/features/workspace/member-providers.tsx`: the workspace, person cards and the leave-intake and date-sync confirms; the app shell uses it too), with no app shell around it. `MemberPortalBar` (`portal-member-bar`): back to the workspace, the Requests / All work switch (instant tooltips "Booked tasks only, as guests see them" / "Every task on the boards you can see, booked or not"), and **View as guest** (opens `?as=guest` in a new tab).
+- **Requests** (`scope` absent): the guests' `PortalPage` with a `member` prop. A task (`?task=`) on a live board the member can view opens in the app's own `TaskPanelHost`, editable where they can edit; otherwise the portal's read-only panel. Book a task opens the in-app form (`BookViaFormDialog`), whatever the link's booking switch says. Members refresh every 30 s (`MEMBER_REFRESH_MS`) plus Realtime on items, values and groups (at most every 15 s); guests poll every 4 s.
+- **All work** (`?scope=all`, `routes.portalAllWork`): admins and allocators, `canUseInternalPortal` (a workspace admin, or whoever can edit Task Allocation); anyone else asking for it gets Requests. It renders `InternalPortalPage` (`src/features/portal/internal-portal-page.tsx`, header "All work"): every open top-level task on the team boards the reader can see, linked copies once, with the portal's views, groupings (board, status, department, team), filters, 3-month default range and figures. `StakeholderPortalService.internalBoard` reads through the reader's own session, board by board; no comments, no visitor trimming. It follows none of the guest settings.
+- **Waiting allocation** (v0.190.2): All work also reads Task Allocation for those who can view it. Those tasks have no team yet (`teamOfItem` null), are listed as Waiting allocation with the team holding them (the `awaiting` ids and Task Allocation's team), and open in `TaskPanelHost`, where they can be allocated.
+- **Tasks in All work** open the app's `ItemDetailPanel` over a board context for their board (`TaskPanelHost`, `src/features/items/task-panel-host.tsx`), as a pop-up when the page's setting says so. The row menu is Open and "Open task's board". Sent back is read under the reader's session; Realtime listens to the tasks, values, links, groups and columns.
+- **No password for members.** `admitPortal(services, token, grant, scope, request)` (`src/server/portal.ts`) passes a waiver to `StakeholderPortalService.resolve`: `portalViewer(request, workspaceId)` verifies the bearer JWT (`admin.auth.getUser`) and finds an ACTIVE non-guest seat (`isStaff`), memoised per request. The client sends the bearer from `src/data/supabase/portal-transport.ts`. Only the board, tasks, task and journey routes pass the request; booking and requester routes don't, so the waiver never applies to the guests' booking form. On the local provider the grant's `viewer.isStaff` is trusted. The board revision key folds in the viewer.
+- **Closed to guests.** With the portal switched off, a member sees the bar and "Closed to guests" (admins: "Turn it on in Portal and Booking."), and admins and allocators an All work button (`portal-closed-all-work`); guests see the closed page.
+- **Old links.** `/workspace/<ws>/internal-portal` redirects to `/<ws>/portal?scope=all` with its other parameters; `routes.internalPortal` is gone.
 
 ## 13d. The phone experience
 
@@ -1641,7 +1743,7 @@ A wrong password is 401; other refusals are 404; submission conflicts are 409.
 **The boundary and the shell.**
 
 - Below 768 CSS px `useIsMobile()` (the only place 767 appears; `useSyncExternalStore`, server snapshot `false`) switches `AppShell` to the phone shell: a top bar (brand, title, search) and five destinations — Home, My Work, Browse, Inbox, More. The desktop frame is not mounted at all.
-- `browse` and `more` carry what the sidebar holds on desktop. Automations sit under More, with a running mark on the More tab.
+- `browse` and `more` carry what the sidebar holds on desktop. Calendar (between Dashboard and Automations) and Automations sit under More's Work group, with a running mark on the More tab for automations. On a phone the Calendar opens on the week.
 - **Overlays (v0.50).** `DialogContent` and `AlertDialogContent` carry phone classes (`max-md:`): a bottom sheet, full width, up to 92dvh, a grabber, a 44 px close button, the safe area below. Every dialog took that shape at once, with no per-caller change. Search (`command.tsx`) is full screen with Cancel. Popovers and dropdown menus are capped to the space Radix reports (`--radix-popover-content-available-height`) and to the screen's width.
 - **App-like (v0.50).** `src/app/manifest.ts` (standalone, start `/`, 192/512/maskable icons from the logo), an Apple touch icon, `viewport.themeColor` for light and dark, and `appleWebApp` metadata. An offline bar showed in both shells until v0.90, when the connection guard replaced it (see Connection guard). On an iPhone or iPad outside the installed app, Notification settings says to add Streamline to the Home Screen (`homeScreenNeeded` in `browser-notifications.ts`). The restore and wipe screens hold a screen wake lock.
 - `Test_prompts/audits/2026-09-26-full-e2e/MOBILE_AUDIT.md` has the page-by-page audit, what v0.50 built, and what is left.
@@ -1667,10 +1769,10 @@ A wrong password is 401; other refusals are 404; submission conflicts are 409.
 - **Settings** is a grouped list; each section opens as its own page with Back (`settings-row-*`, `settings-back`).
 - **Browse** has New board. The **form editor** keeps its save and publish panel above the form.
 
-**Preferences and trackers.**
+**Preferences and spreadsheets.**
 
 - Phone-only choices are stored in `streamline.mobile-view`. The sidebar's narrow-screen fold is derived, never persisted.
-- Trackers get a row editor.
+- Spreadsheets get a row editor; phone Browse lists them under Spreadsheets.
 
 **Known gaps** (details in `MOBILE_AUDIT.md`):
 
@@ -1715,7 +1817,7 @@ A wrong password is 401; other refusals are 404; submission conflicts are 409.
 | --- | --- |
 | Set or clear values | set_value, clear_value, copy_value, adjust_number, add_tags, remove_tags |
 | Groups and people | move_to_group, assign_person, unassign_person |
-| Dates | shift_date, set_date_relative |
+| Dates | shift_date, set_date_relative (both may count working days: `working: true`, "Counting: working days", skipping weekends and workspace holidays, not leave, through `addWorkingDays`; both take Start day columns) |
 | Names and descriptions | set_name, set_description |
 | Parent and subitems | set_parent_value, set_subitems_value |
 | Messages | notify, add_comment |
@@ -1727,6 +1829,8 @@ A wrong password is 401; other refusals are 404; submission conflicts are 409.
 
 - The audiences are people_on_item (PIC and People columns, not Requester), column, creator, actor, board_owners, board_members and specific.
 - The actor is removed from every audience except actor and specific, so a rule you test on yourself logs "Nobody to tell". Delivery is type ASSIGNED, subject to each person's preferences.
+
+**Working days and Start day** (v0.175, v0.177). Date actions can count working days (above), and automations that touch the Start day, Due date or Timeline only fill empty dates, never overwrite (§10).
 
 **Placeholders.**
 
@@ -1790,6 +1894,7 @@ A wrong password is 401; other refusals are 404; submission conflicts are 409.
 | Board dialog | Rules ("When something changes" / "On the clock"), Quick runs, Activity (refreshes every 15 s). Runner pill, stale banner |
 | Builder (`useRuleEditor`, `automation-rule-dialog.tsx`, `rule-builder.tsx`) | Since v0.167: When / Only if / Then as three coloured steps on a line, a live "Reads as" sentence above, "Every time" with a button when there are no conditions, numbered actions, insert chips, an optional name. A new rule shows on the Automations page without a reload |
 | Running indicator (Supabase only) | Realtime on `automation_events` keeps a busy board lit for ≥1.5 s: a ring on the board's Zap button, an orbit on the sidebar tile for other boards. On phones, a ring on the board menu and the More tab |
+| Board header icon | Shown only while a rule that runs by itself is on (`runsByItself`; quick runs don't count) or something is running; Automations stays in the board menu (v0.193.0) |
 
 **The 10 recipes:** notify-on-done, deadline-reminder, overdue-chase, stuck-escalation, welcome-new-task, assign-on-create, weekly-review, stale-flag, subitems-follow-parent, archive-done.
 
@@ -1824,7 +1929,7 @@ A wrong password is 401; other refusals are 404; submission conflicts are 409.
 
 ### Home, My Work and search
 
-- **Home** (v0.117): on desktop the Portal and Booking cards (admins and members, while the portal menu is on), Favourites as board cards, **Recently visited** (the 6 latest tasks still open to you, from `item_visits`, 0124, recorded when a task's panel opens), then My work; Recent activity (40 entries) is a sticky column of its own. The phone keeps one Portal and Booking card. Since v0.159.0 the quick links are the Guest portal, the Internal portal (for those who may use it, even with the Guest portal off) and the booking form, in that order.
+- **Home** (v0.117): on desktop the Portal and Booking cards (admins and members, while the portal menu is on), Favourites as board cards, **Recently visited** (the 6 latest tasks still open to you, from `item_visits`, 0124, recorded when a task's panel opens), then My work; Recent activity (40 entries) is a sticky column of its own. The phone keeps one Portal and Booking card. Since v0.190.0 the quick links are one Portal card (Requests, or All work for admins and allocators, even while the portal is closed to guests) and the Booking form (§13c). **Who's away** (`AwayToday`, `src/features/calendar/away-today.tsx`) shows today's holiday or "N away today", linking to the Calendar, and nothing when everyone is in.
 - **My Work** (`MyWorkService.listAssigned`) reads every PIC column, removed ones included.
   - **Sections:** Overdue / Today / This week / Later / No date / Completed. Linked copies collapse.
   - **Filters** (`src/features/my-work/filters.ts`): search by kind (Items / People / Boards), PIC, board, status, priority by name, due bucket, type.
@@ -1874,8 +1979,8 @@ Automation notify actions deliver as ASSIGNED.
 ### Updates: threads, replies, reactions (v0.35 → v0.41)
 
 - **Composer.**
-  - It rests as one line and opens into the full editor. Ctrl/⌘+Enter posts.
-  - `@` mentions active people and notifies MENTION.
+  - It rests as one line and opens into the full editor. Ctrl/⌘+Enter posts. The toolbar is one row, with headings, lists and the rest in small menus (v0.180.1).
+  - `@` mentions active people and notifies MENTION, and tags things (below).
   - "Post to linked task(s)" is on by default.
 - **Order.** Updates are newest first; replies oldest first.
 - **Threads.**
@@ -1895,6 +2000,16 @@ Automation notify actions deliver as ASSIGNED.
   - One per person per emoji; click a chip to toggle it; the tooltip names who reacted. They are live for everyone.
   - The add button is revealed on hover for replies (F-120).
 - **Read markers.** Item read markers drive the updates badge, which is separate from the Inbox.
+- **Right-click** on an update opens the same menu as its ⋮ (v0.182.0).
+
+### Group mentions, tags and the @ picker (v0.171 → v0.192)
+
+- **Group mentions** (`src/domain/comment/group-mentions.ts`, `src/services/mention-audience.ts`). `@all` (every active member of the workspace), `@task` (the people in the task's PIC and People cells plus every asset line's people in charge) and `@board` (the board's members) are stored as plain text and turned into people when notifying, always cut to active members of the board's workspace. People's names are matched first, longest first, and taken out of the text before the group words are read, so "@Task Force" stays a person. `extractMentions` lives in `mention-audience.ts`; `mentionAudience(repos, body, users, item, board)` is used by `CommentService` (post, reply, edit) and the description.
+- **Tags** (v0.179.0). An update, reply or edit can tag a task, board, team, spreadsheet, sheet, asset or asset block. Stored as `{#kind:id}` (`TAG_TOKEN`, `tagToken`, `tagRefs` in `src/lib/rich-text.ts`), never by name, so the body leaks nothing to a reader or a portal; a typed `{#board:x}` is escaped. In plain text (notifications, previews) a tag reads `#task`, `#board` and so on.
+- **Reading a tag.** `resolveTag` (`src/features/comments/tag-model.ts`) names it at read time by what the reader may open, with the same checks as RLS and the sidebar (`canViewBoard`, `canSeeTeam`): a task on a readable board; a spreadsheet or sheet not filed under a team kept from them; an asset or block on this task opens in place (scrolled into view and highlighted, v0.179.1), on another task it needs a readable board. Anything else is a locked chip showing only its kind, with an instant tooltip "You don't have access to this …, or it was deleted." (`TagChip`, `src/components/shared/tag-chip.tsx`). On shared and portal pages tags are plain (`repos.tags.available` false). Hooks: `useTagResolver`, `useTagPicker`, `useTagTarget` (`src/features/comments/tags.tsx`); spreadsheets and sheets are read only while tags are in use.
+- **One @ picker** (v0.180.0, `src/components/shared/rich-text-editor.tsx`). With nothing typed it lists four people, a People category, then the tag categories (`TAG_KIND_ORDER`: asset, block, task, board, team, spreadsheet, sheet; 5 per kind, 50 when browsing one); typing searches people first, then tags (tasks are searched on the server, debounced). `@all`, `@task` and `@board` appear once something is typed. Backspace on an empty query leaves a category; `#` opens nothing.
+- **Its own layer** (v0.192.0). The picker is a Radix `Popover` in a portal anchored to the editor (`mention-layer`), so no panel clips it; it never takes focus, takes the roomier side, follows the arrow keys, and Escape closes only the picker, never the dialog around it.
+- **Link cells** use the same categories and rules through `TagTargetPicker` (§10).
 
 ### Direct messages, profiles and hover cards
 
@@ -1906,40 +2021,63 @@ Automation notify actions deliver as ASSIGNED.
   - **Figures open their lists** (v0.168.1): Overdue tasks opens Tasks on Overdue, Assets overdue opens Assets on Overdue, and so on; each deliverable opens its task. The profile reads every asset line assigned to the person.
 
 ![Profile](public/guide/profile.webp)
-- **Person card** (`person-card.tsx`, `PersonName`): avatars and names open a card after 350 ms almost everywhere a person is named (update authors, mentions, cells, inbox, members, kanban, dashboard, assets, trackers); pickers' own lists don't.
+- **Person card** (`person-card.tsx`, `PersonName`): avatars and names open a card after 350 ms almost everywhere a person is named (update authors, mentions, cells, inbox, members, kanban, dashboard, assets, spreadsheets); pickers' own lists don't.
   - It shows the name (linking to the profile), title, status, email, department, teams (linking), local time, View profile and Message, with a × close.
   - It stays shut inside a popper, menu or list, and while any popover is open. Outside the workspace layout (shares, portal) it falls back to a name tooltip.
 - **Profiles update live** (v0.136.1): `useProfileRealtime` listens to the person's work on the workspace's boards, coalesced (1.5 s, at most every 5 s); `useProfileWork` also refetches every 60 s while visible.
-- **Presence** (v0.108; per workspace since p0037): Supabase Realtime Presence on private channels `presence:<workspaceId>`, for active members of that workspace only; no database writes. A tab tracks on join and reconnect and untracks after a minute hidden; the `track()` payload stays empty and there is no "last seen". `UserAvatar` draws the green dot (`useIsOnline`). Realtime doesn't bind the presence key to the JWT, so a member of a shared workspace could claim to be another member.
+- **Presence** (v0.108; per workspace since p0037): Supabase Realtime Presence on private channels `presence:<workspaceId>`, for active members of that workspace only; no database writes. A tab tracks on join and reconnect and untracks after a minute hidden; the `track()` payload stays empty and there is no "last seen". `UserAvatar` draws a thin green outline, with a gap, around a slightly smaller picture (`ONLINE_RING`, `ONLINE_INSET`, `avatar-online`; a dot before v0.192.0), from `useIsOnline`. Realtime doesn't bind the presence key to the JWT, so a member of a shared workspace could claim to be another member.
+- **Your profile from the account menu.** The name and email at the top of the account menu open your profile (`menu-profile-header`, v0.191.0). Profiles also have a **Leave** tab (below).
+- **Right-click menus** (v0.182.0). `ContextActions` (`src/components/layout/row-menu.tsx`) wraps an element in a Radix context menu built from the same `MenuAction` list as its ⋮ (`renderContext` / `renderDropdown`): assets and asset blocks, updates, the board name, a doc's title, published and saved forms, automation rules, and teams and workspaces in Settings; `RowMenu` already did this for sidebar rows, board rows, kanban and the archive.
 - **Notifications added:** MEMBER_JOINED (entity USER) for join-link sign-ups; SUBSCRIPTION for follows. Notification settings are two tabs, Delivery and Following and boards. Other workspaces' unread counts count only unread Notifications whose task still exists and is readable (`useOtherWorkspacesUnread`).
 
-## 15. Trackers and Excel interchange
+### Calendar, holidays and leave (v0.175 → v0.178)
 
-![Tracker sheet](public/guide/trackers.webp)
+- **The page** (`/workspace/<ws>/calendar`, `src/features/calendar/calendar-page.tsx`). Two views since v0.178.0 (`CalendarView = "year" | "week"`, `src/features/calendar/model.ts`): the year as twelve heat-map months (`HeatYear`) or one week (`HeatWeek`), each day shaded by the tasks active on it (`taskCountByDay`, `densityLevel`), holidays marked by kind (PUBLIC and CAMPUS a corner each, CLOSURE dashed), no text on the days. Year on desktop, week on a phone; older `?view=` values fall back. Hovering a day reads it into the day panel (`DayPanel`, through `createFocusStore`/`useFocus` in `focus.ts`, so only the panel re-renders); a click pins it. The panel lists the day's tasks, holidays, key dates, who is away and clashes; tasks open in `TaskPanelHost` (`?task=&board=`). Filters (layers, Only mine, Count done work) are kept per browser (`streamline.calendar.filters.<workspaceId>`). The month, agenda, roster, density, lines and mini-month views of v0.175–v0.176, and dragging a task to move its deadline, were removed in v0.178.0.
+- **Tasks** come from `calendar_tasks(workspace, from, to)` (SECURITY INVOKER, so the reader's RLS applies): live tasks on live team boards with a Due date, Timeline or Start day → Due date span meeting the range, with their values and asset lines (0162, 0164). `buildTaskEvents` spans a task by its Timeline, else Start day → Due date, else the deadline alone. On the local provider `listTasks` returns null and `CalendarService` builds rows from the boards (it reads Due date and Timeline only).
+- **Holidays, leave, key dates** (`workspace_holidays`, `leave_entries`, `calendar_key_dates`; `src/domain/calendar/calendar.ts`, `src/services/calendar-service.ts`). Holidays are PUBLIC, CLOSURE or CAMPUS, optionally a half day; Vietnam's 2026 and 2027 public holidays were inserted into every workspace once (0162), and Settings → Holidays (`HolidaysSection`, admins) adds a Vietnam year or copies a year forward (lunar ones skipped). Leave is ANNUAL, SICK, TRAINING, CONFERENCE or OTHER, with half days, an optional cover and PLANNED/CANCELLED, no approval step: a person adds their own, admins anyone's (profile **Leave** tab, `ProfileLeave`; the Calendar's Add). Key dates are named, coloured spans. All three are read by every member, are in Realtime and bump the workspace revision. Helpers: `isWorkingDay`, `addWorkingDays`, `workingDayOnOrBefore`, `workingDaysBetween`, `dueDateConflicts`.
+- **The feed** (`calendar_feeds`, one live token per person per workspace, 40 `[a-z0-9]`). Subscribe (`FeedDialog`) makes or shows `<origin>/api/calendar/<token>.ics`; New address revokes and replaces it, Stop revokes it. `calendarFeedIcs` (`src/server/calendar-feed.ts`, service role) answers only while the person's seat is ACTIVE: holidays, key dates, everyone's planned leave, and the not-done dated tasks the person is on (PIC, People or an asset line), from 60 days back to a year ahead, in Asia/Ho_Chi_Minh.
+- **Elsewhere.** Who's away on Home; closures under the booking form's Needed by (§12); working days in date automations (§13e).
 
-- **What a tracker is.** A workbook of ordered sheets, each holding its columns, rows (data, section, subsection) and a frozen-column count.
+## 15. Spreadsheets and Excel interchange
+
+![A spreadsheet](public/guide/trackers.webp)
+
+**Naming.** Called **Spreadsheets** on screen since v0.193.0 (sidebar, palette, team pages, phone Browse, dialogs, the danger zone, tags), at `/workspace/<ws>/spreadsheets` (`routes.trackers`/`routes.tracker`; `/trackers` addresses redirect with their query). The tabs inside one are still **Sheets**. Everything in the code still says tracker: `src/features/trackers/*`, `TrackerService`, `tracker-xlsx.ts`, `Tracker*` types, `useTrackers`, `canEditTrackers`, the tag kind `tracker`, the tables `trackers` and `tracker_sheets`, and the test ids (`sidebar-add-tracker`, `new-tracker`, `tracker-grid`, `item-tracker-*`…).
+
+- **What a spreadsheet is.** A workbook of ordered sheets, each holding its columns, rows and a frozen-column count. Row kinds (`TrackerRowKind`): `data` (**Data row**, an asset when the sheet holds a task's assets), `section` (**Sheet/asset header**: a band with a label and no cells that names the group of rows under it in the task's Assets tab) and `subsection` (**Sheet header**: keeps its cells, typed as text and styled as a header, shown in the sheet only; the rows under it stay in the current group). The names were Heading and Subheading in v0.185–v0.186; `ROW_KIND_LABELS` and `ROW_KIND_HINTS` in `tracker-grid.tsx`.
 - **Column types:** text, longText, list (options with colours), date, url, number (plain, integer, decimal, currency, percent), checkbox, person (v0.91). A person cell stores user ids comma-separated (`personIds`/`personValue`); `tracker-people.ts` holds the workspace directory the grid sets (`useTrackerPeopleDirectory`) so formatting, search, sort, CSV and the workbook show names, and typed or pasted names become ids (`coercePeople`). Switching a column into or out of person converts its cells.
 - **Summaries:** filled, empty, sum, average, min, max, checked and percent checked.
-- **Saving.** `useSheetEditor()` saves after 2 s idle, at most every 10 s in a long run (600 ms before v0.160.0), and flushes on unmount and when the page is left (`onLeaving`: pagehide, hidden tab). A version arriving from elsewhere while edits are unsaved is held for the save's merge rather than merged onto the screen, so quick deletes no longer come back. Undo keeps about 50 snapshots, with a separate redo stack. Since v0.91 a save is compare-and-swap: `TrackerService.saveSheetDraft` writes only if `updated_at` still equals the version the editor started from (`updateSheetIfCurrent`, an `.eq("updated_at", …)` on the PostgREST string, which keeps microseconds); otherwise it returns the current sheet and the editor merges (`mergeSheets`, three-way by row, column and cell id: whichever side changed a thing wins, this side on a clash, deletions stand) and saves again. A realtime version arriving while edits are unsaved is merged the same way. The local store bumps `updatedAt` past the previous value so two saves never share a stamp.
-- **Sheets as task assets (v0.91, migration 0108, policies 0026).** `tracker_sheets.item_id` (unique where set; on delete set null) links a sheet to one task, `asset_mapping` (TrackerAssetMapping) says which column gives each asset's name, type, quantity, PIC, due date, done (checkbox, or dropdown choices), spec and links, each detail optionally a value for every row or for empty cells. `sheetAssetLines()` turns data rows into lines (bands become blocks, block ids made uuids by `asUuid`; a row with neither name nor type is not an asset). After every save `ItemAssetService.syncFromSheet()` diffs them against `item_assets` rows carrying `tracker_sheet_id`/`tracker_row_id` (unique pair; cascade with the sheet), writes only what moved, then recomputes the recap/progress cells, records one summed activity entry and runs the PIC sync, so dashboard, Workload, My Work and recaps count them unchanged. A sheet line can be edited on the task's Assets tab: its fields are a draft until Update, which writes the row through `TrackerService.editLine` (CAS with retry; it throws when the sheet saved but the task's lines could not follow). Sheet lines sit at positions from 100 000 so the task's own lines stay first. Unlinking and deleting a sheet or tracker (service paths) take the lines off and put the recap right; the DB cascade is the backstop.
+- **Saving.** `useSheetEditor()` (`src/features/trackers/hooks.ts`) saves after 2 s idle (`SAVE_IDLE_MS`), at most every 10 s in a long run (`SAVE_MAX_WAIT_MS`; 600 ms before v0.160.0), and flushes on unmount and when the page is left (`onLeaving`: pagehide, hidden tab). A version arriving from elsewhere while edits are unsaved is held for the save's merge rather than merged onto the screen, so quick deletes no longer come back. Undo keeps about 50 snapshots, with a separate redo stack. Since v0.91 a save is compare-and-swap: `TrackerService.saveSheetDraft` writes only if `updated_at` still equals the version the editor started from (`updateSheetIfCurrent`, an `.eq("updated_at", …)` on the PostgREST string, which keeps microseconds); otherwise it returns the current sheet and the editor merges (`mergeSheets`, three-way by row, column and cell id: whichever side changed a thing wins, this side on a clash, deletions stand) and saves again. A realtime version arriving while edits are unsaved is merged the same way. The local store bumps `updatedAt` past the previous value so two saves never share a stamp.
+- **Under contention** (v0.189.2). A save that loses the compare-and-swap merges, then waits `conflictBackoff(attempt)` (uniform between half and all of min(3 s, 120 ms·2^attempt)) before trying again, up to `SAVE_ATTEMPTS` (8) a round; after a round of losses it tries again by itself, up to `CONTENDED_ROUNDS` (5), before "Could not save the sheet" (the edits stay and go with the next one). Proven by the stack-only `team-load-supabase` (sixteen people at once on one sheet with merges and formulas, one board and one task) and `team-soak-supabase` (sixteen people for about four minutes). `SaveIndicator` (`save-indicator.tsx`) says Unsaved changes, Saving… or Could not save on the spreadsheet page.
+- **Sheets as task assets (v0.91, migration 0108, policies 0026).** `tracker_sheets.item_id` (unique where set; on delete set null) links a sheet to one task, `asset_mapping` (TrackerAssetMapping) says which column gives each asset's name, type, quantity, PIC, due date, done (checkbox, or dropdown choices), spec and links, each detail optionally a value for every row or for empty cells. `sheetAssetLines()` turns data rows into lines, reading them through `evaluateFormulas(shareMergedCells(…), { errorsAsEmpty: true })` (Sheet/asset headers become asset blocks, block ids made uuids by `asUuid`, block name the label; Sheet headers are skipped; a row with neither name nor type is not an asset). After every save `ItemAssetService.syncFromSheet()` diffs them against `item_assets` rows carrying `tracker_sheet_id`/`tracker_row_id` (unique pair; cascade with the sheet), writes only what moved, then recomputes the recap/progress cells, records one summed activity entry and runs the PIC sync, so dashboard, Workload, My Work and recaps count them unchanged. A sheet line can be edited on the task's Assets tab: its fields are a draft until Update, which writes the row through `TrackerService.editLine` (CAS with retry; it throws when the sheet saved but the task's lines could not follow). Sheet lines sit at positions from 100 000 so the task's own lines stay first. Unlinking and deleting a sheet or tracker (service paths) take the lines off and put the recap right; the DB cascade is the backstop.
 - **Who edits a linked sheet.** `private.can_edit_tracker_sheet(tracker, item)`: a tracker editor who can also edit the linked task's board. Sheets are never inserted linked; deleting a tracker is refused while any sheet links a task the caller cannot edit. `can_edit_item` returns NULL (not false) with no board role, so every use is wrapped in `coalesce(…, false)`. Checked by `scripts/tracker-sheet-rls-check.mjs` (disposable stack only).
 - **Mapping a sheet to assets** (Task assets dialog, v0.92 → v0.152). One grid: each part (Asset name, Type, Quantity, PIC, Due date, Done) has a **Sheet column** and an **If the cell is empty** value; Spec and Links span both. Every column list starts with "Pick on the sheet…" (`ColumnPickerDialog`, the whole sheet up to 300 rows). Asset name's fallback (`nameValue`) applies only to rows holding something, so blank rows are never assets; an empty Done cell is not done. Spec columns are ordered and joined by breaks (`SPEC_JOINERS`: `sep` "  |  ", `br` a new line, `sp` a space), offered when pointing between two columns. Any column can give any part (the column menu's Asset role too); quantity parses text, PIC resolves names, a text Done column reads Done/Delivered/Approved.
 - **Which rows are assets.** `detectNonAssetRows` finds headers, totals and section labels; sections become bands (`bandRows`) and headers/totals go into `mapping.ignoreRows` (the sheet is untouched). "Mark rows" (`RowMarkDialog`) sets rows to Asset, Leave out or Band by hand, and hand marks win.
 - **Wrong kinds of data.** `readDate` (ISO, day-first, Excel serials 20000–80000, written out with a year) and `readQuantity` (whole numbers, x/pcs/units, within a SQL integer) are shared by `coerce` and `sheetAssetLines`; `roleMismatch` flags cells a part can't read, and `ColumnFitPrompt` offers Clear N cells (retyping the column), another column, a new column or Cancel. `sheetLineCells` refuses to write into a column that can't hold the value.
-- **New tracker for this task** makes a tracker on the board's team with one asset sheet (Asset, Type, Quantity, Spec, PIC, Due date, Done; 20 rows), links it and maps it; a fresh sheet (nothing typed, columns still "Column N") is set up the same way. **Move into sheet** places the ticked assets the task shows that no sheet holds (its own, then a linked task's) below existing rows, adding missing columns first; lines keep their ids and dates (`attachToSheet`), so dashboard figures don't move.
+- **New spreadsheet for this task** makes a spreadsheet on the board's team with one asset sheet (Asset, Type, Quantity, Spec, PIC, Due date, Done; 20 rows), links it and maps it; a fresh sheet (nothing typed, columns still "Column N") is set up the same way. **Move into sheet** places the ticked assets the task shows that no sheet holds (its own, then a linked task's) below existing rows, adding missing columns first; lines keep their ids and dates (`attachToSheet`), so dashboard figures don't move.
 - **Unlink and delete keep assets by default:** unlinking asks first and "Keep the assets" detaches the lines (`detachFromSheet`) so they stay as the task's own; deleting a tracker or a sheet does the same before the cascade.
 - **Who sees a linked sheet.** Since p0035 a sheet linked to a task is readable only while that task is.
 - **Sheet operations** (v0.160): drag across cells selects a block (Delete clears it, keeping formats); the fill handle on the selection's corner fills in any direction (`fillRange` in `sheet-view.ts`: repeats, continues a number run of two or more, skips bands, carries formats); clicking a column letter or row number picks it and dragging a picked block moves it (`TrackerService.moveColumns`/`moveRows`; rows stay put while a sort, search or filter is on). Cell formats: bold, italic, underline, a link and four sizes (`TrackerRow.formats`, `cleanCellFormat`, merged cell by cell), from the toolbar or Ctrl+B/I/U/K, exported to and imported from Excel. A cell link opens from any active linked cell (v0.160.1).
 - **Tabs** (v0.162): a sheet holding a task's assets names the task at the end of the tabs row (`LinkedTaskTip` on hover); every tab has a ⋮ menu with what right-click offers.
-- **New sheet for a task** (v0.164.0): Use a tracker sheet has New sheet beside each tracker; `TrackerService.addSheetForItem` adds a sheet laid out for assets, named after the task, at the end of that tracker and links it, refusing a task that already takes its assets from a sheet and deleting the new sheet if linking fails. Trackers whose sheets all hold a task show too while you may make sheets.
+- **New sheet for a task** (v0.164.0): Use a spreadsheet has New sheet beside each spreadsheet; `TrackerService.addSheetForItem` adds a sheet laid out for assets, named after the task, at the end of that tracker and links it, refusing a task that already takes its assets from a sheet and deleting the new sheet if linking fails. Spreadsheets whose sheets all hold a task show too while you may make sheets.
+- **Value bar** (v0.183–v0.184, `CellValueBar` in `src/features/trackers/cell-value-bar.tsx`). Above the grid, the picked cell's address (C5, or C5:E9 for several; a merged cell by its top-left) and its value, edited the column's way: a field, a calendar, the dropdown's chips, the people picker, a tick, or a Sheet/asset header's label. Enter keeps, Escape puts back, picking another cell keeps what was typed for the cell it was typed for. Several cells of one type are edited together in one undo; differing values read Multiple values; mixed types are shown, not edited. A formula cell shows and edits its formula. Search, filters and sort sit on the same row.
+- **Cell menu** (v0.186.0, right-click, `cell-context-menu`, named after the cell): Cut (Ctrl+X), Copy, Paste, Clear contents, Fill down (Ctrl+D), Edit cell, Open link, Format (bold, italic, underline, link), Merge / Unmerge, and on data rows Sort A → Z / Z → A and "Only rows with this value"; Insert (row above or below, Sheet/asset header above, Sheet header above, column left or right), Duplicate row(s), **Insert copied row(s)**, Row type, Delete row(s). Readers get Copy, sorting and filtering. The toolbar's Row type button names the picked rows' kind ("Mixed rows" for several) with a hint per type.
+- **Copy rows** (v0.192.0). Every copy remembers the copied rows in memory (`{sheetId, rows}`); Insert copied row puts them in above the clicked row, on the same sheet, as often as wanted, each time with new ids (`TrackerService.copyRows`, `insertCopiedRows`; Duplicate uses `copyRows` too). Cells are what each row reads (a value shared down a merge included) with formats and the row's own merges across; merges down, and cells of columns since deleted, are dropped. Formulas are copied as stored, not shifted.
+- **Changing a row's type** (`TrackerService.setRowKind(sheet, ids, kind, labels, {reformat})`). To a Sheet/asset header, the values join (" · ") into its label and the cells are wiped, after a "Merge and wipe" confirm. To a Sheet header, a row with values asks (v0.192.0): Re-format joins them into one label in the first cell, merged across the row, or Leave as is (`ConfirmDialog`'s `secondaryLabel`/`onSecondary`). From a header back to data, the label goes into the name column and values are coerced to the column types. Merges down the rows split first. Old label-only sheet headers are upgraded on read (`upgradeHeaderRows`, in `rows.ts` and the local repository).
+- **Merged cells** (v0.187.0, `src/domain/tracker/cell-spans.ts`). Stored on the top-left row as `TrackerRow.spans: { [columnId]: { col, row? } }` (the last column, and the last row when it runs down). Across, down or both, from the toolbar or the menu; merges inside the picked block are absorbed. Only the top-left value stays, and the grid asks first when others would be cleared or when the task's assets would change (`assetImpact`). All rows of a merge are one kind, and a merge never takes in a Sheet/asset header, so it never spans two asset groups. A merge can't cross the frozen edge unless it covers the whole row, and the grid won't merge while a sort, search or filter is on. Edits to covered cells are dropped (`applyEdits`). Unmerging copies a down merge's value into each row, so no asset changes. Moving or deleting rows and columns keeps, shrinks or splits merges (`respanRows`, `respanColumns`); concurrent saves merge spans per key then clear covered cells (`mergeSheets`).
+- **Merges and assets.** `shareMergedCells` gives every data row under a down merge the top-left value in the merge's first column, so three banner rows under a merged Quantity of 3 are three assets of 3 (9 on the task), and a merged spec column is in each row's spec; each data row stays one asset. On a sheet holding a task's assets, a data merge can't cover an asset-read column beyond its first column, and merges a new mapping, link, data rows or inserted copies would break are split (`splitAssetSpans`). The Assets tab can't change a merged or formula cell ("… is a formula in the sheet. Change it there." / "… is a merged cell shared by N rows of the sheet."; `TrackerService.editLine`), and a sheet line's own edit path refuses direct writes (`ItemAssetService.guardSheetLine`).
+- **Formulas** (v0.187.0, `src/domain/tracker/formulas.ts`). A cell starting with `=`: SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, IF, ROUND, ABS, CONCAT (`FORMULA_FUNCTIONS`, with hints); `+ - * / ^`, postfix `%`, `&`, `= <> < <= > >=`; numbers, "text", TRUE/FALSE; A1, `$A$1`, ranges and whole columns. Typed A1 is stored with ids (`[[columnId|rowId|flags]]`, `formulaToStored` in `applyEdits`) and shown as A1 by the sheet's own row order (`formulaToA1`), so references follow their cells through inserts, moves and sorts, and a deleted cell reads `#REF!`. Fill and Ctrl+D shift relative parts as Excel does (`shiftFormula`). `evaluateFormulas` memoises, detects cycles and reports `#REF!`, `#NAME?`, `#VALUE!`, `#DIV/0!`, `#CYCLE!`, `#ERROR!`; assets read errors as empty. The editor suggests functions as you type, adds cells by click or drag, and colours each reference with an outline on its cells (`formulaSuggestions`, `formulaRefSpans`, `FORMULA_REF_COLORS`). Copying cells copies their values.
 - **Grid hardening** (v0.129): type-to-edit is synchronous; retyping a column converts its values and drops formats and summaries the new type lacks; widths 60–1200; `coerce` never guesses a date from bare digits outside the Excel range, keeps hex as text, and reads "done" as a tick.
 
 - **Excel.** `tracker-xlsx.ts` (ExcelJS). Person cells export as names, and a reimported names column maps back as a PIC by name (`resolvePeople`).
+  - **Merges** export as merged ranges (covered cells blank) and import as merges when their rows are contiguous and of one kind; a one-row merge from column A across at least half the columns imports as a Sheet/asset header (or a Sheet header by its fill).
+  - **Formulas** export with their cached result; imports read the result, so formulas come back as values.
   - **Export** carries structure, formats, dropdowns and summary formulas.
   - **Import** reads cached formula results and literal-list validations; arbitrary Excel features do not round-trip.
   - CSV export covers the current sheet only.
+- **On the task.** A task whose assets a sheet holds lists it under Linked spreadsheets in its overview (§11).
 - **Permissions.** Active non-guests edit.
-- **Wipe.** The danger zone's wipe deletes every tracker (v0.47.1).
+- **Wipe.** The danger zone's wipe deletes every spreadsheet (v0.47.1).
 
 ## 16. State, synchronization, and saving
 
@@ -1967,6 +2105,15 @@ Rapid clicks used to flick back: the realtime echo of the first save in a burst 
 - **Quick saves** (`quick-saves.ts`). `quickSave(key)` gives a save a scope so saves on one list run in order; `meta.holdQuery` holds realtime re-reads; `lastSave` lets only the last save on a list read back or roll back. Used for updates (post, edit, reply, delete, react, pin), asset lines, notifications, follow, star, favourites, board settings, messages and the automation switch.
 - **Leaving.** Every TanStack mutation holds the leave-page prompt (`guardMutations`, `src/lib/unsaved-work.ts`), and saves waiting out a pause are sent at once on `beforeunload`, `pagehide` or a hidden tab (`onLeaving`, `pauseUnlessLeaving`): board cells, batches, sheets, docs.
 
+### Fewer reads (v0.174)
+
+The app is bound by round trips, not bandwidth. What was cut:
+
+- **Opening a task.** Hover prefetch (§11); share state, linked tasks and the task's own asset lines read in parallel; `useBoardAssets` keeps 5 minutes (Realtime keeps it fresh) and `useItemLinks` 30 s.
+- **Batches.** `loadBookingBrief` (`src/features/items/brief-batch.ts`) gathers every Brief cell's ask in one tick into one read, 100 ids a chunk; `loadBoardCount` (`src/features/boards/count-batch.ts`) does the same for the sidebar counts through `board_item_counts` (0161).
+- **Database functions.** `values_naming_user` (0160) for My Work and profiles; `board_item_counts` (0161).
+- **Board and shell.** The board snapshot reads values by `board_id` alongside the board row; the shell reads the workspace without the keys RPC and your own seats alongside it; `readBoardViewSettings` (`views/view-settings.ts`) shares one `board_visits` read for 2 s among every view hook and saved views (was six reads a board).
+
 ### Local cross-tab sync
 
 BroadcastChannel `streamline.data-changes` carries compact invalidation hints between tabs of one origin. It is not a replication transport.
@@ -1988,7 +2135,7 @@ Channels are shared and reference-counted. Since v0.156.1 each opening takes its
 - `refetch` re-reads light queries;
 - `none` for membership tables.
 
-Wired into the board, dashboard, My Work, activity, profile, item links, linked assets, the internal portal and the workspace channels. 0154 also added `board_saved_views` and `item_baselines` to the publication; pinned updates ride the board channel.
+Wired into the board, dashboard, My Work, activity, profile, item links, linked assets, the portal's All work and Requests (members) and the workspace channels. 0154 also added `board_saved_views` and `item_baselines` to the publication; pinned updates ride the board channel.
 
 | Channel | Mounted by | Covers |
 | --- | --- | --- |
@@ -1998,8 +2145,10 @@ Wired into the board, dashboard, My Work, activity, profile, item links, linked 
 | `dashboard:<ws>` | Dashboard | The snapshot's tables (2 s coalesce, 20 s minimum) |
 | `my-work:<ws>:<user>`, `item-links:<item>`, `tracker:<id>`, `workspace-activity:<ws>`, `portal:<ws>`, `booking:<ws>` | Their pages | As named |
 | automations channels | Automations surfaces | Rules, runs, events (the running indicator), heartbeat |
+| calendar channels | Calendar (`useCalendarRealtime`) | `workspace_holidays`, `leave_entries`, `calendar_key_dates` (400 ms); board tables coalesced over 2 s, at most every 30 s |
+| member portal | Requests (`MemberRequests`) | Items, values, groups; at most one refresh every 15 s |
 
-**Publication history:** 0004 (board tables); 0005, 0015, 0024, 0026 and 0035 (messages, assets, boards, teams, lists, workspaces); **0049** (profiles, members, invitations, team and board members, favourites, item reads, preferences, booking templates and blocks, portal tables); 0052–0054 (automations); 0070 (reactions). Replica identity stays at its default.
+**Publication history:** 0004 (board tables); 0005, 0015, 0024, 0026 and 0035 (messages, assets, boards, teams, lists, workspaces); **0049** (profiles, members, invitations, team and board members, favourites, item reads, preferences, booking templates and blocks, portal tables); 0052–0054 (automations); 0070 (reactions); 0154 (saved views, baselines); 0162 (holidays, leave, key dates). Replica identity stays at its default.
 
 **Never live:**
 
@@ -2025,6 +2174,7 @@ Wired into the board, dashboard, My Work, activity, profile, item links, linked 
 | Booking memory | `streamline.booking` |
 | OS notifications already shown | `streamline.os-notifications.seen:<user>` |
 | Last workspace opened | `streamline:last-workspace` |
+| Calendar filters; local demo's holidays, leave, key dates and feeds | `streamline.calendar.filters.<workspaceId>`; `streamline.calendar.holidays.<ws>` and siblings (local provider only) |
 | Visitor size per page | `useVisitorScale` keys (per portal link, per workspace booking link, shares, shared dashboard) |
 | Booking editor auto-save switch; Task assets "Pick columns" choice; sheet card folded | localStorage, guarded (an in-memory fallback where storage throws) |
 | Recent visits (local demo only) | localStorage; Supabase keeps them in `item_visits` |
@@ -2043,8 +2193,8 @@ UI stores rehydrate after mount, to avoid hydration mismatches.
 
 ### Heads and order
 
-- **Heads:** migrations **0001–0159** (157 files; there is no 0069, and 0141 was renumbered to 0149 before it was ever applied), policies **0001–0040**.
-- **`supabase/sequence.txt`** lists all 197 files in the order they were first applied (plus a comment header). The older part was taken from git history; every new file is appended. Each directory must also stay in numeric order (`tests/unit/sql-sequence.test.ts`).
+- **Heads:** migrations **0001–0165** (163 files; there is no 0069, and 0141 was renumbered to 0149 before it was ever applied), policies **0001–0040**.
+- **`supabase/sequence.txt`** lists all 203 files in the order they were first applied (plus a comment header). The older part was taken from git history; every new file is appended. Each directory must also stay in numeric order (`tests/unit/sql-sequence.test.ts`).
 - **Why the order matters.** Thirteen migrations (0005, 0010, 0013, 0015, 0043, 0050–0052, 0055–0057, 0059, 0070) call `private.*` helpers defined by policy files. "Every migration, then every policy" therefore stops at 0005 on an empty database (audit F-108).
 
 ### Migration runner
@@ -2168,6 +2318,12 @@ UI stores rehydrate after mount, to avoid hydration mismatches.
 | 0157 | The pg_cron tick posts only with work waiting or on the quarter hour (edits the live job's command in place) |
 | 0158 | `booking_requests`, `booking_sendbacks` (one open per task), three activity types, send-backs bump the revision |
 | 0159 | `intake_booked_tasks_only()`: nothing moves into Booked by Form from a session |
+| 0160 | `values_naming_user(board_ids, user_id)`: My Work's and profiles' read, the jsonb test before the access check |
+| 0161 | `board_item_counts(board_ids)`: every sidebar count in one read, under the caller's RLS |
+| 0162 | Calendar: `workspace_holidays`, `leave_entries`, `calendar_key_dates`, `calendar_feeds`, their RLS, Realtime and revision triggers, `calendar_tasks()`, Vietnam's 2026–2027 holidays in every workspace |
+| 0163 | `START_DATE` column type (enum only; boards get the column from `db:special-columns`) |
+| 0164 | `calendar_tasks()` also finds tasks running from a Start day to a Due date |
+| 0165 | `item_shares.from_booking`, `receipt_link`; backfill of shares for booked tasks whose receipt link opened |
 
 | Policy | Change |
 | --- | --- |
@@ -2248,7 +2404,7 @@ UI stores rehydrate after mount, to avoid hydration mismatches.
 - **In one transaction it deletes:**
   - activities, notifications, automation runs and portal submissions that pointed at boards or tasks;
   - every non-system board (with cascades), and the tasks on built-in boards;
-  - every tracker.
+  - every spreadsheet.
 - **What stays:**
   - Task Allocation keeps its columns, groups and rules;
   - settings, lists, teams and people.
@@ -2358,11 +2514,19 @@ Set this up whenever RLS, a server route, a trigger, the runner, a restore or a 
 - **Counts at v0.170.1:** 1,855 unit tests in 195 files (`npx vitest list`); 329 Playwright tests in 52 files on the default config (`npx playwright test --list`), 53 spec files with the deployment smoke.
 - **The disposable stack's ports** are now 44321 (API) and 44322 (database), set in `../_streamline_sbstack/supabase/config.toml`; the worktree app stays on :3300.
 - **Unit suites added:** `short-links`, `landing-group`, `internal-portal`, `portal-team`, `brief-source`, `inline-text-doc`, `dashboard-activity`, `dashboard-local-date`, `tracker-sheet-ops`, `tracker-new-sheet-for-item`, `write-holds`, `batched-writes`, `quick-saves`, `unsaved-mutations`, `components/board-cell-batching`, `components/doc-saver`, `item-feed`, `booking-send-back`, `booking-task-link`, `item-openings`, `automation-time-condition`.
-- **E2E specs added:** `internal-portal`, `dashboard-drill`, `tracker-sheet-ops`, `quick-edits` (bursts sampled every 25 ms for flip-backs, then reload), `automation-builder`, `activity-links`, `booking-send-back`, `booking-task-link`.
+- **E2E specs added:** `internal-portal` (removed in v0.190.0), `dashboard-drill`, `tracker-sheet-ops`, `quick-edits` (bursts sampled every 25 ms for flip-backs, then reload), `automation-builder`, `activity-links`, `booking-send-back`, `booking-task-link`.
 - **Stack-only specs** (need `E2E_PROVIDER=supabase` against the disposable stack): `live-sync-supabase` (two people, board, panel, shell, sheets, docs, Gantt, portal, dashboard, automations, members), `booking-send-back-supabase`, `task-link-supabase`, `automation-fire-supabase`, and the guarded `stress-supabase`.
 - **Seeding a fresh test browser** takes several seconds on this machine; first-load waits in account and onboarding specs are 30 s.
 - **`next build` type-checks tests too**, with `noUncheckedIndexedAccess`; a test type error stops a deploy.
 - **Don't use fixed calendar dates** in tests whose seed stamps values with the real now (`nineAmAfter(days)`).
+
+### Since v0.170
+
+- **Files at v0.193.0:** 214 unit test files, 69 Playwright spec files (counted; the runners were not asked to list cases for this update).
+- **Unit suites added:** `group-mentions`, `brief-batch`, `count-batch`, `calendar`, `calendar-model`, `start-day`, `update-tags`, `tag-chip`, `link-targets`, `cell-spans`, `formulas`, `formula-suggestions`, `sheet-formulas`, `sheet-headings-sync`, `cell-value-bar`, `pic-guard`, `portal-audience`, `automation-icon`.
+- **E2E specs added:** `leave-intake`, `link-targets`, `pic-guard`, `portal-members` (with `portal-helpers.ts`), `sheet-asset-sync`, `task-journey`, `task-share`, `task-trackers-section`, `tracker-cell-menu`, `tracker-merge-formula`, `tracker-value-bar`. `internal-portal.spec.ts` went with v0.190.0; `views-and-routing` checks that `/trackers` redirects keeping its query.
+- **Stack-only specs added:** `calendar-supabase` (tasks, holidays, leave under RLS, the feed and its replacement), `start-day-supabase`, `portal-members-supabase`, `update-tags-supabase`, `team-load-supabase` and `team-soak-supabase` (sixteen people; §15).
+- **Dates in booking tests** are typed so they never fall into the past, since the form refuses a passed Needed by (v0.191.0).
 
 ### Evidence rules
 
@@ -2401,7 +2565,7 @@ Set this up whenever RLS, a server route, a trigger, the runner, a restore or a 
 | Tab shows an update card after a rollback | Build identity | Any different build counts as new |
 | Avatar or cover upload fails | Storage | Size and type, the bucket, write policies |
 | Another person sees stale data | Realtime / RLS | Publication, subscription, readable rows |
-| Tracker formula imports blank | Cached results | Save the workbook with results |
+| Spreadsheet formula imports blank | Cached results | Save the workbook with results (formulas always come in as values) |
 
 For a persistence defect, capture the provider, route, role, ids, operation and exact error. Follow the path hook → service → repository → row mapping → policy. Don't start with a reset.
 
@@ -2416,7 +2580,7 @@ For a persistence defect, capture the provider, route, role, ids, operation and 
 | Upload fails in Safari with "mime type not supported" | WebP not encodable | `encodeCanvas` falls back to JPEG; buckets take JPEG (0115) |
 | A PIC reverts to another person | Two people share a name | `cellNameFor` writes a unique name, else the email |
 | Database size climbing | pg_cron's run log | 0114 and its schedule |
-| "Former member" in a tracker's people cells | The people directory isn't set | Call `useTrackerPeopleDirectory()` where the grid or dialog renders |
+| "Former member" in a spreadsheet's people cells | The people directory isn't set | Call `useTrackerPeopleDirectory()` where the grid or dialog renders |
 
 ### Since v0.153
 
@@ -2433,6 +2597,25 @@ For a persistence defect, capture the provider, route, role, ids, operation and 
 | A change made just as a page opened shows late | Realtime catch-up | `workspace_changed_within` exists (0154) and the channel's `catchUp` binding |
 | Automations fire, but only every quarter hour from the clock | Tick gate (0157) | Expected for schedules; app changes still fire at once through the nudge |
 | A time condition fires at the wrong hour | Timezone | `AUTOMATION_TIMEZONE`; the check reads the event's time, not the drain's |
+
+### Since v0.170
+
+| Symptom | Likely area | Check |
+| --- | --- | --- |
+| "X has assets on this task. Move them first." | PIC lock (v0.190.1) | Move or reassign their asset lines, then change the PIC |
+| A requester's task link says it was replaced | New link cleared `receipt_link` | Copy the new address from the task's Share dialog |
+| A requester's task link asks for a sign-in or password | The share is Workspace-only or has a password | By design: the link hands over to the share's page |
+| A booked task has no task link on its receipt | The form's Link to the task was off at booking time, or making the share failed (logged) | A share made later from the Share dialog has its own `/share/item/` address, not the receipt's |
+| A member is still asked for the portal password | No bearer reached the route, or the seat isn't ACTIVE and non-guest | Signed in? `portal-transport.ts` sends the session; `?as=guest` always shows the guest view |
+| All work missing from the portal | Not an admin and can't edit Task Allocation | `canUseInternalPortal`; Requests is the member view |
+| Reset booking answers "Already resetting." | Advisory lock | Another reset of that task is running |
+| A task's status shows Waiting allocation, Sent back or Archived | Special status | Display only; the real status is underneath |
+| A Start day or Due date edit asks about the Timeline | Dates kept in step | Fill/Update or Leave empty/Keep; automations never overwrite |
+| A tag shows only "task" with a lock | The reader can't open it, or it was deleted | By design |
+| "The sheet kept changing while saving." | Many people saving one sheet | The edits stay and save with the next edit (`CONTENDED_ROUNDS`) |
+| A merge is refused on a task's sheet | The merge would cover an asset-read column | Merge only within the first asset column, or change the mapping |
+| An old `/trackers/…` link | Renamed (v0.193.0) | It redirects to `/spreadsheets/…` |
+| The board shows no automation icon | Only quick runs, or every rule is off | Automations is in the board menu |
 
 ## 21. Development change guides
 
@@ -2506,10 +2689,11 @@ Use real Supabase sessions; View as and the local provider can't verify RLS.
   - the portal's gate, `scopeWithItems`, projection and synthetic board.
 - **What to test:** the public-key, member and portal paths, with and without department ids, and direct routing versus Task Allocation.
 - **Trust rule:** never trust an actor, team or department id from the body.
+- **The portal's two audiences.** A change to what guests see must keep members' Requests in step (`PortalPage` with `member`), and a member-only path must keep reading through the member's own session (`internalBoard`, `TaskPanelHost`) or the bearer check (`portalViewer`), never the service role's view.
 
 ### Changing sharing, templates or snapshots
 
-- **Shares.** Review the gate, password and expiry, the projection, and removed-column filtering.
+- **Shares.** Review the gate, password and expiry, the projection, and removed-column filtering. A task share may also be a booking's receipt link (`receipt_link`): keep `BookingTaskLinkService.admit` applying the same rules, and keep New link retiring the receipt address.
 - **Templates.** Keep `remapTemplateIds` covering every id a new part can carry.
 - **Snapshots.** Keep `EXCLUDED_TABLES` and the restore column intersection in mind, and rehearse.
 
@@ -2559,26 +2743,37 @@ Historical design notes in `docs/` and audits in `Test_prompts/` stay dated.
 | Booked tasks can be moved back into Booked by Form | Nothing moves in, booked or not, in the app and the database (0159) |
 | Allocating lets you pick a group | It picks a board; the task lands in the board's landing group (v0.156.1) |
 | `/book/<slug>/<key>` and `/portal/<token>` are the public links | `/<ws>/booking` and `/<ws>/portal`; the old ones redirect (v0.156) |
-| "Stakeholder portal" in the UI | Guest portal; the code keeps the old names (v0.159) |
+| "Stakeholder portal" or "Guest portal" in the UI | One Portal (v0.190); the code keeps the old names |
+| An Internal portal page for admins and allocators | All work, a view of the Portal (`?scope=all`); the old address redirects (v0.190) |
+| Members type the portal's password like guests | Members skip it on the server's word for their session (v0.190) |
 | The pop-up has Updates and Activity tabs | One merged feed with options saved in the view (v0.166–v0.167) |
 | Sending back posts an update | Only the activity records it, note included; the resubmission still posts one (v0.170) |
 | A resubmission may send the same form again | It must change something (v0.170) |
 | Replies stay on their own linked task | They are mirrored while Updates and replies is in sync (v0.165) |
 | A board's task count carries a new-tasks dot | Removed in v0.165.0 (0156) |
 | Tracker sheets save 600 ms after an edit | 2 s idle, at most every 10 s (v0.160) |
+| "Trackers" in the UI, `/workspace/<ws>/trackers` | Spreadsheets, `/spreadsheets`; the old address redirects; the code keeps tracker (v0.193.0) |
+| A sheet's band rows are Phase/Channel, or Heading/Subheading | Data row, Sheet/asset header, Sheet header (v0.187.0) |
+| Unlinking renumbers nothing | The newer task takes the next ticket (v0.173.3) |
+| A task link is a bare signature, closed only by the form switch | It opens the task's share; Share settings and New link govern it, the form switch only decides new bookings (v0.191.0) |
+| The board header always shows the automation icon while a rule is on | Only for rules that run by themselves (v0.193.0) |
+| The Calendar has month, agenda, roster, density and lines views, and drag to move (changelog 0.175–0.176) | Year heat map and week only; no drag (v0.178.0) |
+| A board's Due date and Timeline are independent | With Start day they are kept in step, asking before overwriting (v0.177) |
 
 Limits to keep in mind:
 
 - **Board reads.** Board snapshots read whole boards; virtualisation bounds rendering, not reading.
 - **No transactions.** Booking, allocation, list rewrites and portal submission are several writes each.
-- **Shares don't redact.** Board and task shares carry typed content unredacted, and public bucket URLs are public.
+- **Shares don't redact.** Board and task shares carry typed content unredacted, and public bucket URLs are public. Tags in updates are the exception: stored by id, they carry no names onto a shared or portal page.
 - **History depends on today.** Dashboard history depends on the current boards, labels and rates.
 - **Restore is database-wide.** Snapshots and restore cover the whole database and must be narrowed to one workspace before multi-workspace.
 - **Local data is per origin.** One browser origin, one store; the local provider enforces no permissions and runs no automations.
 - **Open defects** from the 26 September audit are in `Test_prompts/audits/2026-09-26-full-e2e/FINDINGS.md`.
 - **Accepted after the 22 November audit:** an automation run by an allocation acts as the task's creator; join links issued while approval was off still let people straight in; anonymous booking has no rate limit; `next_ticket_numbers` is callable by members; presence can be spoofed within a shared workspace; INVITED members get no board notifications; viewers can't copy a share link.
 - **Past bookings by email** (off by default) show any booker's tickets to whoever types their email on the form; the owner accepted this.
-- **Task links can't be revoked one by one.** They are signatures, not rows: only the form's switch (all of them) or a new secret (all of them, for good) closes them.
+- **Task links follow their share** (v0.191.0). One task's link is closed by switching its share off or by New link; a new signing secret still changes every address at once.
+- **Member portal waiver.** Any active non-guest member skips the portal password for the board and task reads; the password only keeps out guests.
+- **Formulas don't import.** An `.xlsx` brings formula cells in as their cached values.
 - **Send-back links travel by hand.** The app sends no email; the team copies the link to the requester.
 - **The short addresses carry no key.** `/<ws>/portal` and `/<ws>/booking` answer anyone with the address; the portal's switches and password are the gate.
 - **The repository is public.** Pushed audit notes are world-readable: ship fixes with or before them.
@@ -2609,9 +2804,9 @@ Limits to keep in mind:
 | Links and assets | `src/services/item-link-service.ts`, `src/services/item-link-sync.ts`, `src/services/item-asset-service.ts`, `src/domain/item/item-asset.ts` |
 | Booking | `src/services/booking.ts`, `src/services/booking-service.ts`, `src/server/booking.ts`, `src/server/requesters.ts`, `src/features/booking/**` |
 | Send back | `src/domain/booking/send-back.ts`, `src/services/booking-send-back-service.ts`, `src/server/send-back.ts`, `src/features/booking/send-back-*.ts(x)`, `resubmit-screen.tsx`, migration 0158, policy 0040 |
-| Task link and shared task page | `src/domain/booking/task-link.ts`, `src/services/booking-task-link-service.ts`, `src/server/task-link-signer.ts`, `src/services/item-openings-service.ts`, `src/server/share.ts`, `src/features/share/shared-item-screen.tsx`, `src/features/items/shared-panel-menu.tsx` |
+| Task link and shared task page | `src/domain/booking/task-link.ts`, `src/services/booking-task-link-service.ts`, `src/services/item-share-service.ts`, `src/server/task-link.ts`, `src/server/task-link-signer.ts`, `src/features/items/share-item-dialog.tsx`, `src/features/booking/editor/receipt-links-prompt.tsx`, migration 0165, `src/services/item-openings-service.ts`, `src/server/share.ts`, `src/features/share/shared-item-screen.tsx`, `src/features/items/shared-panel-menu.tsx` |
 | Short links and landing groups | `src/features/portal/short-links.tsx`, `src/lib/routes.ts`, `landingGroupOf` in `src/domain/board/board.ts`, migration 0153 |
-| Internal portal | `src/features/portal/internal-portal-page.tsx`, `src/features/items/task-panel-host.tsx`, `canUseInternalPortal` |
+| Portal for members (Requests, All work) | `src/features/portal/portal-audience.ts`, `member-portal.tsx`, `internal-portal-page.tsx`, `portal-links.tsx`, `src/features/workspace/member-providers.tsx`, `src/features/items/task-panel-host.tsx`, `admitPortal`/`portalViewer` in `src/server/portal.ts`, `canUseInternalPortal` |
 | Quick edits | `src/lib/query/write-holds.ts`, `quick-saves.ts`, `use-batched-writes.ts`, `src/lib/unsaved-work.ts` |
 | Portal | `src/services/stakeholder-portal-service.ts`, `src/services/portal/*`, `src/server/portal.ts`, `src/features/portal/*` |
 | Dashboard | `src/services/dashboard-service.ts`, `src/features/dashboard/*` |
@@ -2623,7 +2818,12 @@ Limits to keep in mind:
 | Snapshots and wipe | `src/server/snapshots.ts`, `src/app/api/snapshots/**`, `src/features/workspace/snapshots-section.tsx`, `danger-zone-section.tsx`, `scripts/snapshot-rehearsal.mts` |
 | Version and changelog | `next.config.ts`, `src/lib/version.ts`, `src/lib/changelog.ts`, `src/features/version/*` |
 | Phone | `src/hooks/use-mobile.ts`, `src/components/layout/mobile-shell.tsx`, `src/features/mobile/*`, `src/features/boards/components/mobile/*` |
-| Trackers | `src/domain/tracker/tracker.ts`, `src/features/trackers/hooks.ts`, `src/services/tracker-service.ts`, `src/services/tracker-xlsx.ts` |
+| Spreadsheets (trackers) | `src/domain/tracker/tracker.ts`, `cell-spans.ts`, `formulas.ts`, `tracker-assets.ts`, `src/features/trackers/hooks.ts`, `tracker-grid.tsx`, `cell-value-bar.tsx`, `src/services/tracker-service.ts`, `src/services/tracker-xlsx.ts`, `src/features/items/item-trackers-section.tsx`, `src/app/workspace/[workspaceSlug]/spreadsheets/*` |
+| Calendar | `src/features/calendar/*`, `src/domain/calendar/calendar.ts`, `src/services/calendar-service.ts`, `src/server/calendar-feed.ts`, migrations 0162/0164 |
+| Start day and dates in step | `src/domain/board/date-sync.ts`, `src/features/boards/date-sync-confirm.tsx`, `ItemService.followDates`, `src/features/dashboard/flow.ts`, migration 0163 |
+| Mentions and tags | `src/domain/comment/group-mentions.ts`, `src/services/mention-audience.ts`, `src/lib/rich-text.ts`, `src/features/comments/tag-model.ts`, `tags.tsx`, `tag-target-picker.tsx`, `src/components/shared/tag-chip.tsx`, `rich-text-editor.tsx` |
+| Special statuses, reset booking, PIC lock | `useItemSpecialStatus` in `src/features/boards/board-context.tsx`, `src/features/booking/sent-back-pill.tsx`, `reset-booking.tsx`, `leave-intake-confirm.tsx`, `src/server/advisory-lock.ts`, `src/domain/board/pic-guard.ts` |
+| Right-click menus | `ContextActions`, `RowMenu` in `src/components/layout/row-menu.tsx` |
 | Realtime | `src/lib/realtime/use-realtime.ts`, `src/features/workspace/use-workspace-realtime.ts`, `src/features/boards/hooks/use-board-realtime.ts` |
 | Migrations and seeds | `scripts/db-migrate.mjs`, `supabase/sequence.txt`, `scripts/db-seed.mts`, `scripts/db-seed-topup.mts`, `scripts/ensure-special-columns.mts` |
 | Deployment | `vercel.json`, `.github/workflows/*` |

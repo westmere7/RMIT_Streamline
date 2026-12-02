@@ -195,8 +195,9 @@ export class BookingService {
   }
 
   /**
-   * The task's own link for its receipt, when the workspace's form gives one
-   * (review.shareTaskLink, as the form is now), else null.
+   * The task's own link for its receipt, while its share still opens from
+   * the receipt address (made at booking when the form gave task links; New
+   * link retires it), else null.
    */
   async taskLinkFor(workspaceId: EntityId, itemId: EntityId): Promise<string | null> {
     if (!this.taskLinks) return null;
@@ -209,8 +210,8 @@ export class BookingService {
 
   /**
    * A booked task's receipt link, for its Share dialog: the same link its
-   * requester was given, while the booking form gives task links. Null for a
-   * task that was not booked, or when the form gives none.
+   * requester was given, while its share still opens from it. Null for a task
+   * that was not booked, or whose receipt address is retired.
    */
   async staffTaskLink(workspaceId: EntityId, item: Pick<Item, "id" | "bookedVia" | "parentItemId">): Promise<string | null> {
     if (!item.bookedVia || item.parentItemId) return null;

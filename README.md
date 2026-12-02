@@ -2,7 +2,7 @@
 
 Work management for the RMIT creative and marketing team. Stakeholders book work through one form, the team plans and delivers it on boards, automations do the follow-up, and a live dashboard shows who is carrying what.
 
-**Version 0.170.2** · [Open the app](https://rmit-streamline.vercel.app) · [Knowledge base](KNOWLEDGE_BASE.md) · [Changelog](src/lib/changelog.ts) · [Development instructions](AGENTS.md)
+**Version 0.193.1** · [Open the app](https://rmit-streamline.vercel.app) · [Knowledge base](KNOWLEDGE_BASE.md) · [Changelog](src/lib/changelog.ts) · [Development instructions](AGENTS.md)
 
 ![Workspace home](public/guide/home.webp)
 
@@ -72,12 +72,12 @@ Work management for the RMIT creative and marketing team. Stakeholders book work
 
 <table>
   <tr>
-    <td><img src="public/guide/guest-portal.webp" width="420" alt="Guest portal"><br><sub>Guest portal: stakeholders follow their requests.</sub></td>
-    <td><img src="public/guide/internal-portal.webp" width="420" alt="Internal portal"><br><sub>Internal portal: every team's work, for admins and allocators.</sub></td>
+    <td><img src="public/guide/guest-portal.webp" width="420" alt="Guest portal"><br><sub>Portal: stakeholders follow their requests at one link.</sub></td>
+    <td><img src="public/guide/internal-portal.webp" width="420" alt="All work"><br><sub>All work: the same link for admins and allocators, every team's work.</sub></td>
   </tr>
   <tr>
     <td><img src="public/guide/portal-booking.webp" width="420" alt="Portal and Booking"><br><sub>Portal and Booking: switches, links and settings.</sub></td>
-    <td><img src="public/guide/task-link-page.webp" width="420" alt="Shared task page"><br><sub>A shared task, read-only, with somewhere to go from it.</sub></td>
+    <td><img src="public/guide/task-link-page.webp" width="420" alt="Shared task page"><br><sub>A shared task: its Share link and the receipt's task link are one.</sub></td>
   </tr>
 </table>
 
@@ -107,12 +107,12 @@ Work management for the RMIT creative and marketing team. Stakeholders book work
   </tr>
 </table>
 
-### Trackers and docs
+### Spreadsheets and docs
 
 <table>
   <tr>
-    <td><img src="public/guide/trackers.webp" width="420" alt="Tracker sheet"><br><sub>Trackers: sheets with fill, formats and Excel round trips.</sub></td>
-    <td><img src="public/guide/docs.webp" width="420" alt="Docs"><br><sub>Docs: pages beside boards and trackers.</sub></td>
+    <td><img src="public/guide/trackers.webp" width="420" alt="Spreadsheet"><br><sub>Spreadsheets: merges, formulas, formats and Excel round trips.</sub></td>
+    <td><img src="public/guide/docs.webp" width="420" alt="Docs"><br><sub>Docs: pages beside boards and spreadsheets.</sub></td>
   </tr>
 </table>
 
@@ -127,12 +127,13 @@ Work management for the RMIT creative and marketing team. Stakeholders book work
 
 ## What it does
 
-- **Boards** with 25 column types, six views (Table, Kanban, Timeline, Calendar, Gantt, Workload), saved views, templates and tickets such as `CP_014`.
-- **Tasks** with deliverables, threaded updates, checklists, pins, linked tasks on other boards, and a journey from booking to archive.
-- **Booking** through one four-step form, in the app or at `/<workspace>/booking`. Bookings land on a team board or in **Task Allocation** for an admin or allocator to allocate. A booking can be sent back to its requester for what's missing.
-- **Portals.** The Guest portal (`/<workspace>/portal`) shows stakeholders their work; the Internal portal shows every team's work to admins and allocators.
-- **Automations** run on the server from a database queue: event, schedule and manual triggers, conditions including the time of day or week.
-- **Dashboard**, **trackers** with `.xlsx` import and export, **docs**, **snapshots** of the whole database, and live updates across people and tabs.
+- **Boards** with 29 column types (Start day among the special ones every board holds), six views (Table, Kanban, Timeline, Calendar, Gantt, Workload), saved views, templates and tickets such as `CP_014`.
+- **Tasks** with deliverables, threaded updates with `@` mentions (people, `@all`, `@task`, `@board`) and tags to tasks, boards, spreadsheets and assets, checklists, pins, linked tasks on other boards, and a journey from booking to archive.
+- **Booking** through one four-step form, in the app or at `/<workspace>/booking`. Bookings land on a team board or in **Task Allocation** for an admin or allocator to allocate. A booking can be sent back to its requester for what's missing, or reset to how it was booked. The receipt's task link is the task's own share, so the team controls it from the Share dialog.
+- **One portal** at `/<workspace>/portal`. Stakeholders see their requests; members of the workspace see Requests and, for admins and allocators, All work, every team's tasks including bookings waiting for allocation.
+- **Automations** run on the server from a database queue: event, schedule and manual triggers, conditions including the time of day or week, dates counted in working days.
+- **Calendar** of every dated task with holidays, leave, key dates and a private calendar feed.
+- **Dashboard**, **spreadsheets** with merged cells, formulas and `.xlsx` import and export, **docs**, **snapshots** of the whole database, and live updates across people and tabs.
 
 The [knowledge base](KNOWLEDGE_BASE.md) is the developer reference: routes, services, data model, migrations and the rules not to undo.
 
