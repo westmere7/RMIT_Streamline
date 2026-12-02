@@ -26,6 +26,9 @@ export interface ConfirmDialogProps {
   /** Extra content between description and footer (e.g. a "type to confirm" input). */
   children?: React.ReactNode;
   confirmDisabled?: boolean;
+  /** A second way through, beside the main one (e.g. "Leave as is"); Cancel still does nothing. */
+  secondaryLabel?: string;
+  onSecondary?: () => void | Promise<void>;
 }
 
 /** Reusable confirmation dialog for archive/delete style actions. */
@@ -40,6 +43,8 @@ export function ConfirmDialog({
   onConfirm,
   children,
   confirmDisabled,
+  secondaryLabel,
+  onSecondary,
 }: ConfirmDialogProps) {
   const [pending, setPending] = React.useState(false);
 
@@ -76,6 +81,25 @@ export function ConfirmDialog({
           <AlertDialogCancel disabled={pending} data-testid="confirm-cancel">
             {cancelLabel}
           </AlertDialogCancel>
+          {secondaryLabel && onSecondary && (
+            <AlertDialogAction
+              data-testid="confirm-secondary"
+              disabled={pending}
+              className={buttonVariants({ variant: "outline" })}
+              onClick={async (event) => {
+                event.preventDefault();
+                setPending(true);
+                try {
+                  await onSecondary();
+                  onOpenChange(false);
+                } finally {
+                  setPending(false);
+                }
+              }}
+            >
+              {secondaryLabel}
+            </AlertDialogAction>
+          )}
           <AlertDialogAction
             data-testid="confirm-action"
             disabled={pending || confirmDisabled}

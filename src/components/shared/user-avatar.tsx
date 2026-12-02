@@ -47,36 +47,45 @@ export function PersonName({ user, children, className }: { user: Pick<User, "id
   return user ? <PersonHover user={user}>{text}</PersonHover> : text;
 }
 
-/** The gap around the online dot: thinner on the smallest avatars, where 2px would swallow it. */
-const DOT_RING: Record<AvatarSize, string> = {
+/**
+ * Online shows as a green outline at the circle's edge, with a gap between it
+ * and the picture, which shrinks a little to make room: the avatar never grows
+ * or reaches into the next one, so a stack of people sitting side by side
+ * stays tidy (a dot on the edge crowded its neighbour). Thinner on the smallest
+ * avatars, a little heavier on the large ones a page sizes itself.
+ */
+const ONLINE_RING: Record<AvatarSize, string> = {
   xs: "ring-1",
   sm: "ring-[1.5px]",
-  md: "ring-2",
+  md: "ring-[1.5px]",
   lg: "ring-2",
-  xl: "ring-2",
+  xl: "ring-[2.5px]",
 };
 
-/**
- * The online dot sits on the circle's edge at the bottom right, half inside it,
- * rather than in the corner of the square around it, which is off the picture
- * altogether on a large avatar. 14.6% is where a circle crosses its box's
- * diagonal (1 − 1/√2, halved). Its size follows the avatar's, within limits,
- * so the large ones a page sizes itself (the profile) get a dot that fits.
- * z-[1] lifts it over the next avatar in a stack, which overlaps this one's
- * edge, and keeps it under sticky headers and menus.
- */
-const DOT_STYLE: React.CSSProperties = {
-  right: "14.6%",
-  bottom: "14.6%",
-  width: "clamp(6px, 24%, 16px)",
-  height: "clamp(6px, 24%, 16px)",
-  transform: "translate(50%, 50%)",
+/** How far in the picture sits while online: the outline, then the gap. */
+const ONLINE_INSET: Record<AvatarSize, string> = {
+  xs: "inset-[2px]",
+  sm: "inset-[3px]",
+  md: "inset-[3.5px]",
+  lg: "inset-[4.5px]",
+  xl: "inset-[5.5px]",
 };
 
 export function UserAvatar({ user, size = "md", className, tooltip = true }: UserAvatarProps) {
   // Only inside the workspace: elsewhere (shared pages, sign-in) nobody is joined, so nobody is online.
   // The name stays the accessible name (buttons and pickers are found by it); data-online marks the state.
   const online = useIsOnline(user?.id);
+  const face = user ? (
+    user.avatarUrl ? (
+      // eslint-disable-next-line @next/next/no-img-element -- avatars are external/optional data URLs
+      <img src={user.avatarUrl} alt="" className="size-full rounded-full object-cover" />
+    ) : (
+      userInitials(user)
+    )
+  ) : (
+    "?"
+  );
+  const solid = user ? colorClasses(avatarColorFor(user.id)).solid : "border border-dashed border-input bg-transparent text-muted-foreground";
   const content = (
     <span
       role="img"
@@ -85,21 +94,19 @@ export function UserAvatar({ user, size = "md", className, tooltip = true }: Use
       className={cn(
         "relative inline-flex shrink-0 select-none items-center justify-center rounded-full font-semibold leading-none ring-2 ring-background",
         SIZE_CLASSES[size],
-        user ? colorClasses(avatarColorFor(user.id)).solid : "border border-dashed border-input bg-transparent text-muted-foreground",
+        // Online: the circle is the outline's, and the picture sits inside it, smaller.
+        online ? "bg-background" : solid,
         className,
       )}
     >
-      {user ? (
-        user.avatarUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element -- avatars are external/optional data URLs
-          <img src={user.avatarUrl} alt="" className="size-full rounded-full object-cover" />
-        ) : (
-          userInitials(user)
-        )
+      {online ? (
+        <>
+          <span className={cn("absolute flex items-center justify-center overflow-hidden rounded-full", solid, ONLINE_INSET[size])}>{face}</span>
+          <span aria-hidden className={cn("pointer-events-none absolute inset-0 rounded-full ring-green-500 ring-inset", ONLINE_RING[size])} data-testid="avatar-online" />
+        </>
       ) : (
-        "?"
+        face
       )}
-      {online && <span aria-hidden className={cn("absolute z-[1] rounded-full bg-emerald-500 ring-background", DOT_RING[size])} style={DOT_STYLE} data-testid="avatar-online" />}
     </span>
   );
   if (!tooltip || !user) return content;

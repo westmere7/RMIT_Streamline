@@ -277,6 +277,50 @@ describe("editing around merges", () => {
     expect(TrackerService.setRowKind(merged, ["v"], "section").rows[4]!.spans).toBeUndefined();
   });
 
+  it("a row becoming a sheet header: left as is keeps its cells; re-formatted, one label across the row", async () => {
+    const sheet = sheetOf([data("a", { n: "Banner", q: 3, s: "300x250", d: true }, { formats: { n: { bold: true } } }), data("b")]);
+    const kept = TrackerService.setRowKind(sheet, ["a"], "subsection");
+    expect(kept.rows[0]).toMatchObject({ kind: "subsection", cells: { n: "Banner", q: 3, s: "300x250", d: "Yes" }, formats: { n: { bold: true } } });
+    const reformatted = TrackerService.setRowKind(sheet, ["a"], "subsection", { a: "Banner · 3 · 300x250" }, { reformat: true });
+    expect(reformatted.rows[0]!.kind).toBe("subsection");
+    expect(reformatted.rows[0]!.cells).toEqual({ n: "Banner · 3 · 300x250" });
+    expect(reformatted.rows[0]!.spans).toEqual({ n: { col: "d" } });
+    expect(reformatted.rows[0]!.formats).toBeUndefined();
+    // Without a label given, the row's own values are joined.
+    expect(TrackerService.setRowKind(sheet, ["a"], "subsection", {}, { reformat: true }).rows[0]!.cells.n).toContain("Banner");
+    // An empty row re-formatted is an empty header, no merge.
+    const empty = TrackerService.setRowKind(sheet, ["b"], "subsection", {}, { reformat: true }).rows[1]!;
+    expect(empty).toMatchObject({ kind: "subsection", cells: {} });
+    expect(empty.spans).toBeUndefined();
+  });
+
+  it("insert copied rows: a copy of the rows as they were, put back above a row, as often as asked", () => {
+    const merged = mustMerge(kit(), 1, 3, 1, 1).sheet;
+    // Copy b and v: b reads the 3 shared down the merge; v has its own cells.
+    const copies = TrackerService.copyRows(merged, ["v", "b"]);
+    expect(copies.map((c) => c.cells)).toEqual([{ n: "Banner", q: 3 }, { n: "Video", q: 1, s: "16:9" }]);
+    // The sheet changes after the copy: the copy keeps what was copied.
+    const edited = { ...merged, rows: merged.rows.map((r) => (r.id === "v" ? { ...r, cells: { n: "Changed" } } : r)) };
+    const once = TrackerService.insertCopiedRows(edited, 1, copies);
+    // Above the row at 1 (the first banner): the copies, then the rows that were there.
+    expect(once.rows.slice(1).map((r) => r.cells.n)).toEqual(["Banner", "Video", "Banner", "Banner", "Banner", "Changed"]);
+    expect(once.rows[1]!.cells.q).toBe(3);
+    // Fresh ids, and again gives other ids.
+    const twice = TrackerService.insertCopiedRows(once, 0, copies);
+    const ids = twice.rows.map((r) => r.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    // Landing inside a merge running down: covered there, as any row would be.
+    const inside = TrackerService.insertCopiedRows(merged, 2, copies.slice(0, 1));
+    expect(inside.rows[2]!.cells.q).toBeUndefined();
+    expect(sheetSpans(inside.rows, columns)[0]).toMatchObject({ top: 1, bottom: 4 });
+    // A column gone since the copy is left out.
+    const fewer = TrackerService.deleteColumn(merged, "s");
+    expect(TrackerService.insertCopiedRows(fewer, 0, copies).rows[1]!.cells).toEqual({ n: "Video", q: 1 });
+    // Duplicate still puts each copy right after its row, in sheet order.
+    const dup = TrackerService.duplicateRows(kit(), ["v", "a"]);
+    expect(dup.rows.map((r) => r.cells.n ?? r.label)).toEqual(["Display", "Banner", "Banner", "Banner", "Banner", "Video", "Video"]);
+  });
+
   it("columns: moving one into a merge splits it; deleting its last shrinks it; deleting its first drops it", () => {
     const merged = mustMerge(kit(), 1, 1, 1, 3).sheet;
     const moved = TrackerService.moveColumn(merged, "n", 2);

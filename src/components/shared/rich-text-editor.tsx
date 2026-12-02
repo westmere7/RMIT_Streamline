@@ -644,36 +644,14 @@ export function RichTextEditor({ value, onChange, onSubmit, people, placeholder,
   const pickerOpen = !!mention && (pickerRows.length > 0 || pickerLoading || !!scope);
 
   /**
-   * The picker opens above the box, unless whatever scrolls around the box
-   * would cut it off there (a description at the top of a panel): then below.
+   * The picker floats in its own layer, anchored to the box: above it where
+   * the window has room, else below, and never taller than that room. Drawn
+   * inside the box's own container, a panel or pop-up could cut it off.
    */
-  const [placement, setPlacement] = React.useState<{ below: boolean; maxHeight: number }>({ below: false, maxHeight: PICKER_MAX_HEIGHT });
-  const mentionOpen = pickerOpen;
-  const mentionCount = Math.max(2, pickerRows.length + (scope ? 1 : 0));
-  React.useLayoutEffect(() => {
-    if (!mentionOpen) return;
-    const root = rootRef.current;
-    if (!root) return;
-    const box = root.getBoundingClientRect();
-    let top = 0;
-    let bottom = window.innerHeight;
-    for (let el = root.parentElement; el; el = el.parentElement) {
-      const overflow = getComputedStyle(el).overflowY;
-      if (overflow === "visible") continue;
-      const r = el.getBoundingClientRect();
-      top = Math.max(top, r.top);
-      bottom = Math.min(bottom, r.bottom);
-    }
-    // Above when it all fits there; otherwise the side with more room, as tall as that side allows.
-    const needed = Math.min(PICKER_MAX_HEIGHT, mentionCount * 34 + 10) + 8;
-    const above = box.top - top;
-    const below = bottom - box.bottom;
-    const goBelow = above < needed && below > above;
-    const room = (goBelow ? below : above) - 12;
-    setPlacement({ below: goBelow, maxHeight: Math.max(160, Math.min(PICKER_MAX_HEIGHT, room)) });
-  }, [mentionOpen, mentionCount]);
 
   return (
+    <Popover open={pickerOpen}>
+    <PopoverAnchor asChild>
     <div ref={rootRef} className={cn("rich-text-editor relative", fill && "flex min-h-0 flex-col", className)} style={compact ? ({ "--rte-min-height": "2.5rem" } as React.CSSProperties) : undefined} data-compact={compact || undefined}>
       <div className={cn("overflow-hidden rounded-lg border border-border bg-card transition-[border-color,box-shadow] duration-150 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20", fill && "flex min-h-0 flex-1 flex-col")}>
       {/* One row: what is used most stands on its own, the rest folds into small menus. */}
@@ -846,20 +824,44 @@ export function RichTextEditor({ value, onChange, onSubmit, people, placeholder,
           </button>
         </div>
       )}
-      {pickerOpen && (
-        <Picker
-          rows={pickerRows}
-          scope={scope}
-          loading={pickerLoading}
-          highlighted={Math.min(highlighted, Math.max(0, pickerRows.length - 1))}
-          below={placement.below}
-          maxHeight={placement.maxHeight}
-          onHighlight={setHighlighted}
-          onPick={pick}
-          onBack={() => setScope(null)}
-        />
-      )}
     </div>
+    </PopoverAnchor>
+      {pickerOpen && (
+        <PopoverContent
+          side="top"
+          align="start"
+          collisionPadding={8}
+          // The typing stays in the box: the picker never takes the focus, and the box decides when it closes.
+          onOpenAutoFocus={(event) => event.preventDefault()}
+          onCloseAutoFocus={(event) => event.preventDefault()}
+          onInteractOutside={(event) => {
+            if (rootRef.current?.contains(event.target as Node)) event.preventDefault();
+          }}
+          // The layer hears Escape before the editor does (and the editor then ignores it): it closes the picker
+          // here, as the editor's own Escape would, and goes no further (a pop-up around the box stays open).
+          onEscapeKeyDown={(event) => {
+            event.preventDefault();
+            dismissedRef.current = true;
+            setMention(null);
+            taggingRef.current?.setQuery(null);
+          }}
+          className="w-(--radix-popover-trigger-width) min-w-64 overflow-visible p-0"
+          data-testid="mention-layer"
+        >
+          <Picker
+            rows={pickerRows}
+            scope={scope}
+            loading={pickerLoading}
+            highlighted={Math.min(highlighted, Math.max(0, pickerRows.length - 1))}
+            floating
+            maxHeight={`min(${PICKER_MAX_HEIGHT}px, var(--radix-popover-content-available-height))`}
+            onHighlight={setHighlighted}
+            onPick={pick}
+            onBack={() => setScope(null)}
+          />
+        </PopoverContent>
+      )}
+    </Popover>
   );
 }
 
@@ -879,6 +881,7 @@ export function Picker({
   below = false,
   maxHeight,
   inline = false,
+  floating = false,
   label = "People and things to tag",
   testId = "mention-list",
   onHighlight,
@@ -890,8 +893,10 @@ export function Picker({
   loading: boolean;
   highlighted: number;
   below?: boolean;
-  maxHeight: number;
+  maxHeight: number | string;
   inline?: boolean;
+  /** Inside a layer of its own (the composer's PopoverContent), which draws the frame. */
+  floating?: boolean;
   label?: string;
   testId?: string;
   onHighlight: (index: number) => void;
@@ -920,7 +925,7 @@ export function Picker({
       style={{ maxHeight }}
       className={cn(
         "scrollbar-thin overflow-y-auto overscroll-contain",
-        inline ? "-mx-1" : cn("absolute right-0 left-0 z-30 rounded-xl border border-border/70 bg-popover p-1 shadow-lg", below ? "top-full mt-1" : "bottom-full mb-1"),
+        inline ? "-mx-1" : floating ? "p-1" : cn("absolute right-0 left-0 z-30 rounded-xl border border-border/70 bg-popover p-1 shadow-lg", below ? "top-full mt-1" : "bottom-full mb-1"),
       )}
       role="listbox"
       aria-label={label}

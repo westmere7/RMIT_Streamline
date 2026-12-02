@@ -692,9 +692,13 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
 
   // ---- clipboard -------------------------------------------------------------
 
+  // The rows of the last copy on this sheet, as they were then, for Insert copied rows.
+  const [copiedRows, setCopiedRows] = React.useState<{ sheetId: string; rows: TrackerRow[] } | null>(null);
+
   const copySelection = (event?: React.ClipboardEvent) => {
     if (!range) return;
     const text = rangeToTsv({ ...sheet, rows }, range);
+    setCopiedRows({ sheetId: sheet.id, rows: TrackerService.copyRows(sheet, rows.slice(range.top, range.bottom + 1).map((r) => r.id)) });
     if (event) {
       event.preventDefault();
       event.clipboardData.setData("text/plain", text);
@@ -893,7 +897,7 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
 
   type BlockIds = { top: string; bottom: string; left: string; right: string };
   const [pendingMerge, setPendingMerge] = React.useState<{ ids: BlockIds; cleared: number; assets: string | null } | null>(null);
-  const [pendingKind, setPendingKind] = React.useState<{ ids: string[]; labels: Record<string, string>; filled: string[] } | null>(null);
+  const [pendingKind, setPendingKind] = React.useState<{ ids: string[]; labels: Record<string, string>; filled: string[]; kind: "section" | "subsection" } | null>(null);
   const blockIdsOf = (r: CellRange): BlockIds | null => {
     const top = rows[r.top];
     const bottom = rows[r.bottom];
@@ -958,22 +962,25 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
 
   /**
    * A sheet/asset header is a band: a row with values asks first, since they
-   * merge into its label and its cells are wiped. Other changes go straight in.
+   * merge into its label and its cells are wiped. A data row with values
+   * becoming a sheet header asks whether to re-format it (one label across the
+   * row) or leave its cells as they are. Other changes go straight in.
    */
   const requestKind = (ids: string[], kind: TrackerRowKind) => {
     if (!canEdit || ids.length === 0) return;
-    if (kind !== "section") return commit((s) => TrackerService.setRowKind(s, ids, kind));
+    if (kind === "data") return commit((s) => TrackerService.setRowKind(s, ids, kind));
     const labels: Record<string, string> = {};
     const filled: string[] = [];
     for (const id of ids) {
       const row = shared.rows.find((r) => r.id === id);
-      if (!row || row.kind === "section") continue;
+      // A band becoming a sheet header has only its label: nothing to ask.
+      if (!row || row.kind === kind || row.kind === "section") continue;
       const label = headerLabelOf(row, sheet.columns, (c, v) => formatCell(cellColumn(row, c), v));
       labels[id] = label;
       if (label) filled.push(id);
     }
     if (filled.length === 0) return commit((s) => TrackerService.setRowKind(s, ids, kind, labels));
-    setPendingKind({ ids, labels, filled });
+    setPendingKind({ ids, labels, filled, kind });
   };
 
   // Keep the active cell in view when the keyboard moves it under the sticky
@@ -1233,6 +1240,15 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
                         insertBelow: () => insertBelow(r),
                         insertSection: (kind) => insertAbove(r, kind),
                         duplicate: () => commit((s) => TrackerService.duplicateRows(s, selectedRowIds().length ? selectedRowIds() : [row.id])),
+                        insertCopied:
+                          copiedRows && copiedRows.sheetId === sheet.id && copiedRows.rows.length
+                            ? () => {
+                                const at = sourceOf(r) ?? sheet.rows.length;
+                                commit((s) => TrackerService.insertCopiedRows(s, at, copiedRows.rows));
+                                hiddenRowHint();
+                              }
+                            : null,
+                        copiedCount: copiedRows?.rows.length ?? 0,
                         setKind: (kind) => requestKind(selectedRowIds().length ? selectedRowIds() : [row.id], kind),
                         remove: () => commit((s) => TrackerService.deleteRows(s, selectedRowIds().length ? selectedRowIds() : [row.id])),
                         clear: () => range && commit((s) => clearVisible(s, visibleRowsOf(s), range)),
@@ -1309,20 +1325,38 @@ export function TrackerGrid({ sheet, canEdit, commit, onUndo, onRedo, onAssetRol
       <ConfirmDialog
         open={!!pendingKind}
         onOpenChange={(open) => !open && setPendingKind(null)}
-        title={pendingKind && pendingKind.ids.length > 1 ? `Turn ${pendingKind.ids.length} rows into sheet/asset headers?` : "Turn this row into a sheet/asset header?"}
-        description={
-          pendingKind
-            ? pendingKind.ids.length === 1
-              ? `Its values merge into one label, “${pendingKind.labels[pendingKind.filled[0]!]}”, and its cells are wiped.`
-              : `${pendingKind.filled.length} of them have values. Each row's values merge into one label and its cells are wiped.`
-            : undefined
+        title={
+          pendingKind?.kind === "subsection"
+            ? pendingKind.ids.length > 1
+              ? `Turn ${pendingKind.ids.length} rows into sheet headers?`
+              : "Turn this row into a sheet header?"
+            : pendingKind && pendingKind.ids.length > 1
+              ? `Turn ${pendingKind.ids.length} rows into sheet/asset headers?`
+              : "Turn this row into a sheet/asset header?"
         }
-        confirmLabel="Merge and wipe"
-        destructive
+        description={
+          !pendingKind
+            ? undefined
+            : pendingKind.kind === "subsection"
+              ? pendingKind.ids.length === 1
+                ? `Re-format joins its values into one label, “${pendingKind.labels[pendingKind.filled[0]!]}”, across the row. Leave as is keeps its cells.`
+                : "Re-format joins each row's values into one label across the row. Leave as is keeps their cells."
+              : pendingKind.ids.length === 1
+                ? `Its values merge into one label, “${pendingKind.labels[pendingKind.filled[0]!]}”, and its cells are wiped.`
+                : `${pendingKind.filled.length} of them have values. Each row's values merge into one label and its cells are wiped.`
+        }
+        confirmLabel={pendingKind?.kind === "subsection" ? "Re-format" : "Merge and wipe"}
+        destructive={pendingKind?.kind !== "subsection"}
+        secondaryLabel={pendingKind?.kind === "subsection" ? "Leave as is" : undefined}
+        onSecondary={() => {
+          if (pendingKind) commit((s) => TrackerService.setRowKind(s, pendingKind.ids, "subsection", pendingKind.labels));
+          setPendingKind(null);
+          focusGrid();
+        }}
         onConfirm={() => {
           if (pendingKind) {
-            const { ids, labels } = pendingKind;
-            commit((s) => TrackerService.setRowKind(s, ids, "section", labels));
+            const { ids, labels, kind } = pendingKind;
+            commit((s) => TrackerService.setRowKind(s, ids, kind, labels, { reformat: kind === "subsection" }));
           }
           setPendingKind(null);
           focusGrid();
@@ -1857,6 +1891,9 @@ interface RowMenuHandlers {
   /** Takes apart the merges among the picked cells; null when there are none. */
   unmerge: (() => void) | null;
   duplicate: () => void;
+  /** Puts the rows of the last copy back in above this row (Excel's Insert copied cells); null with nothing copied. */
+  insertCopied: (() => void) | null;
+  copiedCount: number;
   setKind: (kind: TrackerRowKind) => void;
   remove: () => void;
   clear: () => void;
@@ -2157,6 +2194,11 @@ const GridRow = React.memo(function GridRow({
             <ContextMenuItem onSelect={rowMenu.duplicate}>
               <Rows3 /> Duplicate row{n > 1 ? "s" : ""}
             </ContextMenuItem>
+            {rowMenu.insertCopied && (
+              <ContextMenuItem onSelect={rowMenu.insertCopied} data-testid="row-insert-copied">
+                <ClipboardPaste /> Insert copied row{rowMenu.copiedCount > 1 ? "s" : ""}
+              </ContextMenuItem>
+            )}
             <ContextMenuSub>
               <ContextMenuSubTrigger>
                 <PanelTop /> Row type

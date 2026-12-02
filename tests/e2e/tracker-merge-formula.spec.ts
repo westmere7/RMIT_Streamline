@@ -121,6 +121,8 @@ test.describe("merged cells, header rows and formulas", () => {
     await cell(page, 2, objective).click();
     await kind.click();
     await page.getByTestId("row-type-subsection").click();
+    // It has values: asked whether to re-format it (v0.192.0). Left as is, it keeps its cells.
+    await page.getByTestId("confirm-dialog").getByTestId("confirm-secondary").click();
     await expect(page.locator('tbody tr[data-r="2"]')).toHaveAttribute("data-kind", "subsection");
     await expect(cell(page, 2, objective)).toHaveText(kept);
     // Its cells are text now, typed as a header's.

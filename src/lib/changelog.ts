@@ -18,6 +18,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.192.0",
+    date: "2026-12-02",
+    title: "Sheet rows, @ picker, online outline",
+    changes: [
+      "Sheets: right-click a row and choose Insert copied row to put the rows you last copied back in above it, as often as you like.",
+      "Sheets: turning a row with values into a Sheet header asks whether to re-format it (its values joined into one label across the row) or leave it as is.",
+      "The @ picker in updates floats over everything around it, so it's never cut off at the top of a panel.",
+      "Someone online now shows a thin green outline around their picture instead of a dot.",
+    ],
+  },
+  {
     version: "0.191.0",
     date: "2026-12-02",
     title: "One link per task",

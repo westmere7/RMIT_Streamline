@@ -783,21 +783,65 @@ export class TrackerService {
   }
 
   static duplicateRows(sheet: TrackerSheet, rowIds: EntityId[]): TrackerSheet {
+    // copyRows answers in sheet order, so the copies pair with the rows in that order.
     const ids = new Set(rowIds);
-    // A copy holds what its row reads (a value shared down a merge included) and only the row's own merges across.
-    const read = new Map(shareMergedCells(sheet.rows, sheet.columns).map((r) => [r.id, r.cells]));
+    const order = sheet.rows.filter((row) => ids.has(row.id)).map((row) => row.id);
+    const copies = new Map(TrackerService.copyRows(sheet, rowIds).map((copy, i) => [order[i]!, copy]));
     const rows: TrackerRow[] = [];
     for (const row of sheet.rows) {
       rows.push(row);
-      if (!ids.has(row.id)) continue;
-      const across = Object.entries(row.spans ?? {}).filter(([, end]) => !end.row || end.row === row.id);
-      const copy: TrackerRow = { ...row, id: newId(), cells: { ...(read.get(row.id) ?? row.cells) }, ...(row.formats ? { formats: { ...row.formats } } : {}) };
-      if (across.length) copy.spans = Object.fromEntries(across.map(([col, end]) => [col, { col: end.col }]));
-      else delete copy.spans;
-      rows.push(copy);
+      const copy = copies.get(row.id);
+      if (copy) rows.push(copy);
     }
     // A copy landing inside a merge running down is covered by it there.
     return { ...sheet, rows: clearCoveredCells(rows, sheet.columns) };
+  }
+
+  /**
+   * Copies of these rows, in sheet order, to put back later (Insert copied
+   * rows) or beside them (Duplicate): each holds what its row reads (a value
+   * shared down a merge included) and only the row's own merges across.
+   */
+  static copyRows(sheet: TrackerSheet, rowIds: readonly EntityId[]): TrackerRow[] {
+    const ids = new Set(rowIds);
+    const read = new Map(shareMergedCells(sheet.rows, sheet.columns).map((r) => [r.id, r.cells]));
+    return sheet.rows
+      .filter((row) => ids.has(row.id))
+      .map((row) => {
+        const across = Object.entries(row.spans ?? {}).filter(([, end]) => !end.row || end.row === row.id);
+        const copy: TrackerRow = { ...row, id: newId(), cells: { ...(read.get(row.id) ?? row.cells) }, ...(row.formats ? { formats: { ...row.formats } } : {}) };
+        if (across.length) copy.spans = Object.fromEntries(across.map(([col, end]) => [col, { col: end.col }]));
+        else delete copy.spans;
+        return copy;
+      });
+  }
+
+  /**
+   * Puts copied rows (copyRows) back in at `index`, each with an id of its own,
+   * so the same copy can go in more than once. Cells of columns the sheet no
+   * longer has are left out; a copy landing inside a merge running down is
+   * covered by it there; on a sheet holding a task's assets, merges over the
+   * columns its assets are read from are split, as for any new data row.
+   */
+  static insertCopiedRows(sheet: TrackerSheet, index: number, copies: readonly TrackerRow[]): TrackerSheet {
+    if (copies.length === 0) return sheet;
+    const known = new Set(sheet.columns.map((c) => c.id));
+    const keep = <T,>(record: Record<string, T> | undefined) => (record ? Object.fromEntries(Object.entries(record).filter(([col]) => known.has(col))) : undefined);
+    const fresh = copies.map((copy): TrackerRow => {
+      const spans = keep(copy.spans);
+      const formats = keep(copy.formats);
+      const row: TrackerRow = { ...copy, id: newId(), cells: keep(copy.cells) ?? {} };
+      if (spans && Object.keys(spans).length && Object.values(spans).every((end) => known.has(end.col))) row.spans = spans;
+      else delete row.spans;
+      if (formats && Object.keys(formats).length) row.formats = formats;
+      else delete row.formats;
+      return row;
+    });
+    const rows = [...sheet.rows];
+    rows.splice(Math.max(0, Math.min(index, rows.length)), 0, ...fresh);
+    let next = clearCoveredCells(rows, sheet.columns);
+    if (sheet.itemId) next = splitAssetSpans(next, sheet.columns, sheet.assetMapping).rows;
+    return { ...sheet, rows: next };
   }
 
   /**
@@ -807,9 +851,11 @@ export class TrackerService {
    * it; the editor asks first) and its cells go. A band becoming cells puts its
    * label in the asset name column (or the first), merged across the row for
    * a sheet header. On a sheet holding a task's assets, a new data row's merges
-   * over the columns its asset is read from are split.
+   * over the columns its asset is read from are split. A data row becoming a
+   * sheet header can instead be re-formatted (`reformat`): its values join into
+   * one label across the row, as a band's do, and its formatting goes.
    */
-  static setRowKind(sheet: TrackerSheet, rowIds: EntityId[], kind: TrackerRowKind, labels: Record<EntityId, string> = {}): TrackerSheet {
+  static setRowKind(sheet: TrackerSheet, rowIds: EntityId[], kind: TrackerRowKind, labels: Record<EntityId, string> = {}, options: { reformat?: boolean } = {}): TrackerSheet {
     const ids = new Set(rowIds);
     const columns = sheet.columns;
     const first = columns[0]?.id;
@@ -827,6 +873,13 @@ export class TrackerService {
         const target = kind === "data" ? (sheet.assetMapping?.name && columns.some((c) => c.id === sheet.assetMapping!.name) ? sheet.assetMapping.name : first) : first;
         const out: TrackerRow = { id: row.id, kind, cells: label && target ? { [target]: label } : {} };
         if (kind === "subsection" && label && first && last && first !== last) out.spans = { [first]: { col: last } };
+        return out;
+      }
+      if (kind === "subsection" && options.reformat) {
+        const label = (labels[row.id] ?? headerLabelOf(row, columns)).trim();
+        const { label: _label, formats: _formats, spans: _spans, ...rest } = row;
+        const out: TrackerRow = { ...rest, kind, cells: label && first ? { [first]: label } : {} };
+        if (label && first && last && first !== last) out.spans = { [first]: { col: last } };
         return out;
       }
       // Data row ↔ sheet header: the cells stand as they are. A header's cells

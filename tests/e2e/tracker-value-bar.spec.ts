@@ -172,6 +172,8 @@ test.describe("sheet value bar", () => {
     await cell(page, 3, objective).click();
     await kindButton.click();
     await page.getByTestId("row-type-subsection").click();
+    // It has values: asked whether to re-format it (v0.192.0); left as is.
+    await page.getByTestId("confirm-dialog").getByTestId("confirm-secondary").click();
     await expect(page.locator('tbody tr[data-r="3"]')).toHaveAttribute("data-kind", "subsection");
     await page.locator('tbody tr[data-r="3"] td:not([role=rowheader])').first().click();
     await expect(kindButton).toHaveText(/^\s*Sheet header/);
