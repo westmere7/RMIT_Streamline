@@ -123,7 +123,10 @@ export class ProfileService {
     // below keep the order they always had.
     const boardOrder = new Map(live.map((board, index) => [board.id, index]));
     const inBoardOrder = lines.slice().sort((a, b) => (boardOrder.get(a.boardId) ?? 0) - (boardOrder.get(b.boardId) ?? 0));
-    return { tasks, assets: summariseAssets(inBoardOrder), activity };
+    // Tasks, not their subtasks: a subtask's work is part of its task's, the
+    // way the dashboard and the workload gauge beside these figures count it.
+    // My Work still lists subtasks of their own.
+    return { tasks: tasks.filter((t) => t.item.parentItemId === null), assets: summariseAssets(inBoardOrder), activity };
   }
 
   /**

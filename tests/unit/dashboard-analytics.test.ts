@@ -155,6 +155,15 @@ describe("buildFacts", () => {
     expect(facts.tasks.find((t) => t.id === "a2")?.owners.sort()).toEqual(["u-duc", "u-grace", "u-tuyet"]);
   });
 
+  it("counts a linked task by a live copy when the earliest one was archived", () => {
+    const base = snapshot();
+    // a2 (the earlier copy) was put away on Alpha's board; Beta's b2 is still open.
+    const items = base.items.map((i) => (i.id === "a2" ? { ...i, archivedAt: "2026-06-10T00:00:00.000Z" } : i));
+    const facts = buildFacts({ ...base, items });
+    expect(facts.tasks.map((t) => t.id).sort()).toEqual(["a1", "a3", "b1", "b2"]);
+    expect(facts.tasks.find((t) => t.id === "b2")?.archived).toBe(false);
+  });
+
   it("resolves status roles, due dates, owners and completion", () => {
     const facts = buildFacts(snapshot());
     const a1 = facts.tasks.find((t) => t.id === "a1")!;

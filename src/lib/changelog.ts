@@ -18,6 +18,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.195.1",
+    date: "2026-12-02",
+    title: "Profile tasks match the gauge",
+    changes: [
+      "A profile's task figures and lists leave out subtasks, like the dashboard and the workload gauge beside them (My Work still lists them).",
+      "A linked task is counted by a live copy when the earliest one was archived, so one team putting its copy away no longer drops work another team still has open.",
+    ],
+  },
+  {
     version: "0.195.0",
     date: "2026-12-02",
     title: "Workload: figures that agree everywhere",

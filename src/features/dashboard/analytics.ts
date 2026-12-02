@@ -331,7 +331,8 @@ export function buildFacts(snapshot: DashboardSnapshot): DashboardFacts {
   // tidied. Archiving is housekeeping, not a retraction.
   const items = snapshot.items.filter((i) => i.parentItemId === null && boards.has(i.boardId));
   const intakeIds = new Set(items.filter((i) => boards.get(i.boardId)!.system === "TASK_ALLOCATION").map((i) => i.id));
-  const { kept, representativeOf } = collapseLinked(items.map((i) => i.id), snapshot.links, new Map(items.map((i) => [i.id, i.createdAt])), intakeIds);
+  const archivedIds = new Set(items.filter((i) => i.archivedAt !== null).map((i) => i.id));
+  const { kept, representativeOf } = collapseLinked(items.map((i) => i.id), snapshot.links, new Map(items.map((i) => [i.id, i.createdAt])), intakeIds, archivedIds);
   // Everyone on any team copy of a linked set is on the task the set counts as.
   const ownersOfCopy = new Map<string, string[]>();
   // Deliverables belong to the item they were added to, and a linked pair
@@ -579,13 +580,16 @@ export function buildFacts(snapshot: DashboardSnapshot): DashboardFacts {
  * Linked items are one task mirrored on several boards. The earliest copy on a
  * team's board stands for the set (an intake copy only when there is no other:
  * the intake board is not counted, so it standing for the set would lose the
- * task); the others are dropped so the totals do not double up.
+ * task), and a live copy before an archived one (one team putting its copy
+ * away doesn't close the task another team still has open); the others are
+ * dropped so the totals do not double up.
  */
 function collapseLinked(
   ids: string[],
   links: DashboardSnapshot["links"],
   createdAt: Map<string, string>,
   intake: ReadonlySet<string> = new Set(),
+  archived: ReadonlySet<string> = new Set(),
 ): { kept: Set<string>; representativeOf: Map<string, string> } {
   const present = new Set(ids);
   const leader = new Map<string, string>();
@@ -606,7 +610,8 @@ function collapseLinked(
   for (const id of ids) {
     const root = find(id);
     const current = representative.get(root);
-    const before = (a: string, b: string) => (intake.has(a) !== intake.has(b) ? !intake.has(a) : (createdAt.get(a) ?? "") < (createdAt.get(b) ?? ""));
+    const before = (a: string, b: string) =>
+      intake.has(a) !== intake.has(b) ? !intake.has(a) : archived.has(a) !== archived.has(b) ? !archived.has(a) : (createdAt.get(a) ?? "") < (createdAt.get(b) ?? "");
     if (!current || before(id, current)) representative.set(root, id);
   }
   // Which copy each item's belongings should be counted against, so anything
