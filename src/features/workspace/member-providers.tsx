@@ -2,6 +2,7 @@
 
 import { PersonCardProvider } from "@/components/shared/user-avatar";
 import type { Workspace } from "@/domain";
+import { AssetDueConfirm } from "@/features/boards/asset-due-confirm";
 import { DateSyncConfirm } from "@/features/boards/date-sync-confirm";
 import { LeaveIntakeConfirm } from "@/features/booking/leave-intake-confirm";
 import { renderPersonCard } from "@/features/members/person-card";
@@ -20,6 +21,7 @@ export function MemberProviders({ workspace, children, fallback }: { workspace: 
         {children}
         <LeaveIntakeConfirm />
         <DateSyncConfirm />
+        <AssetDueConfirm />
       </PersonCardProvider>
     </WorkspaceProvider>
   );

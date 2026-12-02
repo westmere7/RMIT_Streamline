@@ -59,6 +59,9 @@ export function ItemAssetsTab({ item, canEdit }: { item: Item; canEdit: boolean 
   // An asset due after the task moves the task's due date with it: asked first.
   const board = useBoardMutations(item.boardId);
   const [pushAsk, setPushAsk] = React.useState<{ from: ISODate; to: ISODate; resolve: (yes: boolean) => void } | null>(null);
+  // The last question, kept while the dialog fades out so its words don't change as it goes.
+  const [pushShown, setPushShown] = React.useState(pushAsk);
+  if (pushAsk && pushAsk !== pushShown) setPushShown(pushAsk);
   const answerPush = (yes: boolean) => {
     pushAsk?.resolve(yes);
     setPushAsk(null);
@@ -205,8 +208,8 @@ export function ItemAssetsTab({ item, canEdit }: { item: Item; canEdit: boolean 
         open={pushAsk !== null}
         onOpenChange={(open) => !open && answerPush(false)}
         title="Due after its task"
-        description={pushAsk ? `This asset is due ${formatShortDate(pushAsk.to)}, but its task is due ${formatShortDate(pushAsk.from)}. Saving it moves the task's due date to ${formatShortDate(pushAsk.to)}.` : ""}
-        confirmLabel={pushAsk ? `Move task to ${formatShortDate(pushAsk.to)}` : "Move task"}
+        description={pushShown ? `This asset is due ${formatShortDate(pushShown.to)}, but its task is due ${formatShortDate(pushShown.from)}. Saving it moves the task's due date to ${formatShortDate(pushShown.to)}.` : ""}
+        confirmLabel={pushShown ? `Move task to ${formatShortDate(pushShown.to)}` : "Move task"}
         cancelLabel="Don't save"
         onConfirm={() => answerPush(true)}
       />

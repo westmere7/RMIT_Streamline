@@ -1,5 +1,6 @@
 "use client";
 
+import { askAssetsDueBefore } from "@/features/boards/asset-due-confirm";
 import type { DateWrite } from "@/domain";
 import { askDateSync } from "@/features/boards/date-sync-confirm";
 import { useQueryClient } from "@tanstack/react-query";
@@ -190,7 +191,26 @@ export function useBoardMutations(boardId: string) {
    * the second and leave the older value stored.
    */
   /** The latest setValue, for the date follow-ups below to call. */
-  const setValueRef = useRef<((item: Item, column: BoardColumn, value: ColumnValue, options?: { reverted?: boolean; sync?: boolean }) => Promise<unknown>) | null>(null);
+  const setValueRef = useRef<((item: Item, column: BoardColumn, value: ColumnValue, options?: { reverted?: boolean; sync?: boolean; assetsChecked?: boolean }) => Promise<unknown>) | null>(null);
+
+  /**
+   * The new due date when this write moves the task's deadline earlier (its
+   * Due date, or its Timeline's end on a board without one), else null: the
+   * only writes that can put a task's deadline before its assets'.
+   */
+  const earlierDeadline = useCallback(
+    (item: Item, column: BoardColumn, value: ColumnValue): string | null => {
+      const snapshot = queryClient.getQueryData<BoardSnapshot>(key);
+      if (!snapshot) return null;
+      const trio = dateTrio(snapshot.columns);
+      const next = column.id === trio.due?.id && value.type === "DATE" ? value.date : column.id === trio.timeline?.id && !trio.due && value.type === "TIMELINE" ? value.end : null;
+      if (!next) return null;
+      const now = snapshot.values.find((v) => v.itemId === item.id && v.columnId === column.id)?.value;
+      const before = now?.type === "DATE" ? now.date : now?.type === "TIMELINE" ? now.end : null;
+      return !before || next < before ? next : null;
+    },
+    [queryClient, key],
+  );
 
   /**
    * Start day, Due date and Timeline kept in step after one of them changes:
@@ -235,7 +255,25 @@ export function useBoardMutations(boardId: string) {
   );
 
   const setValue = useCallback(
-    (item: Item, column: BoardColumn, value: ColumnValue, options?: { reverted?: boolean; sync?: boolean }) => {
+    (item: Item, column: BoardColumn, value: ColumnValue, options?: { reverted?: boolean; sync?: boolean; assetsChecked?: boolean }): Promise<unknown> => {
+      // A deadline moved before some of the task's assets: they come forward
+      // with it, or nothing is saved (asset-due-confirm). Asked before the
+      // cell changes on screen, so "Don't save" leaves it as it was.
+      const deadline = options?.assetsChecked ? null : earlierDeadline(item, column, value);
+      if (deadline) {
+        return (async () => {
+          const lines = await queryClient.fetchQuery({ queryKey: queryKeys.itemAssets(item.id), queryFn: () => services.assets.list(item.id), staleTime: 5_000 });
+          const later = lines.filter((line) => line.dueDate && line.dueDate > deadline);
+          if (later.length > 0) {
+            if (!(await askAssetsDueBefore(item.name, deadline, later.length))) return undefined;
+            await Promise.all(later.map((line) => services.assets.update(line.id, { dueDate: deadline }, user.id)));
+            void queryClient.invalidateQueries({ queryKey: ["item-assets"] });
+            void queryClient.invalidateQueries({ queryKey: ["board-snapshot"] });
+            void queryClient.invalidateQueries({ queryKey: ["my-assets"] });
+          }
+          return setValueRef.current?.(item, column, value, { ...options, assetsChecked: true });
+        })();
+      }
       if (completesTask(item, column, value)) celebrate();
       if (options?.sync !== false) followDates(item, column, value);
       const id = `${item.id}:${column.id}`;
@@ -272,7 +310,7 @@ export function useBoardMutations(boardId: string) {
       });
       return write.promise;
     },
-    [run, services, ws, boardId, user.id, completesTask, queryClient, key, followDates],
+    [run, services, ws, boardId, user.id, completesTask, queryClient, key, followDates, earlierDeadline],
   );
   useEffect(() => {
     setValueRef.current = setValue;
