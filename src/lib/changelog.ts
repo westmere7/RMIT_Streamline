@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.198.3",
+    date: "2026-12-02",
+    title: "Guide: Workload",
+    changes: [
+      "The guide has a Workload chapter: the gauge, where the hours come from, hours available, the list behind each figure, and the levels in Settings. Work hours, the date rule, Add new and Settings → Workload are covered where they belong, with new pictures.",
+    ],
+  },
+  {
     version: "0.198.2",
     date: "2026-12-02",
     title: "Lighter workload reads",

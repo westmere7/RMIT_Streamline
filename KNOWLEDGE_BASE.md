@@ -32,8 +32,13 @@ This document is the technical and operational reference for developers, maintai
 
 **Brought up to date again on 2 December 2026** (package `0.193.0`, revision `32e9157f`). The fourth changes table below covers v0.170.2 → v0.193.0, compiled from `src/lib/changelog.ts`, the commit messages, the SQL and the code. Where an older paragraph no longer held (the Internal portal page, "Guest portal" as a name, Trackers as the UI word, task links as bare signatures, unlinking keeping both tickets), it was rewritten in place.
 
-- **Heads now:** migration **0165** (163 files; still no 0069 or 0141), policy **0040** (40 files), `supabase/sequence.txt` listing all 203 SQL files, IndexedDB **22** (the calendar's local store is localStorage, not IndexedDB).
+- **Heads then:** migration **0165** (163 files; still no 0069 or 0141), policy **0040** (40 files), `supabase/sequence.txt` listing all 203 SQL files, IndexedDB **22** (the calendar's local store is localStorage, not IndexedDB).
 - **Counted files:** 41 `page.tsx` and 51 `route.ts` files under `src/app`; 37 repositories in `Repositories`; 214 unit test files under `tests/unit`; 69 Playwright spec files under `tests/e2e`. Test cases were not re-listed by the runners for this update.
+
+**Brought up to date again on 2 December 2026** (package `0.198.2`, revision `a2e145c7`). The fifth changes table below covers v0.193.1 → v0.198.2, compiled from `src/lib/changelog.ts`, the commit messages `2bce3eb2..a2e145c7`, the SQL and the code. It is mostly one feature, the workload gauge (§13b), with the date rule it brought (§11). Where an older paragraph no longer held (capacity from a seat's weekly hours and the Members Hours column, the sidebar's Favourites list and Teams heading, the profile's eight figures, profiles without a gauge), it was rewritten in place.
+
+- **Heads now:** migration **0166** (164 files; still no 0069 or 0141), policy **0040** (40 files), `supabase/sequence.txt` listing all 204 SQL files, IndexedDB **22**.
+- **Counted files:** 41 `page.tsx` and 51 `route.ts` files under `src/app` (no new routes; the dashboard route takes two new query parameters); 37 repositories; 221 unit test files under `tests/unit`; 73 Playwright spec files under `tests/e2e`. Test cases were not re-listed by the runners.
 
 **Evidence precedence.** When sources disagree, trust them in this order:
 
@@ -122,6 +127,22 @@ What was executed for this rewrite, and what was only read, is recorded in the a
 | Speed | Hover prefetch of a task, batched brief and count reads, `values_naming_user` (0160) and `board_item_counts` (0161), one read of view settings per board (v0.174). §16 |
 | Look | Right-click menus match the ⋮ menus (v0.182.0); presence is a green outline (v0.192.0); sidebar hairline, Admin drawn like a team, + on the Teams heading; automation icon only for rules that run by themselves; shaded kanban lanes (v0.193.0). §10, §14 |
 
+### Changes since the 2 December update (v0.193.1 → v0.198.2)
+
+| Area | What changed |
+| --- | --- |
+| Workload gauge | How full a team or a person is over the next working days (10 by default) against the hours they have: a level (Idle, Light, Steady, Busy, Stretched, Overloaded) and a percentage, with every task and person behind it (`src/domain/workload/workload-gauge.ts`, `src/features/workload/*`). A Workload tab on the dashboard (a card per team or per member, fullest first, with a weekly or monthly history line), the gauge on profiles, a small one in hover cards (v0.194.0); figures that agree everywhere (v0.195.0–v0.195.2); a team gauge on team pages (v0.196.0). §13b |
+| Counting | Each open rated asset line counts on its own (its hours, its own due date and people), the task's Size only when it has no asset lines at all; work due later is spread from its start (or today) to its due date; overdue counts in full; undated work is listed, not counted; a team's gauge counts work by the people doing it, other teams' people shown as one "elsewhere" line (v0.197.0–v0.198.0). §13b |
+| Capacity | From the work hours on each profile (whole span × 5 days; 9 to 5 when none), the same in every workspace, less holidays, closures and leave; work hours required at onboarding and in Edit profile; the Members Hours column and the hours figure in the board's Workload view are gone (v0.196.0). §8, §13b |
+| Settings | Settings → Workload: where each level starts for teams and for people, and the window (5, 10, 15 or 20 working days), stored in `workspaces.workload_levels` (0166, readable by members). §7, §13b |
+| Focused reads | `/api/workspace-dashboard/<slug>?person=<id>` or `?team=<id>` reads only that person's or team's tasks and their linked copies (`loadPersonDashboardSnapshot`, `loadTeamDashboardSnapshot`), trimmed to what the workload reads (`workloadOnly`, v0.198.2); profile and team cards refresh every minute and show Live (v0.197.0). §6, §13b |
+| Date rule | A task's deadline (Due date, else Timeline end) is never earlier than its latest asset: prompts both ways ("Due after its task", "Assets due later"), and a floor in the services for every path that can't ask (`src/domain/board/deadline.ts`, v0.197.0–v0.198.0). §11 |
+| Profile | The gauge beside two figures (Overdue tasks, Assets overdue) instead of eight; subtasks left out of its figures; the Live marker above the figures under a small Work heading (v0.193.5, v0.195.1). §14 |
+| People | Names hover and link to profiles across the app (`PersonName`, v0.197.0). §14 |
+| Reads | Asset reads by item and by board are paged (a read past a thousand lines was cut short, v0.197.0). §16 |
+| Uploads | A photo or cover whose WebP upload gets no answer is sent again as JPEG (`uploadWithFallback`, v0.193.3). §11 |
+| Sidebar | No Favourites list (Home has them; `SHOW_FAVOURITES`), no Teams heading; Add new sits under the main menu above Admin; thinner online outline (v0.193.4). §10 |
+
 ### Navigation
 
 1. [Product and terminology](#2-product-and-terminology)
@@ -158,7 +179,7 @@ A workspace contains teams, people, boards, spreadsheets and docs. Boards contai
 | Term | Meaning in this application |
 | --- | --- |
 | Workspace | The organisation-level container: membership, roles, booking key, booking form, ticket prefix and counter, output rates. |
-| Team | A group of members that organises boards, spreadsheets and docs and can name a board that receives bookings. The built-in Admin team (`system = "ADMIN"`) holds Task Allocation and sits above Teams in the sidebar, drawn like a team with an Admins tag. |
+| Team | A group of members that organises boards, spreadsheets and docs and can name a board that receives bookings. The built-in Admin team (`system = "ADMIN"`) holds Task Allocation and sits above the other teams in the sidebar, drawn like a team with an Admins tag. |
 | Board | A configurable work surface with ownership, visibility, members, groups and typed columns. |
 | Group | An ordered section of a board, such as Planning or Completed. |
 | Item / task | A task with identity, name, description, position, optional cover and optional ticket. |
@@ -188,6 +209,8 @@ A workspace contains teams, people, boards, spreadsheets and docs. Boards contai
 | Tag | A reference in an update to a task, board, team, spreadsheet, sheet, asset or asset block, stored by id and named for each reader by their own access. |
 | Calendar | The workspace's dated tasks with holidays, leave and key dates (`/workspace/<ws>/calendar`), distinct from a board's Calendar view. |
 | Dashboard | Figures derived from the boards, in tasks, asset units or estimated effort; can be shared publicly. |
+| Workload gauge | How full a team or a person is over the next few working days: open work's hours against the hours their people have, as a level (Idle → Overloaded) and a percentage. On the dashboard's Workload tab, team pages, profiles and hover cards. |
+| Capacity | The hours a person has: the span of the work hours on their profile, five days a week, less holidays, closures and leave. |
 | Invitation | A token-based onboarding link for a pending member. |
 
 ### Main user journeys
@@ -489,6 +512,8 @@ At v0.193.0 there are 41 page files and 51 route files under `src/app` (counted)
 | `GET /api/booking-link-for/[itemId]` | A booked task's receipt link for its Share dialog (`staffTaskLink`, `src/server/task-link.ts`). Bearer required (401), then the caller must edit the task. `{link}`, null for a task not booked, a subitem, or a share whose receipt address was retired. |
 | `GET /api/calendar/[token]` | A person's private iCalendar feed, `/api/calendar/<token>.ics` (`calendarFeedIcs`, `src/server/calendar-feed.ts`); `cache-control: private, max-age=900`. |
 
+**Added since v0.193.** No new route files (still 41 pages and 51 routes at v0.198.2). `GET /api/workspace-dashboard/[slug]` takes `?person=<id>` or `?team=<id>` (a uuid, else 400): `loadWorkspaceDashboard` (`src/server/workspace-dashboard.ts`) checks the bearer and membership as before, then `loadViewerDashboard(repos, workspaceId, viewer, { person } | { team })` reads only that person's or that team's tasks for the workload gauge (§13b). `HttpDashboardTransport.loadWorkspace(slug, focus)` (`src/data/supabase/dashboard-transport.ts`) adds the parameter.
+
 **Removed in v0.190.0:** `POST /api/portal/[token]/comments` and `/assets` (no UI had ever called them), with `HttpPortalTransport.comment`/`setDeliverableDone` and the service's `publicComment`, `publicSetDeliverableDone` and `admitWriter`.
 
 ## 7. Domain and persistence
@@ -593,7 +618,7 @@ Tickets, column roles, hidden-in-panel, link pairs and reactions are plain field
 ### Added since v0.91
 
 - **Repositories:** `itemVisits` (record, listRecent); `bookingPublications` (with `deleteMany`); booking schedules; `commentPins` (embedded with comments); `workspaces.getJoinApproval`/`setJoinApproval` and `accessTo`; `activities.deleteMany` and `listByActor`; `items.countLive`, `listValuesNamingUser`; `itemAssets.listAssignedTo`, `attachToSheet`, `detachFromSheet`; `links` used by `PortalService.links`. The followers wrapper on activities names its methods one by one: a new activity method must be passed through there.
-- **New fields:** `items.booked_via`, `items.allocated_at`; `board_groups.role` ('INTAKE'); `teams.board_visibility`, `board_edit`; `boards.follows_team`, `edit_scope`; `workspaces.size_scale`, `description`, `join_needs_approval`, `booking_form_published_by`; `workspace_members.weekly_hours` (half-hour steps); `department_portals.booking_closed_message`/`heading`; `TrackerAssetMapping.ignoreRows`, `nameValue`.
+- **New fields:** `items.booked_via`, `items.allocated_at`; `board_groups.role` ('INTAKE'); `teams.board_visibility`, `board_edit`; `boards.follows_team`, `edit_scope`; `workspaces.size_scale`, `description`, `join_needs_approval`, `booking_form_published_by`; `workspace_members.weekly_hours` (half-hour steps; no longer counted since v0.196.0, capacity comes from profile work hours); `department_portals.booking_closed_message`/`heading`; `TrackerAssetMapping.ignoreRows`, `nameValue`.
 - **Form JSON (no migration):** services' `routing` (rules with `match` 'any' or 'exact', `groupId`, an otherwise) and `boardId`; `template.header`; `field.description`; `review.offerPdf`, `pdfLabel`, `showPastBookings`; block kinds `ack`, `allowOwn`, `rich`. A booking carries `formVersion`; `BookingForm.version`.
 - **Domain helpers worth knowing:** `form-schedule.ts` (schedules, `liveBookingForm`), `routeBooking`, `intakeGroupOf`, `moveEnds` (reads both ITEM_MOVED shapes), `size-scale.ts`, `teamAccessFor`/`boardAccessOf`, `readDate`/`readQuantity` (`tracker-values.ts`).
 - **Reads that must stay narrow.** Profile and My Work read one person's rows in the database (`listValuesNamingUser` by jsonb containment, `listAssignedTo` on the GIN index, `listByActor`), never the whole workspace.
@@ -612,6 +637,14 @@ Tickets, column roles, hidden-in-panel, link pairs and reactions are plain field
 - **Tables:** `workspace_holidays`, `leave_entries`, `calendar_key_dates`, `calendar_feeds` (0162): 61 tables in `public` from migrations, plus `schema_migrations`.
 - **New fields:** `item_shares.from_booking`, `receipt_link` (0165). Enum value `START_DATE` (0163). In JSON, no migration: `TrackerRow.spans` (merged cells), formula strings in sheet cells (`=…`, stored with ids, §15), a LINK value's `target` (`{kind, id}`, an in-app link), comment bodies' `{#kind:id}` tags, and `BookingForm.closures` (computed, not stored).
 - **Functions:** `values_naming_user(board_ids, user_id)` (0160, SECURITY DEFINER: the jsonb test first, then `private.can_view_item`; 1.4 s → milliseconds on live), `board_item_counts(board_ids)` (0161, SECURITY INVOKER, one read for every sidebar badge), `calendar_tasks(workspace, from, to)` (0162, replaced by 0164; SECURITY INVOKER). All three are revoked from `anon`.
+
+### Added since v0.193
+
+- **New field:** `workspaces.workload_levels` jsonb (0166; null means the defaults; a CHECK that it is an object; `grant select (workload_levels) … to authenticated`, since SELECT on `workspaces` is per column since 0149). Domain `Workspace.workloadLevels` (`WorkloadSettings`: `windowDays`, `team` and `person` bounds), always read through `normaliseWorkloadSettings`. Written by admins through `workspaces.update` from Settings → Workload.
+- **Not dropped:** `workspace_members.weekly_hours` (0106) and `weeklyHoursOf` are still read and written by the repository, but nothing counts with them since v0.196.0: capacity is `weeklyWorkHours(user)` (`src/domain/user/user.ts`: `dailyWorkHours` × 5, from `profiles.work_hours_start`/`work_hours_end`, `DEFAULT_WORK_HOURS` 09:00–17:00 when either is missing or the end isn't after the start; `workHoursProblem` refuses an end not after the start).
+- **Repository changes:** `items.listValuesNamingUser(boardIds, userId, { direct })`: `direct` reads `item_column_values` by jsonb containment instead of the `values_naming_user` RPC, for the server's service-role read where `can_view_item` has nobody to check (the result is trimmed per viewer afterwards). `itemAssets.listByItems` and `listByBoard` are paged with `.range()` (before, a read past a thousand lines came back short); `listAssignedTo` was already paged.
+- **Domain added:** `src/domain/workload/workload-gauge.ts` (gauge, history, settings), `src/domain/board/deadline.ts` (the asset date rule, §11).
+- **Tables:** none added (still 61 from migrations).
 
 ## 8. Authentication and onboarding
 
@@ -672,6 +705,7 @@ Deactivation (audit F-001, 9 September) takes the active role away before owners
 - **Password:** Edit profile → Password, on your own profile only (never as an admin or while viewing as someone): 8–72 characters, different, entered twice; `POST /api/account/password`.
 - **Email:** no session changes an email, the person's own included (0111); admins use `POST /api/people/<id>/email`.
 - **Department at onboarding:** Add member and the join page offer the workspace's departments; only a listed one is accepted, and it never overwrites one already set.
+- **Work hours** (v0.196.0) are required at onboarding and in Edit profile (finish after start, `workHoursProblem`), because capacity is worked out from them (§13b). `inviteMember` gives a new profile 09:00–17:00; `completeOnboarding` (`src/server/onboarding.ts`, `completeSchema.workHoursStart`/`workHoursEnd`) takes what the form sends, else what is set, else 9 to 5, so a page from before the field existed still finishes. The 17 live profiles without work hours were given 09:00–17:00 on release.
 - **Avatar crop** (`AvatarCropDialog`): a 512 px PNG crop, stored as a 256 px WebP (JPEG where the browser can't encode WebP, 0115).
 - **Re-onboard** (Reinitiate onboarding) is for an **active Owner** of the workspace only (v0.150.4), because the link sets the person's password.
 - **Booking forms never name staff to visitors** (v0.149.6): `formNameFor()` fills a name only for someone who booked before as a pending member, and names a joined member only for a signed-in member on the in-app form.
@@ -996,7 +1030,7 @@ v0.47.4 dropped Requester department, Requested team and Allocated to. The top-u
 | Timeline | Spans on a date axis | Timeline role, else Due date |
 | Calendar | Month/week | Timeline, else Due date |
 | Gantt | Hierarchy, dependencies, milestones | Timeline / Due date, Dependency |
-| Workload | Per person per week | PIC only |
+| Workload | Per person per week | PIC only. By hours, a person's available hours are `weeklyWorkHours` from their profile's work hours since v0.196.0 (was the seat's `weekly_hours`); the "h/wk" figure and "Hours a week" detail are gone. |
 
 The Chart view was removed in v0.76.0; a remembered, linked or portal default of "chart" opens the table.
 
@@ -1051,7 +1085,7 @@ Search, filter, sort and Hide sit on the table toolbar, but filters apply to eve
 - **Assets recap format** (v0.142): tickable parts — asset count, quantity, PIC, effort hours, next due/overdue, done (3/5); settings kind `assetsRecap`.
 - **Clear archive** (v0.141.3, editors): `ItemService.clearArchive` deletes every archived task on the board with what hangs off it, whatever the page filter, logging `ITEM_DELETED`. The Delete group dialog counts the archived tasks its cascade takes too.
 - **Board and team settings** are tabbed dialogs (`SettingsDialogFrame`). Board: General, Access, Members, Share, Columns, Assets, Permissions, Archive, Danger Zone. Team: General, Access, Members, Bookings (a built-in team shows General and Members). Both read the live object (`ws.teamById`), not a stale copy.
-- **Sidebar** (`src/components/layout/sidebar.tsx`). The primary menu (with Calendar between Dashboard and Automations) ends in a hairline (`sidebar-main-rule`). Under it the Admin team (`AdminNode`) is drawn like a team row: icon tile, name, an outlined Admins tag (`sidebar-admin-tag`, fades on hover for the "…") and a fold chevron (`sidebar-admin-toggle`); its boards, Task Allocation among them, are indented under a line in its colour. Admin's fold reuses `expandedTeamIds` inverted, so it starts open. Team rows: the icon on a tile of the team's colour, the fold chevron after the name, the open list under a 1px line in the team's colour; boards under a team show `SquareKanban`. Hovering the Teams heading shows a + (`sidebar-teams-add`) opening the same `AddNewMenu` as the foot's Add new (Team, Board, Spreadsheet, Doc, as permissions allow; `canAddNew`). "Show in sidebar" per team hides spreadsheets or docs (`teamHiddenKinds`, per device).
+- **Sidebar** (`src/components/layout/sidebar.tsx`). The primary menu (with Calendar between Dashboard and Automations) ends in a hairline (`sidebar-main-rule`). Under it the Admin team (`AdminNode`) is drawn like a team row: icon tile, name, an outlined Admins tag (`sidebar-admin-tag`, fades on hover for the "…") and a fold chevron (`sidebar-admin-toggle`); its boards, Task Allocation among them, are indented under a line in its colour. Admin's fold reuses `expandedTeamIds` inverted, so it starts open. Team rows: the icon on a tile of the team's colour, the fold chevron after the name, the open list under a 1px line in the team's colour; boards under a team show `SquareKanban`. Since v0.193.4 **Add new** (`sidebar-add-new`, the `AddNewMenu`: Team, Board, Spreadsheet, Doc, as permissions allow; `canAddNew`) sits right under the hairline, above Admin; there is no Teams heading (its hover + `sidebar-teams-add` went with it) and no Favourites section (the code stays behind `SHOW_FAVOURITES = false`; favourite boards are on Home). The online outline is thinner. "Show in sidebar" per team hides spreadsheets or docs (`teamHiddenKinds`, per device).
 - **Header toggles** share one accent style: star, follow, share (while on), automations. The automation button shows only while a rule that runs by itself is on, or something is running (v0.193.0): `runsByItself(rules)` in `src/features/automations/hooks.ts` is true for an enabled rule whose trigger isn't `manual`, so quick runs alone don't light it (`tests/unit/automation-icon.test.ts`). Automations is always in the board menu (`board-menu-automations`).
 
 ### Landing groups (v0.156 → v0.156.1)
@@ -1266,6 +1300,14 @@ One app-wide offer (`src/stores/undo-store.ts`, `UndoBar`).
 - **Links on lines** must be http(s) or mailto; a schemeless link becomes https.
 - **Sheets as a task's assets** are covered in §15.
 
+### A task is never due before its assets (v0.197.0 → v0.198.0)
+
+- **The rule** (`src/domain/board/deadline.ts`). A task's deadline is its Due date, else its Timeline's end on a board without a Due date column; where both are set, neither may be earlier than the latest due date among its asset lines (`latestAssetDue`, `taskDeadline`, `keepsAssetDeadlines`). Done lines count; lines without a date and tasks without a deadline have nothing to keep; clearing a deadline is allowed. Linked copies share their lines, so the rule holds on every copy.
+- **Asset later than its task.** Setting a line's due date after its task's on the Assets tab asks **Due after its task** ("Move task to <date>" / "Don't save", `item-assets-tab.tsx`); Move brings the task's deadline out to it.
+- **Task earlier than its assets** (v0.197.1). In the board's `setValue` (`use-board-mutations.ts`), `earlierDeadlineOf(trio, columnId, value, before)` spots a write that brings the deadline in; if some lines are due after the new date, **Assets due later** (`askAssetsDueBefore`, `src/features/boards/asset-due-confirm.tsx`, mounted once in `member-providers.tsx`) asks before the cell changes: "Move them to <date>" updates those lines first, "Don't save" leaves everything. The dialogs keep their wording while they fade out.
+- **Paths that can't ask** (v0.198.0). `ItemAssetService.keepDeadline` runs after `add`, `addMany`, `saveBlock`, `update` (when the due date changed), `syncFromSheet` and `copyTo`: it reads the lines of every linked copy, and for each live copy writes `deadlineWritesTo(trio, state, latest)` (Due date and/or Timeline end, out only, Timeline start kept) through `ItemService.setValue` with `dateSync: false`, so it is logged and reaches linked copies. `ItemService.setValue` calls `heldAtAssets` before writing a Due date or Timeline: an earlier date written without the prompt (paste, automation, another client) stops at the latest asset.
+- **Tested:** `tests/unit/task-deadline.test.ts`, `task-deadline-services.test.ts`, `tests/e2e/task-deadline.spec.ts` (both prompts, Don't save); on the stack six people writing at once kept the rule on every task, with RLS refusals where someone couldn't edit.
+
 ### Covers and avatars
 
 | Media | Processing | Supabase | Local |
@@ -1274,6 +1316,8 @@ One app-wide offer (`src/stores/undo-store.ts`, `UndoBar`).
 | Avatar | ≤10 MiB → square WebP q0.82, ≤256 px | public bucket `avatars`, `<userId>/avatar.webp` | data URL |
 
 Public bucket URLs don't inherit a private board's visibility.
+
+**Upload retry** (v0.193.3, `src/lib/image-encode.ts`). `encodeCanvas` writes WebP, or JPEG where the browser can't. When the upload fails before any answer (`isNetworkFailure`: Firefox's "NetworkError when attempting to fetch resource", Chrome's "Failed to fetch" and the like), `uploadWithFallback` sends it again as JPEG (`encodeCanvasAsJpeg`, over white); if that fails too, the message says the upload couldn't reach the server. A refusal from the server is passed on as it was. The note after a new photo names the stored format. Used by `cover-upload.ts` and `avatar-upload.ts`; tested in `tests/unit/upload-fallback.test.ts` and, with the WebP request dropped, `tests/e2e/avatar-upload-supabase.spec.ts` (stack only).
 
 ## 12. Booking and allocation
 
@@ -1523,7 +1567,7 @@ Since v0.191.0 the receipt's task link is a second address for the task's own sh
 
 ![Dashboard](public/guide/dashboard.webp)
 
-One scrolling report (`DashboardBody`): headline figures, the year comparison and mix, current operations (a 2×2 grid beside Asset types) and asset types, named workload, then flow. Every panel has a ? explaining what it shows and what it means for the team (`help.ts`). Requests in, the team/department comparison and Per-person figures were removed on 2026-09-27.
+Two tabs since v0.194.0, Overview and **Workload** (remembered in `streamline.dashboard.tab`; Workload is described under "Current workload" below). Overview is one scrolling report (`DashboardBody`): headline figures, the year comparison and mix, current operations (a 2×2 grid beside Asset types) and asset types, named workload, then flow. Every panel has a ? explaining what it shows and what it means for the team (`help.ts`). Requests in, the team/department comparison and Per-person figures were removed on 2026-09-27.
 
 ### Snapshot and reporting contracts
 
@@ -1553,7 +1597,7 @@ The bottom of the page: Turnaround, On time and Sent back stacked in a column to
 
 - **Measures.** The page measures Tasks, Asset units or Effort. Effort appears only when output rates exist.
 - **Rates** live in `workspaces.asset_rates` and are edited in Settings → Asset types as `{qty, every, per}`, with an 8-hour day and a 5-day week.
-- **Workload** shows each person split by department, over 2, 4 or 8 weeks. A task with several people counts once for each of them.
+- **Workload** (the Overview's named workload panel, not the gauge) shows each person split by department, over 2, 4 or 8 weeks. A task with several people counts once for each of them. Names in it hover and open profiles (`PersonName`).
 
 ### Presentation (v0.32–v0.46)
 
@@ -1581,7 +1625,8 @@ Export PDF in the dashboard header (`export-button.tsx`, `export-pdf.ts`). It dr
 | Surface | Refresh | Notes |
 | --- | --- | --- |
 | In-app dashboard | Every 60 s, **visible only**; on focus | Realtime on 10 tables, coalesced over 2 s, at most once every 20 s |
-| Profile's department split | A borrowed snapshot | No polling |
+| Profile and team page workload (v0.197.0) | Every 60 s while visible; on focus; at once after an asset edit | Own focused read (`?person=` / `?team=`), trimmed by `workloadOnly`; a Live badge |
+| Hover card's small gauge | Read once when the card opens, kept 60 s | Same person read, no polling |
 | Public link `/dashboard/<token>` | Every 60 s, **including background tabs** | Revision-gated since v0.94.3: `{ unchanged }` (85 B) unless the workspace changed, else the full snapshot (MBs) |
 
 The public link is one per workspace, managed by admins, with an optional password and expiry. `publicDashboardSnapshot()` strips from what it sends:
@@ -1619,6 +1664,23 @@ A drill can carry a `DrillAmount` (unit plus a per-task map): the task list gain
 - **Beside Turnaround** (`flow-section.tsx`, `dashboard-production`; the PDF too): Production time is the median of start → done, Waiting the median of booked (or made) → start, over tasks finished in the period, with a comparison and splits by team and department (`productionDays`, `waitingDays`, `medianProduction`, `medianWaiting` in `src/features/dashboard/flow.ts`).
 - **The start** is `productionStart()` (`src/domain/board/date-sync.ts`): the Timeline's start, else Start day, else the day the task reached a team (`allocated_at`), else the day it was booked or made. `analytics.ts` puts it on `TaskFact.productionStart`.
 - **Whole days.** `dayGap` counts calendar days, never below 0; `formatWholeDays` shows under a day as "0 d" (v0.177.1). Help topics `production` and `waiting` in `help.ts`.
+
+### Current workload (v0.194 → v0.198)
+
+How full a team or a person is right now: the hours of open work falling in the next working days against the hours their people have in them, as a fill (a percentage) and a level. The domain is pure (`src/domain/workload/workload-gauge.ts`); the inputs are built from the dashboard's own facts (`src/features/workload/workload-data.ts`), so every surface gives the same figure.
+
+- **Where it shows.** The dashboard's Workload tab (`CurrentWorkloadPanel`, `src/features/workload/workload-panel.tsx`): a card per team (its icon) or per member, Teams / Members switch, fullest first (it takes a `teamIds` filter, passed as null today, so every team shows); signed-in only, never on the public link. Team pages (`TeamWorkload`, `team-workload.tsx`, v0.196.0). Profiles (`ProfileWorkload` in `profile-page.tsx`, active non-guest members). Hover cards (`PersonCardWorkload` in `person-card.tsx`: `MiniGauge`, level, fill and task count). Cards are `WorkloadGaugeCard` (`workload-gauge-view.tsx`): `GaugeArc`, the percentage above the level (Busy in yellow), `WorkloadBreakdown` by bucket, and the history line (`workload-history-line.tsx`). The arc fills, figures count up (`use-rise.ts`) and the bars and line draw in, except with reduced motion. Loading is `WorkloadGaugeSkeleton`.
+- **Levels.** `idle`, `light`, `steady`, `busy`, `stretched`, `overloaded` (`WORKLOAD_LEVELS`). `WorkloadBounds` holds five starts (Light → Overloaded) as percentages; `workloadLevelOf` picks the highest start reached. Defaults (`DEFAULT_WORKLOAD_SETTINGS`): teams 10/50/80/100/115, people 10/40/75/95/120, window 10 working days (choices 5, 10, 15, 20). Also `away` (no hours available) and `unknown` (work in the window but none with an estimate).
+- **Settings → Workload** (`WorkloadSettingsSection`, `src/features/workspace/workload-section.tsx`; admins edit, `canManageWorkspace`; others read). One bar per group, dragged or typed (1–500 %, each above the one before, `workloadBoundsProblem`), the window, Reset. Stored in `workspaces.workload_levels` (0166) and read with `normaliseWorkloadSettings`: anything missing or out of order falls back to the defaults, and four starts saved before Idle existed keep their places with the default Idle below.
+- **Hours of a task** (`workloadTasksFrom`). A task with any asset lines is counted by its lines: each open line whose type has a rate is a `WorkloadPart` with its own hours (units × the type's hours a unit from `workspaces.asset_rates`), its own due date (else the task's) and its own people (else the task's owners). All lines done: 0 h. Open lines but none rated: one "No rates" part with no estimate. Only a task with **no asset lines at all** is sized from its Size (the middle of the size's span, `spanHours`), as one part (v0.198.0; before, a Size stood in for unrated assets). Otherwise "No estimate". Done, intake (Task Allocation) and archived tasks are left out; subtasks are part of their task's work.
+- **The window and spreading** (v0.195.0). `windowEnd(calendar, today, days)` counts working days (holidays skipped). For each part: no due date → **No date**, listed but not counted; due before today → **Overdue**, counted in full; otherwise its hours are spread evenly over the working days from its start to its due date and the window takes its share (`inWindow`). The start is today when the task is under way (In progress or Stuck) or its start is past or after the part's due date, else the task's start (Timeline start, else Start day); a part that starts after the window is left out. Buckets: Overdue, In progress, Scheduled, No date, No estimate (`WORKLOAD_BUCKET_LABELS`).
+- **Whose share.** A person's part is split equally among its owners who are members (`personShare`: guests and people gone take nothing). A team's part follows the people doing it (`teamShareOf`, v0.197.0): someone in the board's team counts for it; someone outside counts for their own teams, split across them; no owner, or only people in no team, stays with the board's team. On a team's own boards, hours that go to other teams are summed in `gauge.elsewhere` and shown as one line in the list. Leave days on a team card take the same share as the hours.
+- **Capacity** (v0.196.0). `workloadPeopleFrom`: active, non-guest, not deactivated members, with their teams (archived teams and the built-in Admin team left out, `workloadTeams`). Each person's week is `weeklyWorkHours(user)`: five days of the span of their profile's work hours, 9 to 5 when unset, the same in every workspace. Per day `dayCapacity` (`src/domain/calendar/calendar.ts`) takes off weekends, holidays, closures and their leave (`workingShare`, so half days count half). A person in two teams counts half in each.
+- **Linked sets.** The facts fold a linked set into one task: its earliest live copy on a team board stands for it (an intake copy only when there is no other; a live copy before an archived one, v0.195.1), and the people on every team copy are its owners (`collapseLinked` in `src/features/dashboard/analytics.ts`).
+- **History.** `workloadHistory` over `workloadPeriods(today, "week" | "month", 12)`: the last 12 weeks (Monday to Sunday) or 12 months, the current one last. Every task, done or not (archived too), each part's hours spread from the start to its due date; work without a due date or estimate has no place in the past. Status history isn't read: it is what was planned for each period. The Weekly / Monthly choice is kept in `streamline.workload.history`.
+- **The list behind a card** (`WorkloadDetailDialog`). Every figure opens it. Since v0.198.1 it has the dashboard task list's layout, reusing `AMOUNT_CELL`, `AMOUNT_HOVER` and `Segmented` from `src/features/dashboard/drill/task-list-dialog.tsx`: a header with the totals, a Tasks / People switch, a search, one filter per bucket and a sort, a table with the hours in the tinted column and the gauge's own total at the foot. Tasks show ticket, task and where its hours come from (`sourceText`), hours, how they were worked out ("48 h × 1/2 × 77% in window"), bucket, people and dates; a row opens the task. People show hours, the full window, and leave and closures.
+- **Reads.** The dashboard tab works from the dashboard's whole snapshot (§13b above). Profiles, hover cards and team pages read only what they need: `usePersonWorkload(userId, { live })` and `useTeamWorkload(teamId)` (`src/features/workload/hooks.ts`) call `DashboardService.loadForViewer(…, focus)` under the dashboard's query key plus `"person"`/`"team"`, so whatever refreshes the dashboard refreshes them. On Supabase that is `/api/workspace-dashboard/<slug>?person=` / `?team=` (§6) → `loadViewerDashboard` → `loadPersonDashboardSnapshot` (cells naming the person, read with `listValuesNamingUser(…, { direct: true })` because `values_naming_user` finds nothing for the service role, plus their asset lines through `listAssignedTo`) or `loadTeamDashboardSnapshot` (every task on the team's boards and everything its people are on). Both pass through `loadItemsDashboardSnapshot`, which adds every linked copy (`linkedClosure`) so sets fold exactly as in the whole read, then `workloadOnly` (`src/services/workload-snapshot.ts`, v0.198.2) trims it: no subtasks; no done tasks whose every date (and every line's) is older than 13 months, a linked set only as a whole; only STATUS, DATE, TIMELINE, START_DATE, SIZE and PERSON cells; asset lines without notes, links, block names or sheet ids, tasks without descriptions or covers. A team read went from 1,321 KB to 741 KB on the stack. The profile and team cards refresh every minute while visible (`LIVE_QUERY`) and show Live; `asset-hooks.ts` invalidates the person and team reads after an asset edit (not the whole dashboard).
+- **Checked.** A read-only audit recomputed every gauge, history point and focused read from raw rows (0 problems on the stack and on live Contents). Tests: `tests/unit/workload-gauge.test.ts`, `workload-data.test.ts`, `workload-snapshot.test.ts` (the gauge and history equal with and without the trim), `work-hours-capacity.test.ts`; `tests/e2e/workload-gauge.spec.ts` (profile, dashboard and hover card agree; every list adds up; Settings refuses bad ranges and saves); `tests/e2e/workload-live-supabase.spec.ts` (stack only: one person has a team page open, another moves one of the team's asset lines into the window, and the gauge changes without a reload; the task's deadline held).
 
 ## 13c. The Portal
 
@@ -2016,15 +2078,17 @@ Automation notify actions deliver as ASSIGNED.
 - **Messages** are one-to-one workspace threads (`?to=`) with read state, between active people.
 - **Profile** (`/people/<id>`):
   - **Header:** role, pending/deactivated badges, department chip, teams, Message, Edit (yourself or an admin).
-  - **Figures,** two rows of four. Tasks: open, overdue, due this week, in progress (with stuck and high priority). Assets: done x/y, overdue, due this week, units still to make.
+  - **Work** (v0.194.0): under a small Work heading with the Live marker (moved there from the header in v0.193.5), the person's workload gauge with its breakdown and history (active non-guest members, §13b), beside two figures: Overdue tasks (due today, open) and Assets overdue (to do). The eight figures of before (open, due this week, in progress, assets done, units…) are gone. Task figures and lists leave out subtasks, as the dashboard and gauge do (My Work still lists them), and a linked set counts by its earliest live team copy (v0.195.1); Assets overdue counts by the reader's local date, like its list.
   - **Tabs:** tasks (open/done), assets, boards, activity (from the workspace's latest 300 events).
   - **Figures open their lists** (v0.168.1): Overdue tasks opens Tasks on Overdue, Assets overdue opens Assets on Overdue, and so on; each deliverable opens its task. The profile reads every asset line assigned to the person.
 
 ![Profile](public/guide/profile.webp)
 - **Person card** (`person-card.tsx`, `PersonName`): avatars and names open a card after 350 ms almost everywhere a person is named (update authors, mentions, cells, inbox, members, kanban, dashboard, assets, spreadsheets); pickers' own lists don't.
-  - It shows the name (linking to the profile), title, status, email, department, teams (linking), local time, View profile and Message, with a × close.
+  - It shows the name (linking to the profile), title, status, email, department, teams (linking), local time, View profile and Message, with a × close; for an active non-guest member, a small workload gauge with the level, fill and task count (`PersonCardWorkload`, read only once the card opens, v0.194.0).
+  - **`PersonName`** (`src/features/members/person-chip.tsx`, v0.197.0): a name that opens the same card on hover and the profile on click, keeping the text's own look (underline on hover). `link={false}` inside a button or link (card only); plain text outside the workspace or for someone not in it. Used across the app (activity, updates, dashboard tables, messages, docs, journey, kanban and more).
   - It stays shut inside a popper, menu or list, and while any popover is open. Outside the workspace layout (shares, portal) it falls back to a name tooltip.
-- **Profiles update live** (v0.136.1): `useProfileRealtime` listens to the person's work on the workspace's boards, coalesced (1.5 s, at most every 5 s); `useProfileWork` also refetches every 60 s while visible.
+- **Profiles update live** (v0.136.1): `useProfileRealtime` listens to the person's work on the workspace's boards, coalesced (1.5 s, at most every 5 s); `useProfileWork` also refetches every 60 s while visible. The profile's gauge has its own read (`usePersonWorkload(userId, { live: true })`), refreshed on the same minute.
+- **Team pages** (v0.196.0) show the team's gauge above its boards (`TeamWorkload`): members and hours available in the subtitle, breakdown and history, from a team-only read that equals the team's dashboard card (§13b).
 - **Presence** (v0.108; per workspace since p0037): Supabase Realtime Presence on private channels `presence:<workspaceId>`, for active members of that workspace only; no database writes. A tab tracks on join and reconnect and untracks after a minute hidden; the `track()` payload stays empty and there is no "last seen". `UserAvatar` draws a thin green outline, with a gap, around a slightly smaller picture (`ONLINE_RING`, `ONLINE_INSET`, `avatar-online`; a dot before v0.192.0), from `useIsOnline`. Realtime doesn't bind the presence key to the JWT, so a member of a shared workspace could claim to be another member.
 - **Your profile from the account menu.** The name and email at the top of the account menu open your profile (`menu-profile-header`, v0.191.0). Profiles also have a **Leave** tab (below).
 - **Right-click menus** (v0.182.0). `ContextActions` (`src/components/layout/row-menu.tsx`) wraps an element in a Radix context menu built from the same `MenuAction` list as its ⋮ (`renderContext` / `renderDropdown`): assets and asset blocks, updates, the board name, a doc's title, published and saved forms, automation rules, and teams and workspaces in Settings; `RowMenu` already did this for sidebar rows, board rows, kanban and the archive.
@@ -2112,6 +2176,7 @@ The app is bound by round trips, not bandwidth. What was cut:
 - **Opening a task.** Hover prefetch (§11); share state, linked tasks and the task's own asset lines read in parallel; `useBoardAssets` keeps 5 minutes (Realtime keeps it fresh) and `useItemLinks` 30 s.
 - **Batches.** `loadBookingBrief` (`src/features/items/brief-batch.ts`) gathers every Brief cell's ask in one tick into one read, 100 ids a chunk; `loadBoardCount` (`src/features/boards/count-batch.ts`) does the same for the sidebar counts through `board_item_counts` (0161).
 - **Database functions.** `values_naming_user` (0160) for My Work and profiles; `board_item_counts` (0161).
+- **Workload reads** (v0.196–v0.198.2). Profiles, hover cards and team pages never read the whole dashboard snapshot (megabytes): they read one person's or one team's tasks with their linked copies, trimmed by `workloadOnly` (§13b). An asset edit re-reads only those focused queries; the dashboard's own read keeps its minute. Asset reads by item and by board are paged (`unwrapAll` with `.range()`), so a read never stops at a request's thousand rows.
 - **Board and shell.** The board snapshot reads values by `board_id` alongside the board row; the shell reads the workspace without the keys RPC and your own seats alongside it; `readBoardViewSettings` (`views/view-settings.ts`) shares one `board_visits` read for 2 s among every view hook and saved views (was six reads a board).
 
 ### Local cross-tab sync
@@ -2193,8 +2258,8 @@ UI stores rehydrate after mount, to avoid hydration mismatches.
 
 ### Heads and order
 
-- **Heads:** migrations **0001–0165** (163 files; there is no 0069, and 0141 was renumbered to 0149 before it was ever applied), policies **0001–0040**.
-- **`supabase/sequence.txt`** lists all 203 files in the order they were first applied (plus a comment header). The older part was taken from git history; every new file is appended. Each directory must also stay in numeric order (`tests/unit/sql-sequence.test.ts`).
+- **Heads:** migrations **0001–0166** (164 files; there is no 0069, and 0141 was renumbered to 0149 before it was ever applied), policies **0001–0040**.
+- **`supabase/sequence.txt`** lists all 204 files in the order they were first applied (plus a comment header). The older part was taken from git history; every new file is appended. Each directory must also stay in numeric order (`tests/unit/sql-sequence.test.ts`).
 - **Why the order matters.** Thirteen migrations (0005, 0010, 0013, 0015, 0043, 0050–0052, 0055–0057, 0059, 0070) call `private.*` helpers defined by policy files. "Every migration, then every policy" therefore stops at 0005 on an empty database (audit F-108).
 
 ### Migration runner
@@ -2324,6 +2389,7 @@ UI stores rehydrate after mount, to avoid hydration mismatches.
 | 0163 | `START_DATE` column type (enum only; boards get the column from `db:special-columns`) |
 | 0164 | `calendar_tasks()` also finds tasks running from a Start day to a Due date |
 | 0165 | `item_shares.from_booking`, `receipt_link`; backfill of shares for booked tasks whose receipt link opened |
+| 0166 | `workspaces.workload_levels` jsonb (the workload gauge's level starts and window; null means the defaults; object CHECK; column SELECT granted to `authenticated`) |
 
 | Policy | Change |
 | --- | --- |
@@ -2528,6 +2594,14 @@ Set this up whenever RLS, a server route, a trigger, the runner, a restore or a 
 - **Stack-only specs added:** `calendar-supabase` (tasks, holidays, leave under RLS, the feed and its replacement), `start-day-supabase`, `portal-members-supabase`, `update-tags-supabase`, `team-load-supabase` and `team-soak-supabase` (sixteen people; §15).
 - **Dates in booking tests** are typed so they never fall into the past, since the form refuses a passed Needed by (v0.191.0).
 
+### Since v0.193
+
+- **Files at v0.198.2:** 221 unit test files, 73 Playwright spec files (counted; cases not re-listed).
+- **Unit suites added:** `workload-gauge` (levels, spreading, shares, elsewhere, history), `workload-data` (asset lines vs Size, rates), `workload-snapshot` (gauge and history tasks equal with and without `workloadOnly`, today and years on), `work-hours-capacity`, `task-deadline`, `task-deadline-services` (`keepDeadline` on every asset path, `heldAtAssets`), `upload-fallback`.
+- **E2E specs added:** `workload-gauge` (profile, dashboard and hover card agree; lists add up; Settings → Workload), `task-deadline` (both prompts, Don't save). `sheet-asset-sync` now answers the sheet-header question (Leave as is) and passes again (v0.198.2).
+- **Stack-only specs added:** `workload-live-supabase` (two people; a team page's gauge follows another person's asset change), `avatar-upload-supabase` (the JPEG retry against the stack's storage with the WebP request dropped).
+- **Audits** for the gauge (every gauge, history point and focused read recomputed from raw rows, read-only) were run on the stack and on live Contents (0 problems); the audit script is not committed.
+
 ### Evidence rules
 
 - A local-provider test proves UI behaviour, not RLS, triggers or server routes.
@@ -2616,6 +2690,21 @@ For a persistence defect, capture the provider, route, role, ids, operation and 
 | A merge is refused on a task's sheet | The merge would cover an asset-read column | Merge only within the first asset column, or change the mapping |
 | An old `/trackers/…` link | Renamed (v0.193.0) | It redirects to `/spreadsheets/…` |
 | The board shows no automation icon | Only quick runs, or every rule is off | Automations is in the board menu |
+
+### Since v0.193
+
+| Symptom | Likely area | Check |
+| --- | --- | --- |
+| A gauge reads Away | No hours available in the window | Everyone in scope is on leave or the days are closures; or the team has no active non-guest members |
+| A gauge reads Unknown, or a task shows No estimate | Work in the window has no hours | Its asset types have no rate (Settings → Asset types), or a task without assets has no Size |
+| A task's Size doesn't move the gauge | It has asset lines | Assets set the hours; the Size counts only with no asset lines (v0.198.0) |
+| A big task barely moves this fortnight | Spreading | Hours are spread from its start (or today) to its due date; only the window's share counts |
+| A team card lists hours "elsewhere" | Other teams' people work on its boards | Counted for their own teams (`teamShareOf`) |
+| Someone's capacity looks wrong | Work hours on their profile | Whole span × 5 days, 9 to 5 when unset; the seat's `weekly_hours` is no longer read |
+| Profile or team gauge differs from the dashboard card | A focused read missing rows | Compare `?person=`/`?team=` with the whole read; linked copies must come with `linkedClosure` |
+| Changing a due date asks "Assets due later" | The date rule | Move brings the assets in; Don't save keeps everything |
+| A due date or Timeline end won't go earlier than chosen | `heldAtAssets` | It stops at the latest asset line, done lines included |
+| A photo upload says it couldn't reach the server | Both WebP and the JPEG retry got no answer | Network, an extension, or the storage endpoint; a server refusal shows its own message |
 
 ## 21. Development change guides
 
@@ -2759,6 +2848,11 @@ Historical design notes in `docs/` and audits in `Test_prompts/` stay dated.
 | The board header always shows the automation icon while a rule is on | Only for rules that run by themselves (v0.193.0) |
 | The Calendar has month, agenda, roster, density and lines views, and drag to move (changelog 0.175–0.176) | Year heat map and week only; no drag (v0.178.0) |
 | A board's Due date and Timeline are independent | With Start day they are kept in step, asking before overwriting (v0.177) |
+| Capacity comes from a seat's weekly hours (Members → Hours) | From the profile's work hours, the same in every workspace; the Hours column is gone (v0.196.0); `weekly_hours` stays in the table unread |
+| A task's Size counts alongside or instead of unrated assets | Asset lines set the hours; the Size only when there are none (v0.198.0) |
+| A task may be due before its assets | Never: prompts in the app, a floor in the services (v0.197.1–v0.198.0) |
+| Favourites and a Teams heading in the sidebar | Neither since v0.193.4; Add new sits under the main menu |
+| 0166's column comment says four starts (Steady → Overloaded) | Five are stored since Idle was added below Light (Light → Overloaded); four still load (`normaliseWorkloadSettings`) |
 
 Limits to keep in mind:
 
@@ -2810,10 +2904,13 @@ Limits to keep in mind:
 | Quick edits | `src/lib/query/write-holds.ts`, `quick-saves.ts`, `use-batched-writes.ts`, `src/lib/unsaved-work.ts` |
 | Portal | `src/services/stakeholder-portal-service.ts`, `src/services/portal/*`, `src/server/portal.ts`, `src/features/portal/*` |
 | Dashboard | `src/services/dashboard-service.ts`, `src/features/dashboard/*` |
+| Workload gauge | `src/domain/workload/workload-gauge.ts`, `src/features/workload/*` (`workload-data.ts`, `hooks.ts`, `workload-gauge-view.tsx`, `workload-panel.tsx`, `team-workload.tsx`, `workload-history-line.tsx`, `use-rise.ts`), `src/features/workspace/workload-section.tsx`, `src/services/workload-snapshot.ts`, `src/server/workspace-dashboard.ts`, `weeklyWorkHours` in `src/domain/user/user.ts`, migration 0166 |
+| Asset date rule | `src/domain/board/deadline.ts`, `src/features/boards/asset-due-confirm.tsx`, `src/features/items/item-assets-tab.tsx`, `ItemAssetService.keepDeadline`, `ItemService.heldAtAssets` |
+| Image uploads | `src/lib/image-encode.ts`, `src/features/items/cover-upload.ts`, `src/features/profile/avatar-upload.ts` |
 | Automations | `src/domain/automation/automation.ts`, `src/services/automation-service.ts`, `src/services/automation-engine.ts`, `src/server/automations.ts`, `src/features/automations/*`, migrations 0052–0057, `supabase/optional/*` |
 | Comments, replies, reactions | `src/services/comment-service.ts`, `src/features/items/item-updates.tsx`, `src/domain/comment/comment.ts` |
 | Notifications | `src/domain/notification/notification.ts`, `src/services/notification-service.ts` |
-| Profiles and hover cards | `src/features/profile/*`, `src/features/members/person-card.tsx`, `src/services/profile-service.ts` |
+| Profiles and hover cards | `src/features/profile/*`, `src/features/members/person-card.tsx`, `person-chip.tsx` (`PersonName`), `src/services/profile-service.ts`, `src/features/teams/team-page.tsx` |
 | Settings and guide | `src/features/workspace/settings-page.tsx`, `src/features/workspace/documentation/*` |
 | Snapshots and wipe | `src/server/snapshots.ts`, `src/app/api/snapshots/**`, `src/features/workspace/snapshots-section.tsx`, `danger-zone-section.tsx`, `scripts/snapshot-rehearsal.mts` |
 | Version and changelog | `next.config.ts`, `src/lib/version.ts`, `src/lib/changelog.ts`, `src/features/version/*` |

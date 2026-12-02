@@ -180,14 +180,17 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "Ctrl+K or Ctrl+F (⌘K or ⌘F on a Mac) searches tasks, boards, teams and people.",
         "Type a ticket, such as CP_014, or just its number.",
         "A thin green outline round someone's picture means they have Streamline open.",
-        "Hover the Teams heading in the sidebar for a +: it adds a team, board, spreadsheet or doc.",
+        "Add new, under the main menu in the sidebar, adds a team, board, spreadsheet or doc.",
+        "A person's name or face opens their card; click it for their profile.",
         "Right-click a row, asset, update or sidebar item for the same menu as its ⋮ button.",
         "In several workspaces? Switch from the name at the top of the sidebar. Your account, profile and departments are shared.",
       ] },
       { title: "Your profile", figures: [
-        { shot: "profile", alt: "A profile page with details and figures for open, overdue and done work" },
+        { shot: "profile", alt: "A profile page with details, the person's workload gauge and figures for open, overdue and done work" },
       ], bullets: [
         "Account menu → Your profile (or your name at its top) → Edit: name, job title, department, timezone, work hours and photo.",
+        "Work hours are required: they set how many hours you have for the workload gauge.",
+        "The workload gauge shows how full your next working days are. See Workload.",
         "The Leave tab lists your time off. Add leave there or on the Calendar.",
         "Change password sits under your email. Your other devices are signed out.",
         "Its figures open the lists they count, such as Overdue tasks.",
@@ -261,6 +264,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "A team groups people, boards, spreadsheets and docs.",
         "A board holds tasks; groups are its sections.",
         "Seeing a board does not always mean you can edit it. See Roles and access.",
+        "A team's page shows its workload gauge. See Workload.",
       ] },
       { title: "Create a board", steps: [
         "Create board: a name, a team or Private, and a template: Blank or one saved here.",
@@ -280,7 +284,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "Saving under a name already taken saves over that template.",
       ] },
       { title: "Day to day", bullets: [
-        "Star boards to keep them under Favourites.",
+        "Star boards to keep them under Favourites on Home.",
         "Select several tasks to move, duplicate, archive, delete or allocate them. The bar that appears can undo the last change.",
         "View only, in the board menu, locks it against slips. It does not change who may edit.",
         "The lightning button at the top of a board shows only when one of its automations runs by itself; quick runs don't count. Automations is always in the board menu.",
@@ -348,6 +352,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "Start day and Due date are the two ends of the Timeline.",
         "Changing one offers to bring the others in line, and asks first: Update or Keep, or for an empty date, Fill or Leave empty.",
         "Date pickers suggest the task's other dates, such as the Timeline's start for Start day.",
+        "A task is never due before its assets. Moving its Due date (or Timeline end) earlier than an asset asks first: Move them to the new date, or Don't save.",
       ] },
       { title: "PIC and assets", paragraphs: ["Someone with assets on the task can't be taken off its PIC, or swapped for someone else, until their assets move. Their name shows a lock in the picker. Adding people is unchanged."] },
       { title: "Statuses nobody sets", table: { headers: ["Shown", "When"], rows: [
@@ -404,7 +409,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
       ], bullets: [
         "Measure: Tasks, or Hours vs capacity.",
         "Hours come from deliverables at their output rates, shared between owners.",
-        "Capacity is each person's hours a week in Members (38 when empty).",
+        "Capacity comes from each person's work hours on their profile (9 to 5 when none are set).",
         "Hover a person or a cell for details.",
       ] },
       { title: "T-shirt sizes", bullets: [
@@ -482,6 +487,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "Linked tasks share one set of deliverables.",
         "Assets recap counts done, total quantity, overdue and owners. A line with no quantity counts as one.",
         "Output rates, in Settings → Asset & Work types, turn quantities into estimated hours. An estimate, not a timesheet.",
+        "An asset due after its task asks first, then moves the task's due date to match.",
       ] },
       { title: "Long lists: use a spreadsheet", paragraphs: ["On the Assets tab, the spreadsheet button (Keep this task's assets in a spreadsheet) opens Use a spreadsheet: pick a sheet, New sheet, or New spreadsheet for this task. The sheet's rows count like any other asset. See Spreadsheets."] },
     ],
@@ -825,6 +831,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         ["Aging work", "Open tasks by how long they have sat in their status."],
         ["Turnaround / Production time / Waiting", "Median days: made to done; start to done; booked to start. The start is the Timeline's start, else Start day, else the day the task reached the team."],
         ["Departments", "Open, waiting, turnaround, on time and sent back, per department."],
+        ["Workload tab", "How full each team or member is over the next working days. See Workload."],
       ] }, paragraphs: ["Each panel's ? explains it. Click a slice or band for its tasks."] },
       { title: "The measures", table: { headers: ["Measure", "Means"], rows: [
         ["Tasks", "Top-level work, linked copies once. Requests in Task Allocation count as requests."],
@@ -839,7 +846,50 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "Missing dates, types, rates or owners skew the figures.",
       ] },
     ],
-    related: ["assets", "settings", "sharing", "workflow"],
+    related: ["workload", "assets", "settings", "sharing", "workflow"],
+  },
+  {
+    id: "workload",
+    title: "Workload",
+    category: "Reporting and records",
+    summary: "How full each team and each person is over the next working days.",
+    audience: "Everyone; team leads in particular",
+    sections: [
+      { title: "The gauge", figures: [
+        { shot: "workload-team", alt: "A team page's workload card: the arc with the percentage and level, what makes it up, and the history line" },
+      ], bullets: [
+        "How full the next 10 working days are against the hours people have, as a percentage and a level: Idle, Light, Steady, Busy, Stretched or Overloaded.",
+        "On the Dashboard's Workload tab (a card per team or per member, fullest first), on each team page and profile, and small when you hover a person.",
+        "Under it: what makes it up, and a history line by week or by month.",
+        "Live: it reads again every minute, and at once after an asset edit.",
+      ] },
+      { title: "Where the hours come from", table: { headers: ["A task with", "Counts"], rows: [
+        ["Assets", "Each open line: its quantity at its type's output rate, by its own due date and its own people (the task's where it has none)."],
+        ["No assets", "Its Size: the middle of the span set in Settings → Sizes."],
+        ["Neither", "Listed under No estimate, not counted."],
+      ] }, paragraphs: ["A task's hours are shared between the members on it. Done tasks and done lines don't count."] },
+      { title: "Spread over time", bullets: [
+        "Work due later is spread evenly from its start (or today) to its due date; only the share inside the window counts.",
+        "Work in progress is spread from today.",
+        "Overdue work counts in full. Work with no due date is listed, not counted.",
+      ] },
+      { title: "Hours available", bullets: [
+        "Each person's work hours on their profile: the whole span, five days a week. 9 to 5 when none are set.",
+        "Leave and holidays come off.",
+        "Someone in two teams counts half in each.",
+        "A team's gauge counts work by the people doing it. Lines on its boards done by other teams' people count for their teams and are listed as one line. Unassigned work stays with the board's team.",
+      ] },
+      { title: "What's behind a figure", figures: [
+        { shot: "workload-list", alt: "The list behind a workload card: each task with its hours, how they were worked out, its group, people and dates" },
+      ], bullets: [
+        "Click the arc or a row under it for the tasks or the people behind it. A task opens on its board.",
+        "Filter by group (Overdue, In progress, Scheduled, No date, No estimate), search, or sort.",
+        "Worked out shows the sum: hours × share × the part in the window.",
+        "People shows each person's hours, before and after leave and closures.",
+      ] },
+      { title: "Set the levels", paragraphs: ["Settings → Workload (admins): where each level starts, for teams and for people, by dragging the bar or typing; and how many working days count: 5, 10, 15 or 20."] },
+    ],
+    related: ["dashboard", "assets", "views", "settings"],
   },
   {
     id: "trackers",
@@ -957,7 +1007,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
     audience: "Workspace owners and administrators",
     sections: [
       { title: "Add people", figures: [
-        { shot: "members", alt: "The Members page with filters, roles, hours and statuses" },
+        { shot: "members", alt: "The Members page with filters, roles and statuses" },
       ], steps: [
         "Members → Add member: email, name, job title, department, role, teams.",
         "Copy their join link and send it yourself.",
@@ -970,7 +1020,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
       ] },
       { title: "Edit someone", bullets: [
         "Edit info, in the row's ⋯ menu: name, job title, department, timezone, work hours, email.",
-        "Hours: hours a week, for Workload (38 when empty).",
+        "Work hours are required. Their whole span, five days a week, is the person's capacity in every workspace.",
         "Only Owners change an Owner. Only the person changes their own photo and password.",
         "From other workspaces lists people you can Add.",
         "Someone new who books is added as pending, so the task can name them.",
@@ -1037,6 +1087,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         ["Departments", "Who work is for. Shared by every workspace."],
         ["Asset & Work types", "Deliverable types, output rates, and the work types they belong to."],
         ["Sizes", "What each T-shirt size means in working time."],
+        ["Workload", "Where each workload level starts, for teams and for people, and how many working days count."],
         ["Holidays", "The days the team is closed. Deadlines on them are flagged on the Calendar."],
         ["Roles", "What each workspace role can do."],
         ["Danger zone", "Wipe this workspace's board data. Admins and Owners."],
@@ -1144,6 +1195,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "Compare the same period, teams and measure.",
         "Check missing dates, types, quantities, rates and owners.",
         "Different access means different totals.",
+        "Workload looks off? Open the list behind the figure: Worked out shows each task's sum. Check missing rates, sizes, due dates and owners.",
       ] },
       { title: "Can't reach the server", bullets: [
         "Can't reach the server: no answer. The server is unavailable: usually maintenance. You're offline: your device.",
@@ -1197,6 +1249,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         ["Saved form", "A booking form kept to load, publish or schedule."],
         ["Saved view", "A board's view, filters and columns under a name."],
         ["Baseline", "The Gantt's saved plan."],
+        ["Workload gauge", "How full the next working days are against the hours people have: Idle, Light, Steady, Busy, Stretched or Overloaded."],
         ["Work type", "Asset types grouped by kind of work."],
         ["Asset block", "A named group of a task's assets."],
         ["Journey", "A task's story, with time at each stage."],
