@@ -5,6 +5,7 @@ import {
   generateInvitationToken,
   invitationStatus,
   invitationStatusMessage,
+  DEFAULT_WORK_HOURS,
   matchDepartment,
   workspaceLists,
   type CompleteOnboardingInput,
@@ -110,6 +111,9 @@ export class LocalOnboardingRepository implements OnboardingRepository {
         department: null,
         stakeholderGroup: department,
         timezone: "Australia/Melbourne",
+        // Until they say otherwise at onboarding.
+        workHoursStart: DEFAULT_WORK_HOURS.start,
+        workHoursEnd: DEFAULT_WORK_HOURS.end,
         deactivatedAt: null,
         createdAt: now,
         updatedAt: now,
@@ -318,6 +322,8 @@ export class LocalOnboardingRepository implements OnboardingRepository {
       displayName: `${firstName} ${lastName}`,
       jobTitle: input.jobTitle?.trim() || null,
       ...(department !== undefined ? { stakeholderGroup: department } : {}),
+      workHoursStart: input.workHoursStart || user.workHoursStart || DEFAULT_WORK_HOURS.start,
+      workHoursEnd: input.workHoursEnd || user.workHoursEnd || DEFAULT_WORK_HOURS.end,
       updatedAt: now,
     };
 

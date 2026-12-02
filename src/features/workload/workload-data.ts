@@ -1,5 +1,5 @@
 import type { AssetRates, EntityId, SizeScale, Team, TeamMember, User, WorkloadHistoryTask, WorkloadPerson, WorkloadTask, WorkspaceMember } from "@/domain";
-import { effortHours, hoursPerUnit, spanHours, weeklyHoursOf } from "@/domain";
+import { effortHours, hoursPerUnit, spanHours, weeklyWorkHours } from "@/domain";
 import { NO_TEAM, type DashboardFacts } from "@/features/dashboard/analytics";
 
 /**
@@ -94,7 +94,11 @@ export function workloadTeams<T extends Pick<Team, "archivedAt" | "system">>(tea
   return teams.filter((t) => !t.archivedAt && !t.system);
 }
 
-/** Everyone with a seat who isn't a guest, with their week and their teams (the built-in Admin team left out). */
+/**
+ * Everyone with a seat who isn't a guest, with their week and their teams (the
+ * built-in Admin team left out). Their week is five days of the work hours on
+ * their profile: their own setting, the same in every workspace.
+ */
 export function workloadPeopleFrom(members: readonly WorkspaceMember[], teamMembers: readonly TeamMember[], teams: readonly Team[], userById: (id: string) => User | undefined): WorkloadPerson[] {
   const teamIds = new Set(workloadTeams(teams).map((t) => t.id));
   const teamsOf = new Map<EntityId, EntityId[]>();
@@ -106,6 +110,6 @@ export function workloadPeopleFrom(members: readonly WorkspaceMember[], teamMemb
   }
   return members
     .filter((m) => m.status === "ACTIVE" && m.role !== "GUEST" && !userById(m.userId)?.deactivatedAt)
-    .map((m) => ({ id: m.userId, name: userById(m.userId)?.displayName ?? "Someone", weeklyHours: weeklyHoursOf(m), teamIds: teamsOf.get(m.userId) ?? [] }))
+    .map((m) => ({ id: m.userId, name: userById(m.userId)?.displayName ?? "Someone", weeklyHours: weeklyWorkHours(userById(m.userId)), teamIds: teamsOf.get(m.userId) ?? [] }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }

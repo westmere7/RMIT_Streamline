@@ -93,6 +93,9 @@ export interface CompleteOnboardingInput {
   jobTitle: string | null;
   /** One of the workspace's departments, or null for none. Left out, whatever was set stays. */
   department?: string | null;
+  /** When their day starts and ends ("09:00"), required on the form; left out, 9 to 5 unless already set. */
+  workHoursStart?: string | null;
+  workHoursEnd?: string | null;
 }
 
 /**

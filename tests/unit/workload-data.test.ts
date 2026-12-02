@@ -40,19 +40,20 @@ describe("tasks for the gauge", () => {
 });
 
 describe("people and teams for the gauge", () => {
-  it("counts active, non-guest seats with their week, and leaves the Admin team out of their teams", () => {
+  it("counts active, non-guest seats with the week their work hours make, and leaves the Admin team out of their teams", () => {
     const teams = [{ id: "t1", archivedAt: null }, { id: "t2", archivedAt: "2026-01-01" }, { id: "adm", archivedAt: null, system: "ADMIN" }] as unknown as Team[];
     const members = [
+      // A seat's own hours figure is no longer read: the person's work hours are.
       { userId: "ana", role: "MEMBER", status: "ACTIVE", weeklyHours: 20 },
       { userId: "ben", role: "ADMIN", status: "ACTIVE" },
       { userId: "gus", role: "GUEST", status: "ACTIVE" },
       { userId: "ivy", role: "MEMBER", status: "INVITED" },
     ] as unknown as WorkspaceMember[];
     const teamMembers = [{ teamId: "t1", userId: "ana" }, { teamId: "t2", userId: "ana" }, { teamId: "adm", userId: "ben" }] as unknown as TeamMember[];
-    const users = new Map([["ana", { displayName: "Ana" }], ["ben", { displayName: "Ben" }]] as Array<[string, User]>);
+    const users = new Map([["ana", { displayName: "Ana", workHoursStart: "08:30", workHoursEnd: "12:30" }], ["ben", { displayName: "Ben" }]] as Array<[string, User]>);
     expect(workloadPeopleFrom(members, teamMembers, teams, (id) => users.get(id))).toEqual([
-      { id: "ana", name: "Ana", weeklyHours: 20, teamIds: ["t1"] },
-      { id: "ben", name: "Ben", weeklyHours: 38, teamIds: [] },
+      { id: "ana", name: "Ana", weeklyHours: 20, teamIds: ["t1"] }, // 4 h a day
+      { id: "ben", name: "Ben", weeklyHours: 40, teamIds: [] }, // none set: 9am to 5pm
     ]);
     expect(workloadTeams(teams).map((t) => t.id)).toEqual(["t1"]);
   });

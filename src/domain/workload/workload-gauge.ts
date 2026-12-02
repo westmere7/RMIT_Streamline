@@ -115,7 +115,7 @@ export interface WorkloadTask {
 export interface WorkloadPerson {
   id: EntityId;
   name: string;
-  /** Hours a week on their seat (Members). */
+  /** Hours a week: five days of the work hours on their profile (weeklyWorkHours). */
   weeklyHours: number;
   teamIds: readonly EntityId[];
 }

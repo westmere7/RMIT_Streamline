@@ -18,7 +18,7 @@ import type {
   WorkspaceMember,
   WorkspaceRole,
 } from "@/domain";
-import { INTAKE_GROUP_NAME, MAX_WORKSPACE_DESCRIPTION, defaultSettingsFor, generateBookingKey, generateInvitationToken, invitationStatus, isSystemColumnType, roundToHalfHour, suggestTicketPrefix } from "@/domain";
+import { INTAKE_GROUP_NAME, MAX_WORKSPACE_DESCRIPTION, defaultSettingsFor, generateBookingKey, generateInvitationToken, invitationStatus, isSystemColumnType, roundToHalfHour, suggestTicketPrefix, workHoursProblem } from "@/domain";
 import type { InviteResult, Repositories } from "@/data/repositories";
 import { NotFoundError } from "@/data/repositories";
 import { slugify, uniqueSlug } from "@/lib/slug";
@@ -320,6 +320,10 @@ export class WorkspaceService {
 
   /** The invited person sets their password and details; their membership becomes ACTIVE. */
   async completeOnboarding(input: CompleteOnboardingInput): Promise<{ email: string; userId: EntityId; waiting?: boolean }> {
+    if (input.workHoursStart !== undefined || input.workHoursEnd !== undefined) {
+      const problem = workHoursProblem(input.workHoursStart, input.workHoursEnd);
+      if (problem) throw new Error(problem);
+    }
     return this.repos.onboarding.complete(input);
   }
 

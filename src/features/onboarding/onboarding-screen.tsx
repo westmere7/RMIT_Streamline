@@ -13,7 +13,7 @@ import { AuthShell } from "@/features/auth/components/auth-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { matchDepartment, PASSWORD_MIN_LENGTH, invitationStatusMessage, type InvitationPreview } from "@/domain";
+import { DEFAULT_WORK_HOURS, matchDepartment, PASSWORD_MIN_LENGTH, invitationStatusMessage, workHoursProblem, type InvitationPreview } from "@/domain";
 import { useAuth } from "@/features/auth/auth-context";
 import { useDataContext, useServices } from "@/features/data/data-context";
 import { AvatarCropDialog } from "@/features/profile/avatar-crop-dialog";
@@ -29,10 +29,16 @@ const schema = z
     lastName: z.string().trim().min(1, "Required").max(80),
     jobTitle: z.string().trim().max(120).optional(),
     department: z.string(),
+    workHoursStart: z.string(),
+    workHoursEnd: z.string(),
     password: z.string().min(PASSWORD_MIN_LENGTH, `At least ${PASSWORD_MIN_LENGTH} characters`).max(72, "At most 72 characters"),
     confirm: z.string(),
   })
-  .refine((v) => v.password === v.confirm, { message: "The two passwords do not match", path: ["confirm"] });
+  .refine((v) => v.password === v.confirm, { message: "The two passwords do not match", path: ["confirm"] })
+  .superRefine((v, ctx) => {
+    const problem = workHoursProblem(v.workHoursStart, v.workHoursEnd);
+    if (problem) ctx.addIssue({ code: "custom", message: problem, path: ["workHoursEnd"] });
+  });
 
 type FormValues = z.infer<typeof schema>;
 
@@ -129,7 +135,7 @@ function OnboardingForm({ token, invitation }: { token: string; invitation: Extr
   const presetDepartment = matchDepartment(invitation.departments, invitation.department);
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { firstName: invitation.firstName, lastName: invitation.lastName, jobTitle: invitation.jobTitle ?? "", department: presetDepartment === "invalid" ? "" : (presetDepartment ?? ""), password: "", confirm: "" },
+    defaultValues: { firstName: invitation.firstName, lastName: invitation.lastName, jobTitle: invitation.jobTitle ?? "", department: presetDepartment === "invalid" ? "" : (presetDepartment ?? ""), workHoursStart: DEFAULT_WORK_HOURS.start, workHoursEnd: DEFAULT_WORK_HOURS.end, password: "", confirm: "" },
   });
 
   React.useEffect(() => {
@@ -160,6 +166,8 @@ function OnboardingForm({ token, invitation }: { token: string; invitation: Extr
         lastName: values.lastName,
         jobTitle: values.jobTitle || null,
         department: values.department || null,
+        workHoursStart: values.workHoursStart,
+        workHoursEnd: values.workHoursEnd,
       });
 
       setPhase("signing-in");
@@ -293,6 +301,15 @@ function OnboardingForm({ token, invitation }: { token: string; invitation: Extr
               </option>
             ))}
           </select>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="ob-hours-start">Work hours from</Label>
+          <Input id="ob-hours-start" type="time" required {...form.register("workHoursStart")} aria-invalid={!!form.formState.errors.workHoursEnd} data-testid="onboarding-hours-start" />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="ob-hours-end">to</Label>
+          <Input id="ob-hours-end" type="time" required {...form.register("workHoursEnd")} aria-invalid={!!form.formState.errors.workHoursEnd} data-testid="onboarding-hours-end" />
+          {form.formState.errors.workHoursEnd && <p className="text-2xs text-destructive">{form.formState.errors.workHoursEnd.message}</p>}
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="ob-password">Password</Label>

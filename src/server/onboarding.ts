@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import {
   DEFAULT_STAKEHOLDER_GROUPS,
+  DEFAULT_WORK_HOURS,
   INVITATION_TTL_DAYS,
   PASSWORD_MIN_LENGTH,
   generateInvitationToken,
@@ -9,6 +10,7 @@ import {
   invitationStatusMessage,
   isPlausibleInvitationToken,
   matchDepartment,
+  workHoursProblem,
   type InvitationPreview,
   type WorkspaceInvitation,
 } from "@/domain";
@@ -63,6 +65,8 @@ export const completeSchema = z.object({
   lastName: z.string().trim().min(1, "Last name is required").max(80),
   jobTitle: z.string().trim().max(120).nullable().optional(),
   department: z.string().trim().max(60).nullable().optional(),
+  workHoursStart: z.string().trim().max(5).nullable().optional(),
+  workHoursEnd: z.string().trim().max(5).nullable().optional(),
 });
 
 type Admin = SupabaseClient;
@@ -191,7 +195,8 @@ export async function inviteMember(input: z.infer<typeof inviteSchema>, invitedB
     // handle_new_user() runs in the same transaction as the auth insert, so the profile exists now.
     const updated = await admin
       .from("profiles")
-      .update({ job_title: input.jobTitle?.trim() || null, stakeholder_group: department, timezone: DEFAULT_TIMEZONE, first_name: input.firstName, last_name: input.lastName, display_name: displayName })
+      // A new profile starts at 9 to 5; they set their own hours at onboarding.
+      .update({ job_title: input.jobTitle?.trim() || null, stakeholder_group: department, timezone: DEFAULT_TIMEZONE, first_name: input.firstName, last_name: input.lastName, display_name: displayName, work_hours_start: DEFAULT_WORK_HOURS.start, work_hours_end: DEFAULT_WORK_HOURS.end })
       .eq("id", created.data.user.id)
       .select(PROFILE_COLUMNS)
       .maybeSingle();
@@ -431,6 +436,13 @@ export async function completeOnboarding(token: string, input: z.infer<typeof co
   if (!resolved) throw new HttpError(410, invitationStatusMessage(preview.status));
   const { invitation, profile, member } = resolved;
   const displayName = `${input.firstName} ${input.lastName}`;
+  // Required on the form; a page from before they were asked sends none, and keeps what is set (or 9 to 5).
+  const workHours = {
+    start: input.workHoursStart || profile.work_hours_start || DEFAULT_WORK_HOURS.start,
+    end: input.workHoursEnd || profile.work_hours_end || DEFAULT_WORK_HOURS.end,
+  };
+  const hoursProblem = workHoursProblem(workHours.start, workHours.end);
+  if (hoursProblem) throw new HttpError(400, hoursProblem);
   // Checked before the password is set, so a bad pick changes nothing.
   const department = input.department === undefined ? undefined : await checkedDepartment(admin, invitation.workspaceId, input.department);
 
@@ -447,7 +459,7 @@ export async function completeOnboarding(token: string, input: z.infer<typeof co
   const now = new Date().toISOString();
   const updatedProfile = await admin
     .from("profiles")
-    .update({ first_name: input.firstName, last_name: input.lastName, display_name: displayName, job_title: input.jobTitle?.trim() || null, ...(department !== undefined ? { stakeholder_group: department } : {}) })
+    .update({ first_name: input.firstName, last_name: input.lastName, display_name: displayName, job_title: input.jobTitle?.trim() || null, work_hours_start: workHours.start, work_hours_end: workHours.end, ...(department !== undefined ? { stakeholder_group: department } : {}) })
     .eq("id", profile.id);
   if (updatedProfile.error) fail("profiles.update", updatedProfile.error);
 

@@ -1,5 +1,5 @@
 import type { Activity, Board, EntityId, ItemAsset, Team, User, WorkspaceMember } from "@/domain";
-import { assetCount } from "@/domain";
+import { assetCount, workHoursProblem } from "@/domain";
 import type { Repositories } from "@/data/repositories";
 import { NotFoundError } from "@/data/repositories";
 import { bucketDate, todayISO } from "@/lib/dates/dates";
@@ -141,6 +141,11 @@ export class ProfileService {
     _actorId?: EntityId,
   ): Promise<User> {
     const cleaned = { ...patch };
+    // Work hours come as a pair and both are required: capacity is worked out from them.
+    if (cleaned.workHoursStart !== undefined || cleaned.workHoursEnd !== undefined) {
+      const problem = workHoursProblem(cleaned.workHoursStart, cleaned.workHoursEnd);
+      if (problem) throw new Error(problem);
+    }
     if (cleaned.firstName !== undefined) cleaned.firstName = cleaned.firstName.trim();
     if (cleaned.lastName !== undefined) cleaned.lastName = cleaned.lastName.trim();
     if (cleaned.displayName !== undefined) {

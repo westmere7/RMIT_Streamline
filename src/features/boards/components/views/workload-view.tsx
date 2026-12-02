@@ -9,7 +9,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/h
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import type { User } from "@/domain";
-import { columnLabels, hasAnyRate, isStuckLabel, normaliseAssetRates, weeklyHoursOf } from "@/domain";
+import { columnLabels, hasAnyRate, isStuckLabel, normaliseAssetRates, weeklyWorkHours } from "@/domain";
 import { useBoardContext } from "@/features/boards/board-context";
 import { useViewSettings } from "@/features/boards/components/views/view-settings";
 import { Segmented, ViewBar, ViewEmpty, ViewSelect, ViewStat } from "@/features/boards/components/views/view-shell";
@@ -135,7 +135,8 @@ export function WorkloadView() {
   }, [byHours, items, assets.data, rates]);
   const unweighed = byHours ? items.filter((i) => (hoursByItem.get(i.id) ?? 0) === 0).length : 0;
 
-  const weeklyOf = React.useCallback((userId: string) => weeklyHoursOf(ws?.members.find((m) => m.userId === userId)), [ws?.members]);
+  // Five days of the work hours on their profile, as the workload gauge counts them.
+  const weeklyOf = React.useCallback((userId: string) => weeklyWorkHours(ws?.userById(userId)), [ws]);
 
   const rowFacts = React.useMemo<RowFacts[]>(() => {
     const today = toISODate(now);
@@ -393,7 +394,6 @@ function PersonRow({ facts, periods: periodList, ctx, measure, hoursByItem, kind
                   <span className="truncate text-[13px] font-medium" title={name}>
                     {name}
                   </span>
-                  {weekly !== null && <span className="shrink-0 text-2xs text-muted-foreground tabular">{weekly} h/wk</span>}
                 </p>
                 {user?.jobTitle && <p className="truncate text-2xs text-muted-foreground">{user.jobTitle}</p>}
                 <div className="mt-1 flex items-center gap-2">
@@ -426,12 +426,7 @@ function PersonRow({ facts, periods: periodList, ctx, measure, hoursByItem, kind
               {row.overdue > 0 && <Detail label="Overdue" value={row.overdue} tone="warn" />}
               {facts.undated > 0 && <Detail label="No dates" value={facts.undated} />}
               {row.done > 0 && <Detail label="Done, shown" value={row.done} />}
-              {byHours && weekly !== null && (
-                <>
-                  <Detail label={`Booked over ${periodList.length} ${kind}`} value={`${formatHours(facts.booked)} of ${formatHours(facts.available)}`} tone={facts.booked > facts.available ? "warn" : undefined} />
-                  <Detail label="Hours a week" value={weekly} />
-                </>
-              )}
+              {byHours && weekly !== null && <Detail label={`Booked over ${periodList.length} ${kind}`} value={`${formatHours(facts.booked)} of ${formatHours(facts.available)}`} tone={facts.booked > facts.available ? "warn" : undefined} />}
               {(byHours ? cells[peak]!.hours > 0 : cells[peak]!.itemIds.length > 0) && <Detail label="Busiest" value={`${periodList[peak]!.label}${byHours ? ` · ${formatHours(cells[peak]!.hours)}` : ` · ${cells[peak]!.itemIds.length}`}`} />}
               {nextItem && facts.next && <Detail label="Next due" value={<span className="inline-block max-w-40 truncate align-bottom" title={nextItem.name}>{`${formatShortDate(facts.next.due, now)} · ${nextItem.name}`}</span>} />}
             </dl>

@@ -1,0 +1,46 @@
+"use client";
+
+import * as React from "react";
+import { DynamicIcon } from "@/components/shared/dynamic-icon";
+import { formatHours, type Team } from "@/domain";
+import { colorClasses } from "@/lib/colors";
+import { cn } from "@/lib/utils";
+import { historyFor, useHistoryKind, useTeamWorkload } from "./hooks";
+import { workloadTeams } from "./workload-data";
+import { WorkloadGaugeCard } from "./workload-gauge-view";
+import { HistoryKindToggle } from "./workload-history-line";
+
+/**
+ * The team page's workload: the team's gauge, what makes it up and its history,
+ * the same figures as its card on the dashboard. Teams the gauge leaves out
+ * (archived, or the built-in Admin team) show nothing.
+ */
+export function TeamWorkload({ team, className }: { team: Team; className?: string }) {
+  if (workloadTeams([team]).length === 0) return null;
+  return <TeamWorkloadCard team={team} className={className} />;
+}
+
+function TeamWorkloadCard({ team, className }: { team: Team; className?: string }) {
+  const { gauge, inputs, failed } = useTeamWorkload(team.id);
+  const [kind, setKind] = useHistoryKind();
+  const points = React.useMemo(() => (inputs ? historyFor(inputs, { kind: "team", teamId: team.id }, kind) : []), [inputs, team.id, kind]);
+  if (failed) return null;
+  if (!gauge) return <div className={cn("h-72 animate-pulse rounded-2xl border border-border/70 bg-card", className)} data-testid="team-workload-loading" />;
+  const members = gauge.people.length;
+  return (
+    <WorkloadGaugeCard
+      gauge={gauge}
+      title="Current workload"
+      subtitle={`${members} ${members === 1 ? "member" : "members"} · ${formatHours(gauge.capacityHours)} available`}
+      icon={
+        <span className={cn("grid size-7 shrink-0 place-items-center rounded-lg", colorClasses(team.color).soft)}>
+          <DynamicIcon name={team.icon} className="size-4" />
+        </span>
+      }
+      history={{ points, kind, control: <HistoryKindToggle kind={kind} onChange={setKind} /> }}
+      wide
+      className={className}
+      testId="team-workload"
+    />
+  );
+}

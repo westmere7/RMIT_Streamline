@@ -23,6 +23,7 @@ import { useDocs } from "@/features/docs/hooks";
 import { useServices } from "@/features/data/data-context";
 import { CreateTeamDialog } from "@/features/teams/components/create-team-dialog";
 import { useWorkspace } from "@/features/workspace/workspace-context";
+import { TeamWorkload } from "@/features/workload/team-workload";
 import { colorClasses } from "@/lib/colors";
 import { boardAccessOf, canCreateBoard, canEditDocs, canEditTrackers, canManageTeam, canViewBoard } from "@/lib/permissions/permissions";
 import { queryKeys } from "@/lib/query/keys";
@@ -104,6 +105,8 @@ export function TeamPage() {
             </div>
           )}
         </header>
+
+        <TeamWorkload team={team} className="mb-8" />
 
         <div className="grid grid-cols-[minmax(0,1fr)] gap-8 md:grid-cols-[minmax(0,1fr)_300px]">
           <section>

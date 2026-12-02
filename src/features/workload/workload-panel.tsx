@@ -63,7 +63,7 @@ function CurrentWorkload({ facts, teamIds }: { facts: DashboardFacts; teamIds: s
       for (const person of inputs.people) {
         if (teamIds && !person.teamIds.some((id) => teamIds.includes(id))) continue;
         const gauge = gaugeFor(inputs, { kind: "person", userId: person.id });
-        out.push({ id: person.id, name: person.name, subtitle: `${formatHours(person.weeklyHours)} a week · ${formatHours(gauge.capacityHours)} available`, gauge, history: historyFor(inputs, { kind: "person", userId: person.id }, historyKind), avatar: person.id });
+        out.push({ id: person.id, name: person.name, subtitle: `${formatHours(gauge.capacityHours)} available`, gauge, history: historyFor(inputs, { kind: "person", userId: person.id }, historyKind), avatar: person.id });
       }
     }
     return out.sort((a, b) => (b.gauge.fill ?? -1) - (a.gauge.fill ?? -1) || a.name.localeCompare(b.name));

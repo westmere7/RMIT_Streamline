@@ -341,14 +341,14 @@ export function WorkloadDetailDialog({ gauge, focus, onFocus, title }: { gauge: 
           {onPeople ? (
             <ul data-testid="workload-people-table">
               {gauge.people.map((p) => {
-                const facts = [`${formatHours(p.person.weeklyHours)} a week`];
+                const facts: string[] = [];
                 if (p.share !== 1) facts.push(`shared with ${Math.round(1 / p.share) - 1} other ${Math.round(1 / p.share) - 1 === 1 ? "team" : "teams"}`);
                 if (p.daysAway > 0) facts.push(`${Math.round(p.daysAway * 10) / 10} d off (−${formatHours(p.away)})`);
                 return (
                   <li key={p.person.id} className="flex items-center gap-4 border-b border-border/40 px-6 py-3" data-testid="workload-person-line">
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium">{p.person.name}</p>
-                      <p className="truncate text-xs text-muted-foreground">{facts.join(" · ")}</p>
+                      {facts.length > 0 && <p className="truncate text-xs text-muted-foreground">{facts.join(" · ")}</p>}
                     </div>
                     <span className="text-sm font-semibold whitespace-nowrap tabular-nums">{formatHours(p.hours)}</span>
                   </li>

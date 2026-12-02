@@ -39,6 +39,44 @@ export function formatClock(value: string): string {
   return `${shown}:${match[2]}${suffix}`;
 }
 
+/** The day someone works when their profile doesn't say: 9am to 5pm. */
+export const DEFAULT_WORK_HOURS = { start: "09:00", end: "17:00" } as const;
+
+/** Minutes past midnight for "09:00" / "17:30"; null for anything else. */
+function clockMinutes(value: string | null | undefined): number | null {
+  const match = /^(\d{1,2}):(\d{2})$/.exec((value ?? "").trim());
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  return hours <= 23 && minutes <= 59 ? hours * 60 + minutes : null;
+}
+
+/**
+ * Hours in someone's working day: the whole span of their work hours, a
+ * person's own setting and the same in every workspace. With no work hours,
+ * or ones that don't make a day (a finish at or before the start), 9am to 5pm.
+ */
+export function dailyWorkHours(user: Pick<User, "workHoursStart" | "workHoursEnd"> | null | undefined): number {
+  const start = clockMinutes(user?.workHoursStart);
+  const end = clockMinutes(user?.workHoursEnd);
+  if (start !== null && end !== null && end > start) return (end - start) / 60;
+  return (clockMinutes(DEFAULT_WORK_HOURS.end)! - clockMinutes(DEFAULT_WORK_HOURS.start)!) / 60;
+}
+
+/** Why a pair of work hours can't be saved, or null. Both are required: capacity is worked out from them. */
+export function workHoursProblem(start: string | null | undefined, end: string | null | undefined): string | null {
+  const from = clockMinutes(start);
+  const to = clockMinutes(end);
+  if (from === null || to === null) return "Enter when your day starts and ends.";
+  if (to <= from) return "The day has to end after it starts.";
+  return null;
+}
+
+/** Their working week: five working days of their work hours. What capacity is worked out from. */
+export function weeklyWorkHours(user: Pick<User, "workHoursStart" | "workHoursEnd"> | null | undefined): number {
+  return dailyWorkHours(user) * 5;
+}
+
 export type UserInput = Omit<User, "id" | "createdAt" | "updatedAt" | "deactivatedAt">;
 
 export function userInitials(user: Pick<User, "firstName" | "lastName" | "displayName">): string {

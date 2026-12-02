@@ -18,6 +18,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.196.0",
+    date: "2026-12-02",
+    title: "Capacity from work hours, and a team gauge",
+    changes: [
+      "Each person's capacity now comes from the work hours on their profile (a day is the whole span, five days a week), the same in every workspace; with none set, 9 to 5.",
+      "Work hours are required when joining and when editing a profile; new profiles start at 9 to 5.",
+      "The Hours column on Members is gone, and the hours figure isn't shown anywhere: it is only worked out.",
+      "Team pages show the team's workload gauge, with what makes it up and its history: the same figures as its card on the dashboard.",
+    ],
+  },
+  {
     version: "0.195.2",
     date: "2026-12-02",
     title: "A calmer workload list",

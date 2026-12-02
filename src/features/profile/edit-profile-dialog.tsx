@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { User } from "@/domain";
+import { DEFAULT_WORK_HOURS, workHoursProblem } from "@/domain";
 import { ChangePasswordDialog } from "@/features/auth/components/change-password-dialog";
 import { AvatarCropDialog } from "@/features/profile/avatar-crop-dialog";
 import { useProfileMutations } from "@/features/profile/hooks";
@@ -55,15 +56,18 @@ function ProfileForm({ user, canChangeEmail, onClose }: { user: User; canChangeE
     jobTitle: user.jobTitle ?? "",
     timezone: user.timezone,
     stakeholderGroup: user.stakeholderGroup ?? "",
-    workHoursStart: user.workHoursStart ?? "",
-    workHoursEnd: user.workHoursEnd ?? "",
+    // Required: capacity is worked out from them. Nobody's set yet starts at 9 to 5.
+    workHoursStart: user.workHoursStart || DEFAULT_WORK_HOURS.start,
+    workHoursEnd: user.workHoursEnd || DEFAULT_WORK_HOURS.end,
   });
+  const hoursProblem = workHoursProblem(form.workHoursStart, form.workHoursEnd);
 
   const zones = TIMEZONES.includes(user.timezone) ? TIMEZONES : [user.timezone, ...TIMEZONES];
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (hoursProblem) return;
     // The email first: it can be refused (the address is taken), and then nothing else changes either.
     if (emailChanged) {
       try {
@@ -80,8 +84,8 @@ function ProfileForm({ user, canChangeEmail, onClose }: { user: User; canChangeE
         jobTitle: form.jobTitle,
         timezone: form.timezone,
         stakeholderGroup: form.stakeholderGroup || null,
-        workHoursStart: form.workHoursStart || null,
-        workHoursEnd: form.workHoursEnd || null,
+        workHoursStart: form.workHoursStart,
+        workHoursEnd: form.workHoursEnd,
       },
       { onSuccess: onClose },
     );
@@ -173,12 +177,17 @@ function ProfileForm({ user, canChangeEmail, onClose }: { user: User; canChangeE
         {/* Read in their own timezone, so it says when to expect an answer. */}
         <div className="space-y-1.5">
           <Label htmlFor="workHoursStart">Work hours from</Label>
-          <Input id="workHoursStart" type="time" value={form.workHoursStart} onChange={(e) => set({ workHoursStart: e.target.value })} data-testid="profile-hours-start" />
+          <Input id="workHoursStart" type="time" required value={form.workHoursStart} onChange={(e) => set({ workHoursStart: e.target.value })} aria-invalid={!!hoursProblem} data-testid="profile-hours-start" />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="workHoursEnd">to</Label>
-          <Input id="workHoursEnd" type="time" value={form.workHoursEnd} onChange={(e) => set({ workHoursEnd: e.target.value })} data-testid="profile-hours-end" />
+          <Input id="workHoursEnd" type="time" required value={form.workHoursEnd} onChange={(e) => set({ workHoursEnd: e.target.value })} aria-invalid={!!hoursProblem} data-testid="profile-hours-end" />
         </div>
+        {hoursProblem && (
+          <p className="-mt-2 text-2xs text-destructive sm:col-span-2" role="alert" data-testid="profile-hours-problem">
+            {hoursProblem}
+          </p>
+        )}
 
         {canChangeEmail ? (
           <div className="space-y-1.5 sm:col-span-2">
@@ -208,7 +217,7 @@ function ProfileForm({ user, canChangeEmail, onClose }: { user: User; canChangeE
         <Button type="button" variant="outline" onClick={onClose}>
           Cancel
         </Button>
-        <Button type="submit" disabled={!form.displayName.trim() || save.isPending || changeEmail.isPending} data-testid="profile-save">
+        <Button type="submit" disabled={!form.displayName.trim() || !!hoursProblem || save.isPending || changeEmail.isPending} data-testid="profile-save">
           {save.isPending || changeEmail.isPending ? <Loader2 className="animate-spin" /> : null} Save changes
         </Button>
       </DialogFooter>

@@ -104,7 +104,7 @@ export function usePersonWorkload(userId: EntityId, { enabled = true }: { enable
   const snapshot = useQuery({
     // Under the dashboard's key, so whatever refreshes the dashboard refreshes this too.
     queryKey: [...queryKeys.dashboard(ws.workspace.id), "person", userId, viewer.userId],
-    queryFn: () => services.dashboard.loadForViewer({ workspaceId: ws.workspace.id, workspaceSlug: ws.workspace.slug, viewer, person: userId }),
+    queryFn: () => services.dashboard.loadForViewer({ workspaceId: ws.workspace.id, workspaceSlug: ws.workspace.slug, viewer, focus: { person: userId } }),
     staleTime: PERSON_STALE_MS,
     refetchOnWindowFocus: false,
     enabled,
@@ -113,4 +113,25 @@ export function usePersonWorkload(userId: EntityId, { enabled = true }: { enable
   const inputs = useWorkloadInputs(facts);
   const gauge = React.useMemo(() => (inputs ? gaugeFor(inputs, { kind: "person", userId }) : null), [inputs, userId]);
   return { gauge, inputs, loading: enabled && !gauge && !snapshot.isError, failed: snapshot.isError };
+}
+
+/**
+ * One team's gauge, from a read of that team's boards only (with the copies
+ * linked to their tasks), so the team page can afford it; the same figures as
+ * the team's card on the dashboard.
+ */
+export function useTeamWorkload(teamId: EntityId): { gauge: WorkloadGauge | null; inputs: WorkloadInputs | null; loading: boolean; failed: boolean } {
+  const ws = useWorkspace();
+  const services = useServices();
+  const viewer = ws.permissions;
+  const snapshot = useQuery({
+    queryKey: [...queryKeys.dashboard(ws.workspace.id), "team", teamId, viewer.userId],
+    queryFn: () => services.dashboard.loadForViewer({ workspaceId: ws.workspace.id, workspaceSlug: ws.workspace.slug, viewer, focus: { team: teamId } }),
+    staleTime: PERSON_STALE_MS,
+    refetchOnWindowFocus: false,
+  });
+  const facts = React.useMemo(() => (snapshot.data ? buildFacts(snapshot.data) : null), [snapshot.data]);
+  const inputs = useWorkloadInputs(facts);
+  const gauge = React.useMemo(() => (inputs ? gaugeFor(inputs, { kind: "team", teamId }) : null), [inputs, teamId]);
+  return { gauge, inputs, loading: !gauge && !snapshot.isError, failed: snapshot.isError };
 }

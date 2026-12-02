@@ -1,6 +1,6 @@
 import type { DashboardShareGate, DashboardSnapshot, PublicDashboardResponse } from "@/domain";
 import { callApi } from "./api-call";
-import type { PublicDashboardTransport } from "@/services/dashboard-service";
+import type { PublicDashboardTransport, SnapshotFocus } from "@/services/dashboard-service";
 import { ShareAccessError, type ShareFailure } from "@/services/board-share-service";
 
 /**
@@ -19,8 +19,8 @@ export class HttpDashboardTransport implements PublicDashboardTransport {
   }
 
   /** The workspace's own dashboard, every board counted, for the signed-in member. */
-  async loadWorkspace(workspaceSlug: string, person: string | null = null): Promise<DashboardSnapshot> {
-    const query = person ? `?person=${encodeURIComponent(person)}` : "";
+  async loadWorkspace(workspaceSlug: string, focus: SnapshotFocus = null): Promise<DashboardSnapshot> {
+    const query = !focus ? "" : "person" in focus ? `?person=${encodeURIComponent(focus.person)}` : `?team=${encodeURIComponent(focus.team)}`;
     return callApi<DashboardSnapshot>(`/api/workspace-dashboard/${encodeURIComponent(workspaceSlug)}${query}`, { method: "GET" }, { auth: "required" });
   }
 }

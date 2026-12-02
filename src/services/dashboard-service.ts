@@ -26,11 +26,14 @@ export interface PublicDashboardTransport {
   load(token: string, password: string | null, revision: string | null): Promise<PublicDashboardResponse>;
   /**
    * The workspace's own dashboard for the signed-in reader, counted over every
-   * board (src/server/workspace-dashboard.ts); with `person`, only that
-   * person's tasks (the workload gauge on a profile).
+   * board (src/server/workspace-dashboard.ts); with a focus, only that
+   * person's or that team's tasks (the workload gauge on a profile or a team page).
    */
-  loadWorkspace(workspaceSlug: string, person?: EntityId | null): Promise<DashboardSnapshot>;
+  loadWorkspace(workspaceSlug: string, focus?: SnapshotFocus): Promise<DashboardSnapshot>;
 }
+
+/** A read cut down to one person's tasks or one team's, or null for the whole workspace. */
+export type SnapshotFocus = { person: EntityId } | { team: EntityId } | null;
 
 /**
  * The workspace dashboard: the read every chart is built from, and the public
@@ -58,9 +61,9 @@ export class DashboardService {
    * viewerDashboardSnapshot). With Supabase the reader's session cannot see
    * those boards, so the server reads them with the service role.
    */
-  async loadForViewer(input: { workspaceId: EntityId; workspaceSlug: string; viewer: PermissionContext; person?: EntityId | null }): Promise<DashboardSnapshot> {
-    if (this.transport) return this.transport.loadWorkspace(input.workspaceSlug, input.person ?? null);
-    return loadViewerDashboard(this.repos, input.workspaceId, input.viewer, input.person ?? null);
+  async loadForViewer(input: { workspaceId: EntityId; workspaceSlug: string; viewer: PermissionContext; focus?: SnapshotFocus }): Promise<DashboardSnapshot> {
+    if (this.transport) return this.transport.loadWorkspace(input.workspaceSlug, input.focus ?? null);
+    return loadViewerDashboard(this.repos, input.workspaceId, input.viewer, input.focus ?? null);
   }
 
   /** The workspace's link, or null when it has never been shared. */
@@ -136,9 +139,14 @@ export class DashboardService {
 }
 
 /** Every board read, then trimmed for the reader. Where the server does the same, it passes a context built from the database. */
-export async function loadViewerDashboard(repos: Repositories, workspaceId: EntityId, viewer: PermissionContext, person: EntityId | null = null): Promise<DashboardSnapshot> {
+export async function loadViewerDashboard(repos: Repositories, workspaceId: EntityId, viewer: PermissionContext, focus: SnapshotFocus = null): Promise<DashboardSnapshot> {
   const boards = await repos.boards.listByWorkspace(workspaceId);
-  const snapshot = person ? await loadPersonDashboardSnapshot(repos, workspaceId, boards, person) : await loadDashboardSnapshot(repos, workspaceId, boards);
+  const snapshot =
+    focus && "person" in focus
+      ? await loadPersonDashboardSnapshot(repos, workspaceId, boards, focus.person)
+      : focus && "team" in focus
+        ? await loadTeamDashboardSnapshot(repos, workspaceId, boards, focus.team)
+        : await loadDashboardSnapshot(repos, workspaceId, boards);
   return viewerDashboardSnapshot(snapshot, new Set(snapshot.boards.filter((board) => canViewBoard(viewer, board)).map((board) => board.id)));
 }
 
@@ -210,17 +218,32 @@ export async function loadDashboardSnapshot(repos: Repositories, workspaceId: En
  */
 export async function loadPersonDashboardSnapshot(repos: Repositories, workspaceId: EntityId, boards: Board[], userId: EntityId): Promise<DashboardSnapshot> {
   const active = boards.filter((b) => b.workspaceId === workspaceId && b.archivedAt === null && b.system !== "APP_DEVELOPMENT");
-  const [workspace, teams, named] = await Promise.all([
-    repos.workspaces.getById(workspaceId),
-    repos.teams.listByWorkspace(workspaceId),
-    active.length ? repos.items.listValuesNamingUser(active.map((b) => b.id), userId, { direct: true }) : Promise.resolve([]),
-  ]);
+  const named = active.length ? await repos.items.listValuesNamingUser(active.map((b) => b.id), userId, { direct: true }) : [];
+  return loadItemsDashboardSnapshot(repos, workspaceId, active, named.map((v) => v.itemId));
+}
+
+/**
+ * The snapshot cut down to one team's boards: every task on them, read the same
+ * way as the whole one, so the team page's workload gauge matches the
+ * dashboard's card for that team.
+ */
+export async function loadTeamDashboardSnapshot(repos: Repositories, workspaceId: EntityId, boards: Board[], teamId: EntityId): Promise<DashboardSnapshot> {
+  const active = boards.filter((b) => b.workspaceId === workspaceId && b.archivedAt === null && b.system !== "APP_DEVELOPMENT");
+  const theirs = active.filter((b) => b.teamId === teamId);
+  const items = (await Promise.all(theirs.map((b) => repos.items.listByBoard(b.id, { includeArchived: true })))).flat();
+  return loadItemsDashboardSnapshot(repos, workspaceId, active, items.map((i) => i.id));
+}
+
+/**
+ * These items, and every copy linked to one, with their cells, deliverables
+ * and boards: the whole read folds a linked set into one task (its earliest
+ * live team copy, with every copy's deliverables and people), and a cut-down
+ * read has to fold it the same way to give the same figures.
+ */
+async function loadItemsDashboardSnapshot(repos: Repositories, workspaceId: EntityId, active: Board[], seed: EntityId[]): Promise<DashboardSnapshot> {
+  const [workspace, teams, allLinks] = await Promise.all([repos.workspaces.getById(workspaceId), repos.teams.listByWorkspace(workspaceId), seed.length ? repos.links.listByWorkspace(workspaceId) : Promise.resolve([])]);
   if (!workspace) throw new NotFoundError("Workspace", workspaceId);
-  // Their tasks, and every copy linked to one: the whole read folds a linked set
-  // into one task (its earliest team copy, with every copy's deliverables and
-  // people), and this read has to fold it the same way to give the same figures.
-  const allLinks = named.length ? await repos.links.listByWorkspace(workspaceId) : [];
-  const itemIds = linkedClosure(new Set(named.map((v) => v.itemId)), allLinks);
+  const itemIds = linkedClosure(new Set(seed), allLinks);
   const [items, values, assets] = itemIds.length
     ? await Promise.all([repos.items.listByIds(itemIds), repos.items.listValuesByItems(itemIds), repos.itemAssets.listByItems(itemIds)])
     : [[], [], []];
