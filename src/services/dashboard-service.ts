@@ -6,6 +6,7 @@ import { hashPassword, newSalt, verifyPassword } from "@/lib/auth/password-hash"
 import { todayISO } from "@/lib/dates/dates";
 import { buildPermissionContext, canViewBoard, type PermissionContext } from "@/lib/permissions/permissions";
 import { ShareAccessError } from "./board-share-service";
+import { workloadOnly } from "./workload-snapshot";
 
 /** What the Share dialog sends back. An absent field is left as it is. */
 export interface DashboardShareSettings {
@@ -262,7 +263,8 @@ async function loadItemsDashboardSnapshot(repos: Repositories, workspaceId: Enti
   const perBoard = await Promise.all(touched.map(async (board) => ({ groups: await repos.boards.listGroups(board.id), columns: await repos.boards.listColumns(board.id) })));
   const ids = new Set(mine.map((i) => i.id));
   const links = allLinks.filter((l) => ids.has(l.itemAId) && ids.has(l.itemBId));
-  return {
+  // Read only for the workload: what it doesn't read stays on the server (workloadOnly).
+  return workloadOnly({
     workspace: { id: workspace.id, name: workspace.name, slug: workspace.slug, assetRates: workspace.assetRates ?? null, workTypes: workspace.workTypes ?? null },
     teams: teams.filter((t) => t.archivedAt === null),
     departments: [],
@@ -276,7 +278,7 @@ async function loadItemsDashboardSnapshot(repos: Repositories, workspaceId: Enti
     statusChanges: [],
     users: [],
     generatedAt: new Date().toISOString(),
-  };
+  }, todayISO());
 }
 
 /** These items and every item linked to them, directly or through another. */

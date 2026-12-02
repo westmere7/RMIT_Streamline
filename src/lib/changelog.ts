@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.198.2",
+    date: "2026-12-02",
+    title: "Lighter workload reads",
+    changes: [
+      "Team pages, profiles and hover cards load their workload with about half the data: only what the gauge and its history use. Same figures.",
+    ],
+  },
+  {
     version: "0.198.1",
     date: "2026-12-02",
     title: "The workload list as a table",

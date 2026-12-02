@@ -176,10 +176,18 @@ test.describe("sheet ↔ Assets tab", () => {
     await check();
     expect((await tabLines(task)).some((l) => l.group?.toUpperCase() === "E2E PHASE")).toBe(true);
 
+    // A row with values made a sheet header asks first; Leave as is keeps its cells, as before.
+    const keepCells = async () => {
+      const ask = page.getByRole("alertdialog").filter({ hasText: /into (a )?sheet headers?\?/ });
+      if (await ask.waitFor({ state: "visible", timeout: 3_000 }).then(() => true, () => false)) await ask.getByRole("button", { name: "Leave as is" }).click();
+      await expect(ask).toBeHidden();
+    };
+
     // C7: a data row made a subheading: its line goes, the rows below keep their group.
     await cell(page, r, format).click();
     await page.getByTestId("row-type-button").click();
     await page.getByTestId("row-type-subsection").click();
+    await keepCells();
     await check();
 
     // C8: the second heading made a subheading: its rows join the group above.
@@ -188,6 +196,7 @@ test.describe("sheet ↔ Assets tab", () => {
     await second.click();
     await page.getByTestId("row-type-button").click();
     await page.getByTestId("row-type-subsection").click();
+    await keepCells();
     await check();
     expect((await tabLines(task)).some((l) => l.group?.toUpperCase() === secondName.toUpperCase())).toBe(false);
 
