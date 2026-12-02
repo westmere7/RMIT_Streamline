@@ -58,7 +58,7 @@ test.describe("current workload", () => {
     await card.getByTestId("workload-arc").click();
     const dialog = page.getByTestId("workload-detail");
     await expect(dialog).toBeVisible();
-    const title = await dialog.getByRole("heading").innerText();
+    const title = await dialog.getByTestId("workload-detail-hours").innerText();
     const [load, capacity] = [...title.matchAll(/([\d,.]+) h/g)].map((m) => Number(m[1]!.replace(/,/g, "")));
     expect(hours(await dialog.getByTestId("workload-task-total").innerText())).toBeCloseTo(load!, 0);
     // The people: their hours add up to the capacity.

@@ -18,6 +18,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.195.2",
+    date: "2026-12-02",
+    title: "A calmer workload list",
+    changes: [
+      "The list behind a workload card is grouped (Overdue, In progress, Scheduled, not counted) with a subtotal each, one line of detail per task and the working shown small under its hours.",
+      "Tasks and People are one switch; opening from a row shows just that group, with Show all beside it.",
+    ],
+  },
+  {
     version: "0.195.1",
     date: "2026-12-02",
     title: "Profile tasks match the gauge",
