@@ -1,7 +1,7 @@
 "use client";
 
 import type { DataProviderKind } from "@/lib/config";
-import { encodeCanvas, type EncodedImage } from "@/lib/image-encode";
+import { encodeCanvas, encodeCanvasAsJpeg, uploadWithFallback, type EncodedImage } from "@/lib/image-encode";
 import { getSupabaseClient } from "@/lib/supabase/client";
 
 /** Avatars are square and small; anything larger is wasted bytes at every size we render. */
@@ -22,6 +22,14 @@ export class AvatarError extends Error {}
  * ever leaves the machine.
  */
 export async function toAvatarImage(file: File): Promise<EncodedImage> {
+  const canvas = await toAvatarCanvas(file);
+  const encoded = await encodeCanvas(canvas, WEBP_QUALITY);
+  if (!encoded) throw new AvatarError("Your browser could not encode the image.");
+  return encoded;
+}
+
+/** The picked image as a square, at most 256px a side, ready to encode. */
+async function toAvatarCanvas(file: File): Promise<HTMLCanvasElement> {
   if (!file.type.startsWith("image/")) throw new AvatarError("That file is not an image.");
   if (file.size > MAX_SOURCE_BYTES) throw new AvatarError("Images must be under 10MB.");
 
@@ -40,10 +48,7 @@ export async function toAvatarImage(file: File): Promise<EncodedImage> {
     // Centre crop, so portraits and landscapes both end up square.
     context.imageSmoothingQuality = "high";
     context.drawImage(bitmap, (bitmap.width - edge) / 2, (bitmap.height - edge) / 2, edge, edge, 0, 0, size, size);
-
-    const encoded = await encodeCanvas(canvas, WEBP_QUALITY);
-    if (!encoded) throw new AvatarError("Your browser could not encode the image.");
-    return encoded;
+    return canvas;
   } finally {
     bitmap.close();
   }
@@ -57,26 +62,35 @@ export async function toAvatarImage(file: File): Promise<EncodedImage> {
  * so the image is inlined as a data URL in IndexedDB — small enough because it
  * has already been resized and re-encoded.
  */
-export async function uploadAvatar(provider: DataProviderKind, userId: string, file: File): Promise<{ url: string; bytes: number }> {
-  const image = await toAvatarImage(file);
+export async function uploadAvatar(provider: DataProviderKind, userId: string, file: File): Promise<{ url: string; bytes: number; type: EncodedImage["type"] }> {
+  const canvas = await toAvatarCanvas(file);
+  const first = await encodeCanvas(canvas, WEBP_QUALITY);
+  if (!first) throw new AvatarError("Your browser could not encode the image.");
 
   if (provider !== "supabase") {
-    return { url: await blobToDataUrl(image.blob), bytes: image.blob.size };
+    return { url: await blobToDataUrl(first.blob), bytes: first.blob.size, type: first.type };
   }
 
-  const path = `${userId}/avatar.${image.extension}`;
   const storage = getSupabaseClient().storage.from(AVATAR_BUCKET);
-  const { error } = await storage.upload(path, image.blob, { contentType: image.type, upsert: true, cacheControl: "3600" });
+  // A WebP that cannot get through goes again as a JPEG (uploadWithFallback).
+  const { image, error } = await uploadWithFallback(
+    first,
+    () => encodeCanvasAsJpeg(canvas, WEBP_QUALITY),
+    (next) => storage.upload(`${userId}/avatar.${next.extension}`, next.blob, { contentType: next.type, upsert: true, cacheControl: "3600" }),
+  );
+  const path = `${userId}/avatar.${image.extension}`;
   if (error) {
     throw new AvatarError(
       /bucket/i.test(error.message)
         ? "The avatars bucket is missing — create it in Supabase → Storage, then try again."
-        : `Upload failed: ${error.message}`,
+        : error.name === "NetworkFailure"
+          ? error.message
+          : `Upload failed: ${error.message}`,
     );
   }
   const { data } = storage.getPublicUrl(path);
   // The path never changes, so bust the CDN cache when the image does.
-  return { url: `${data.publicUrl}?v=${Date.now()}`, bytes: image.blob.size };
+  return { url: `${data.publicUrl}?v=${Date.now()}`, bytes: image.blob.size, type: image.type };
 }
 
 function blobToDataUrl(blob: Blob): Promise<string> {

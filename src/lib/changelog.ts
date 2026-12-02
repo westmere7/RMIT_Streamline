@@ -18,6 +18,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.193.3",
+    date: "2026-12-02",
+    title: "Photos that get through",
+    changes: [
+      "If a profile photo or task cover doesn't reach the server (seen in Firefox with some pictures), it's sent again as a JPEG. If that fails too, the message says the upload couldn't reach the server instead of showing the browser's error.",
+      "The note after a new photo says whether it was stored as WebP or JPEG.",
+    ],
+  },
+  {
     version: "0.193.2",
     date: "2026-12-02",
     title: "Fresh pictures in the guide",

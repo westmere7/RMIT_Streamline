@@ -107,11 +107,11 @@ export function useProfileMutations(userId: string) {
   /** Converts to WebP, stores it, then points the profile at the new file. */
   const changeAvatar = useMutation({
     mutationFn: async (file: File) => {
-      const { url, bytes } = await uploadAvatar(providerKind, userId, file);
+      const { url, bytes, type } = await uploadAvatar(providerKind, userId, file);
       await services.profiles.updateProfile(userId, { avatarUrl: url }, ws.currentUser.id);
-      return bytes;
+      return { bytes, type };
     },
-    onSuccess: (bytes) => toast.success("Avatar updated", { description: `Stored as WebP, ${Math.max(1, Math.round(bytes / 1024))}KB` }),
+    onSuccess: ({ bytes, type }) => toast.success("Avatar updated", { description: `Stored as ${type === "image/jpeg" ? "JPEG" : "WebP"}, ${Math.max(1, Math.round(bytes / 1024))}KB` }),
     onError: (error) => toast.error("Could not update the avatar", { description: error instanceof Error ? error.message : undefined }),
     onSettled: settle,
   });

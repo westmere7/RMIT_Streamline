@@ -1,7 +1,7 @@
 "use client";
 
 import type { DataProviderKind } from "@/lib/config";
-import { encodeCanvas, type EncodedImage } from "@/lib/image-encode";
+import { encodeCanvas, encodeCanvasAsJpeg, uploadWithFallback, type EncodedImage } from "@/lib/image-encode";
 import { getSupabaseClient } from "@/lib/supabase/client";
 
 /** Covers are shown at card and panel width; 1600px keeps them crisp on any screen without wasting bytes. */
@@ -20,6 +20,14 @@ export class CoverError extends Error {}
  * Everything happens on the client before upload.
  */
 export async function toCoverImage(file: File): Promise<EncodedImage> {
+  const canvas = await toCoverCanvas(file);
+  const encoded = await encodeCanvas(canvas, WEBP_QUALITY);
+  if (!encoded) throw new CoverError("Your browser could not encode the image.");
+  return encoded;
+}
+
+/** The picked image scaled to at most 1600px on its longer edge, ready to encode. */
+async function toCoverCanvas(file: File): Promise<HTMLCanvasElement> {
   if (!file.type.startsWith("image/")) throw new CoverError("That file is not an image.");
   if (file.size > MAX_COVER_SOURCE_BYTES) throw new CoverError("Cover images must be under 3MB.");
 
@@ -35,9 +43,7 @@ export async function toCoverImage(file: File): Promise<EncodedImage> {
     if (!context) throw new CoverError("Your browser could not process the image.");
     context.imageSmoothingQuality = "high";
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const encoded = await encodeCanvas(canvas, WEBP_QUALITY);
-    if (!encoded) throw new CoverError("Your browser could not encode the image.");
-    return encoded;
+    return canvas;
   } finally {
     bitmap.close();
   }
@@ -49,14 +55,21 @@ export async function toCoverImage(file: File): Promise<EncodedImage> {
  * anyone who can edit the item); local mode inlines it as a data URL.
  */
 export async function uploadCover(provider: DataProviderKind, itemId: string, file: File): Promise<{ url: string; bytes: number }> {
-  const image = await toCoverImage(file);
-  if (provider !== "supabase") return { url: await blobToDataUrl(image.blob), bytes: image.blob.size };
+  const canvas = await toCoverCanvas(file);
+  const first = await encodeCanvas(canvas, WEBP_QUALITY);
+  if (!first) throw new CoverError("Your browser could not encode the image.");
+  if (provider !== "supabase") return { url: await blobToDataUrl(first.blob), bytes: first.blob.size };
 
-  const path = `${itemId}/cover.${image.extension}`;
   const storage = getSupabaseClient().storage.from(COVER_BUCKET);
-  const { error } = await storage.upload(path, image.blob, { contentType: image.type, upsert: true, cacheControl: "3600" });
+  // A WebP that cannot get through goes again as a JPEG (uploadWithFallback).
+  const { image, error } = await uploadWithFallback(
+    first,
+    () => encodeCanvasAsJpeg(canvas, WEBP_QUALITY),
+    (next) => storage.upload(`${itemId}/cover.${next.extension}`, next.blob, { contentType: next.type, upsert: true, cacheControl: "3600" }),
+  );
+  const path = `${itemId}/cover.${image.extension}`;
   if (error) {
-    throw new CoverError(/bucket/i.test(error.message) ? "The item-covers bucket is missing — run the database migrations or create it in Supabase → Storage." : `Upload failed: ${error.message}`);
+    throw new CoverError(/bucket/i.test(error.message) ? "The item-covers bucket is missing — run the database migrations or create it in Supabase → Storage." : error.name === "NetworkFailure" ? error.message : `Upload failed: ${error.message}`);
   }
   const { data } = storage.getPublicUrl(path);
   return { url: `${data.publicUrl}?v=${Date.now()}`, bytes: image.blob.size };
