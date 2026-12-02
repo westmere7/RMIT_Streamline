@@ -13,6 +13,7 @@ export * from "./board/column";
 export * from "./board/column-role";
 export * from "./board/pic-guard";
 export * from "./board/date-sync";
+export * from "./board/deadline";
 export * from "./board/date-time-format";
 export * from "./board/countdown";
 export * from "./board/progress";

@@ -9,7 +9,7 @@ import { useCallback, useMemo, useRef, useEffect } from "react";
 import { toast } from "sonner";
 import { celebrate } from "@/components/shared/confetti";
 import type { ArchiveLinkPolicy, BoardColumn, BoardGroup, ColumnRole, ColumnSettings, ColumnType, ColumnValue, Item, ItemColumnValue, TagOption } from "@/domain";
-import { defaultSettingsFor, DEFAULT_COLUMN_WIDTHS, isSystemColumnType, pinIntakeFirst, intakeGroupOf, dateTrio, planDateSync, readDateState, trioPart, resolveColumnRoles, statusLabelRole } from "@/domain";
+import { defaultSettingsFor, DEFAULT_COLUMN_WIDTHS, isSystemColumnType, pinIntakeFirst, intakeGroupOf, dateTrio, earlierDeadlineOf, planDateSync, readDateState, trioPart, resolveColumnRoles, statusLabelRole } from "@/domain";
 import { useCurrentUser } from "@/features/auth/auth-context";
 import { useServices } from "@/features/data/data-context";
 import { useWorkspace } from "@/features/workspace/workspace-context";
@@ -194,20 +194,16 @@ export function useBoardMutations(boardId: string) {
   const setValueRef = useRef<((item: Item, column: BoardColumn, value: ColumnValue, options?: { reverted?: boolean; sync?: boolean; assetsChecked?: boolean }) => Promise<unknown>) | null>(null);
 
   /**
-   * The new due date when this write moves the task's deadline earlier (its
-   * Due date, or its Timeline's end on a board without one), else null: the
-   * only writes that can put a task's deadline before its assets'.
+   * The new date when this write brings the task's Due date or Timeline end in
+   * (earlierDeadlineOf), else null: the only writes that can put a task's
+   * deadline before its assets'.
    */
   const earlierDeadline = useCallback(
     (item: Item, column: BoardColumn, value: ColumnValue): string | null => {
       const snapshot = queryClient.getQueryData<BoardSnapshot>(key);
       if (!snapshot) return null;
-      const trio = dateTrio(snapshot.columns);
-      const next = column.id === trio.due?.id && value.type === "DATE" ? value.date : column.id === trio.timeline?.id && !trio.due && value.type === "TIMELINE" ? value.end : null;
-      if (!next) return null;
-      const now = snapshot.values.find((v) => v.itemId === item.id && v.columnId === column.id)?.value;
-      const before = now?.type === "DATE" ? now.date : now?.type === "TIMELINE" ? now.end : null;
-      return !before || next < before ? next : null;
+      const before = snapshot.values.find((v) => v.itemId === item.id && v.columnId === column.id)?.value;
+      return earlierDeadlineOf(dateTrio(snapshot.columns), column.id, value, before);
     },
     [queryClient, key],
   );

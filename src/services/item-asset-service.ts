@@ -1,5 +1,5 @@
 import type { ActivityEventType, ActivityInput, ActivityMetadata, AssetLink, EntityId, ItemAsset, ItemAssetInput, ItemAssetPatch, SheetAssetLine, TrackerSheet } from "@/domain";
-import { isMappingUsable, picFromAssets, progressColumnValue, recapAssets, recapColumnValue, resolveColumnRoles, sheetAssetLines } from "@/domain";
+import { dateTrio, deadlineWritesTo, isMappingUsable, latestAssetDue, picFromAssets, progressColumnValue, readDateState, recapAssets, recapColumnValue, resolveColumnRoles, sheetAssetLines } from "@/domain";
 import type { Repositories } from "@/data/repositories";
 import { NotFoundError } from "@/data/repositories";
 import { todayISO } from "@/lib/dates/dates";
@@ -109,6 +109,7 @@ export class ItemAssetService {
     if (reopened.length) events.push({ eventType: "ASSET_REOPENED", metadata: { assetName: reopened.length === 1 ? reopened[0]!.line.name : `${reopened.length} lines` } });
     await this.record(item.id, item.boardId, actorId, events);
     await this.syncPic(item.id, people, actorId);
+    await this.keepDeadline(item.id, actorId);
     return { added: creates.length, updated: updates.length, removed: removals.length };
   }
 
@@ -242,6 +243,34 @@ export class ItemAssetService {
    * everything reachable through links. Assets are never excluded from a link,
    * so no edge is skipped.
    */
+  /**
+   * A task is never due before its own assets (domain/board/deadline): after
+   * lines are written, each copy of the task whose Due date or Timeline end is
+   * earlier than the latest line is moved out to it. The app asks before this
+   * happens where it can (the Assets tab); a sheet's sync, a booking or a copy
+   * can't ask, so the task follows. Written through the item service so the
+   * change is logged and linked copies hear of it like any other.
+   */
+  private async keepDeadline(itemId: EntityId, actorId: EntityId): Promise<void> {
+    if (!this.items) return;
+    const copies = await this.sharedWith(itemId);
+    const lines = (await Promise.all(copies.map((id) => this.repos.itemAssets.listByItem(id)))).flat();
+    const latest = latestAssetDue(lines);
+    if (!latest) return;
+    for (const copyId of copies) {
+      const item = await this.repos.items.getById(copyId);
+      if (!item || item.archivedAt) continue;
+      const board = await this.repos.boards.getById(item.boardId);
+      if (!board) continue;
+      const trio = dateTrio(await this.repos.boards.listColumns(board.id));
+      const values = await this.repos.items.listValuesByItem(copyId);
+      const state = readDateState(trio, (id) => values.find((v) => v.columnId === id)?.value);
+      for (const write of deadlineWritesTo(trio, state, latest)) {
+        await this.items.setValue(copyId, write.column.id, write.value, { column: write.column, item, board, users: [], dateSync: false }, actorId);
+      }
+    }
+  }
+
   private async sharedWith(itemId: EntityId): Promise<EntityId[]> {
     const seen = new Set<EntityId>([itemId]);
     let frontier: EntityId[] = [itemId];
@@ -273,6 +302,7 @@ export class ItemAssetService {
     await this.recompute(input.itemId, created.boardId);
     await this.record(created.itemId, created.boardId, actorId, [{ eventType: "ASSET_ADDED", metadata: { assetName: created.name } }]);
     await this.syncPic(created.itemId, people, actorId);
+    await this.keepDeadline(created.itemId, actorId);
     return created;
   }
 
@@ -296,6 +326,7 @@ export class ItemAssetService {
       created.length === 1 || block ? { eventType: "ASSET_ADDED", metadata: { assetName: block ?? first.name } } : { eventType: "ASSET_ADDED", metadata: { count: created.length } },
     ]);
     await this.syncPic(first.itemId, people, actorId);
+    await this.keepDeadline(first.itemId, actorId);
     return created;
   }
 
@@ -344,6 +375,11 @@ export class ItemAssetService {
    * taken off. The recap is rewritten once, at the end.
    */
   async saveBlock(itemId: EntityId, blockId: EntityId, form: SavedBlock, actorId: EntityId): Promise<void> {
+    await this.saveBlockLines(itemId, blockId, form, actorId);
+    await this.keepDeadline(itemId, actorId);
+  }
+
+  private async saveBlockLines(itemId: EntityId, blockId: EntityId, form: SavedBlock, actorId: EntityId): Promise<void> {
     const blockName = form.name.trim();
     if (!blockName) throw new Error("Name the asset block");
     const all = await this.list(itemId);
@@ -433,6 +469,7 @@ export class ItemAssetService {
     await this.recompute(updated.itemId, updated.boardId);
     if (before) await this.record(updated.itemId, updated.boardId, actorId, changeEvents(before, updated));
     if (people) await this.syncPic(updated.itemId, people, actorId);
+    if (patch.dueDate !== undefined) await this.keepDeadline(updated.itemId, actorId);
     return updated;
   }
 
@@ -461,6 +498,7 @@ export class ItemAssetService {
       if (!blocks.has(id)) blocks.set(id, newId());
       return blocks.get(id)!;
     };
+    await this.keepDeadline(toItemId, actorId);
     return this.addMany(
       lines.map((line) => ({
         itemId: toItemId,

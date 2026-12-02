@@ -16,7 +16,7 @@ import type {
   NotificationInput,
   User,
 } from "@/domain";
-import { EMPTY_ARCHIVE_LINK_IMPACT, INTAKE_MANUAL_MESSAGE, INTAKE_MOVE_MESSAGE, PicHoldsAssetsError, dateTrio, picRemovalsRefused, emptyValueFor, intakeGroupOf, normaliseTicket, otherEndOf, planDateSync, readDateState, resolveColumnRoles, statusLabelRole, trioPart } from "@/domain";
+import { EMPTY_ARCHIVE_LINK_IMPACT, INTAKE_MANUAL_MESSAGE, INTAKE_MOVE_MESSAGE, PicHoldsAssetsError, dateTrio, picRemovalsRefused, emptyValueFor, intakeGroupOf, normaliseTicket, otherEndOf, planDateSync, readDateState, latestAssetDue, resolveColumnRoles, statusLabelRole, trioPart } from "@/domain";
 import type { Repositories } from "@/data/repositories";
 import { NotFoundError } from "@/data/repositories";
 import { richTextToPlain } from "@/lib/rich-text";
@@ -315,7 +315,12 @@ export class ItemService {
     return item;
   }
 
-  async setValue(itemId: EntityId, columnId: EntityId, value: ColumnValue, ctx: SetValueContext, actorId: EntityId): Promise<ItemColumnValue> {
+  async setValue(itemId: EntityId, columnId: EntityId, written: ColumnValue, ctx: SetValueContext, actorId: EntityId): Promise<ItemColumnValue> {
+    // A task is never due before its own assets: a deadline written earlier than
+    // them is held at the latest one. The board asks first and brings the assets
+    // in, so it never comes to this; an automation, a resubmitted booking or a
+    // sync can't ask.
+    const value = await this.heldAtAssets(itemId, columnId, written, ctx);
     const existing = (await this.repos.items.listValuesByItem(itemId)).find((v) => v.columnId === columnId);
     if (value.type === "PERSON" && existing?.value.type === "PERSON") await this.guardPic(itemId, columnId, existing.value.userIds, value.userIds, ctx);
     const result = await this.repos.items.setValue(itemId, columnId, value);
@@ -414,6 +419,19 @@ export class ItemService {
     if (refused.length === 0) return;
     const names = refused.map((id) => ctx.users.find((user) => user.id === id)?.firstName ?? "Someone");
     throw new PicHoldsAssetsError(refused, names);
+  }
+
+  /** A Due date or Timeline end earlier than the task's latest asset, moved out to it (domain/board/deadline). */
+  private async heldAtAssets(itemId: EntityId, columnId: EntityId, value: ColumnValue, ctx: SetValueContext): Promise<ColumnValue> {
+    if (value.type !== "DATE" && value.type !== "TIMELINE") return value;
+    const date = value.type === "DATE" ? value.date : value.end;
+    if (!date) return value;
+    const trio = dateTrio(await this.repos.boards.listColumns(ctx.board.id));
+    if (!(trio.due?.id === columnId && value.type === "DATE") && !(trio.timeline?.id === columnId && value.type === "TIMELINE")) return value;
+    const others = await this.links.connectedItemIds(itemId).catch(() => [] as EntityId[]);
+    const latest = latestAssetDue((await Promise.all([itemId, ...others].map((id) => this.repos.itemAssets.listByItem(id)))).flat());
+    if (!latest || date >= latest) return value;
+    return value.type === "DATE" ? { ...value, date: latest } : { ...value, end: latest };
   }
 
   /**

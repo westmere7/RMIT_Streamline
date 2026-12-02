@@ -38,7 +38,16 @@ describe("tasks for the gauge", () => {
     const sized = out.find((t) => t.id === "sized")!;
     expect(sized.source.kind).toBe("size");
     if (sized.source.kind === "size") expect(sized.hours).toBe(sized.source.fromHours === null ? sized.source.toHours : (sized.source.fromHours + sized.source.toHours) / 2);
-    expect(out.find((t) => t.id === "bare")).toMatchObject({ hours: null, source: { kind: "none" } });
+    // It has an asset (with no rate): counted by its assets, so no estimate.
+    expect(out.find((t) => t.id === "bare")).toMatchObject({ hours: null, source: { kind: "assets" }, parts: [expect.objectContaining({ label: "No rates", hours: null })] });
+  });
+
+  it("counts a task's assets when it has any, and its Size only when it has none", () => {
+    const rates = { Poster: { qty: 2, every: 1, per: "day" as const } };
+    const out = workloadTasksFrom(facts([task({ id: "both", size: "M" }), task({ id: "unrated", size: "M" }), task({ id: "sized", size: "M" })], [asset("both", "Poster", 1), asset("unrated", "Banner", 2)]), rates, scale);
+    expect(out.find((t) => t.id === "both")).toMatchObject({ hours: 4, source: { kind: "assets" } });
+    expect(out.find((t) => t.id === "unrated")).toMatchObject({ hours: null, source: { kind: "assets" } });
+    expect(out.find((t) => t.id === "sized")?.source.kind).toBe("size");
   });
 
   it("leaves out done, intake and archived work, and reads in progress and stuck as under way", () => {

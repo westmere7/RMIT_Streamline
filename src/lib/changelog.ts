@@ -18,6 +18,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.198.0",
+    date: "2026-12-02",
+    title: "Assets set the hours, and dates hold everywhere",
+    changes: [
+      "Workload counts a task's asset hours when it has assets, and its Size only when it has none.",
+      "A task's due date and timeline end never fall before its assets, however they're changed: adding or moving an asset moves the task out, and an earlier date written elsewhere stops at the latest asset.",
+    ],
+  },
+  {
     version: "0.197.1",
     date: "2026-12-02",
     title: "A task is never due before its assets",

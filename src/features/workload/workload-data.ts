@@ -8,10 +8,9 @@ import { NO_TEAM, type DashboardFacts } from "@/features/dashboard/analytics";
  * and the size scale for hours, and the members' seats and teams for capacity.
  *
  * A task's hours, in this order:
- *   1. its deliverables still to do, weighed by the output rates (the rule the
- *      Workload view and the dashboard's hours use), when any of them has a
- *      rate (or, with all of them done, when any had one: 0 h left);
- *   2. otherwise its Size: the middle of the size's span;
+ *   1. when it has any deliverables: those still to do, weighed by the output
+ *      rates, each line on its own (none rated: no estimate; all done: 0 h left);
+ *   2. only when it has none: its Size, the middle of the size's span;
  *   3. otherwise none, and the task is listed as having no estimate.
  */
 export function workloadTasksFrom(facts: DashboardFacts, rates: AssetRates, scale: SizeScale): WorkloadTask[] {
@@ -23,16 +22,16 @@ export function workloadTasksFrom(facts: DashboardFacts, rates: AssetRates, scal
     if (task.isDone || task.isIntake || task.archived) continue;
     const lines = linesByTask.get(task.id) ?? [];
     const open = lines.filter((l) => !l.done);
-    // Rated by what is left to do; with nothing left, by what was there. Open
-    // lines of only unrated types say nothing about the hours, so the Size does.
-    const rated = (open.length > 0 ? open : lines).some((l) => rateOf(l.type) > 0);
+    // A task with assets is counted by its assets, its Size only when it has
+    // none. Lines of a type with no rate give no hours: with none rated, the
+    // task has no estimate (the Size doesn't stand in for them).
     let hours: number | null = null;
     let source: WorkloadTask["source"] = { kind: "none" };
     let parts: WorkloadPart[];
     const whole = (label: string, h: number | null): WorkloadPart[] => [{ label, hours: h, dueDate: task.dueDate, owners: task.owners, units: open.reduce((sum, l) => sum + l.units, 0) }];
-    if (rated) {
-      // Each open line on its own: its hours, its own due date and its own
-      // people (the task's, where the line has none).
+    if (lines.length > 0) {
+      // Each open, rated line on its own: its hours, its own due date and its
+      // own people (the task's, where the line has none).
       parts = open
         .filter((l) => rateOf(l.type) > 0)
         .map((l) => ({ label: l.name, hours: l.units * rateOf(l.type), dueDate: l.dueDate ?? task.dueDate, owners: l.assignees.length > 0 ? l.assignees : task.owners, units: l.units, type: l.type, rate: rateOf(l.type) }));
@@ -40,8 +39,9 @@ export function workloadTasksFrom(facts: DashboardFacts, rates: AssetRates, scal
       const byType = new Map<string, number>();
       for (const line of open) byType.set(line.type, (byType.get(line.type) ?? 0) + line.units);
       const shown = [...byType].map(([type, units]) => ({ type, units, rate: rateOf(type) }));
-      hours = effortHours(shown, rates);
       source = { kind: "assets", lines: shown };
+      if (parts.length > 0 || open.length === 0) hours = effortHours(shown, rates);
+      else parts = whole("No rates", null);
     } else if (task.size && scale[task.size]) {
       const span = spanHours(scale[task.size].span);
       hours = span.from === null ? span.to : (span.from + span.to) / 2;
@@ -92,9 +92,11 @@ export function workloadHistoryTasksFrom(facts: DashboardFacts, rates: AssetRate
   const out: WorkloadHistoryTask[] = [];
   for (const task of facts.tasks) {
     if (task.isIntake) continue;
-    const lines = (linesByTask.get(task.id) ?? []).filter((l) => rateOf(l.type) > 0 && l.units > 0);
+    const all = linesByTask.get(task.id) ?? [];
+    const lines = all.filter((l) => rateOf(l.type) > 0 && l.units > 0);
     let parts: WorkloadHistoryTask["parts"] = lines.map((l) => ({ hours: l.units * rateOf(l.type), dueDate: l.dueDate ?? task.dueDate, owners: l.assignees.length > 0 ? l.assignees : task.owners }));
-    if (parts.length === 0 && task.size && scale[task.size]) {
+    // Its Size only when it has no assets at all.
+    if (all.length === 0 && task.size && scale[task.size]) {
       const span = spanHours(scale[task.size].span);
       parts = [{ hours: span.from === null ? span.to : (span.from + span.to) / 2, dueDate: task.dueDate, owners: task.owners }];
     }
