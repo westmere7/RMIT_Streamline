@@ -157,7 +157,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
     audience: "Everyone",
     sections: [
       { title: "Your first visit", figures: [
-        { shot: "home", alt: "Workspace home with the portal links, favourite boards, recent work and activity" },
+        { shot: "home", alt: "Workspace home with the Portal and Booking form cards, favourite boards, recent work and activity" },
       ], steps: [
         "Open your join link, set a password, and complete your profile. If an admin must approve you, you wait until they do.",
         "Home: your links, favourite boards, recent work and activity.",
@@ -433,7 +433,9 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
     summary: "Every board's dated work across the year, with leave, holidays and key dates.",
     audience: "Everyone; holidays and key dates for admins",
     sections: [
-      { title: "The year at a glance", bullets: [
+      { title: "The year at a glance", figures: [
+        { shot: "calendar", alt: "The Calendar's year view, each day shaded by how busy it is, with today's tasks in the panel beside it" },
+      ], bullets: [
         "Calendar, in the sidebar. Year shades each day by the tasks active on it; Week shows one week. Holidays are marked.",
         "Hover a day for its tasks in the panel beside it; click to pin the day. Open a task from there.",
         "A task runs from its start to its deadline.",

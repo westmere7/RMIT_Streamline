@@ -2,7 +2,7 @@
 
 Work management for the RMIT creative and marketing team. Stakeholders book work through one form, the team plans and delivers it on boards, automations do the follow-up, and a live dashboard shows who is carrying what.
 
-**Version 0.193.1** · [Open the app](https://rmit-streamline.vercel.app) · [Knowledge base](KNOWLEDGE_BASE.md) · [Changelog](src/lib/changelog.ts) · [Development instructions](AGENTS.md)
+**Version 0.193.2** · [Open the app](https://rmit-streamline.vercel.app) · [Knowledge base](KNOWLEDGE_BASE.md) · [Changelog](src/lib/changelog.ts) · [Development instructions](AGENTS.md)
 
 ![Workspace home](public/guide/home.webp)
 
@@ -72,7 +72,7 @@ Work management for the RMIT creative and marketing team. Stakeholders book work
 
 <table>
   <tr>
-    <td><img src="public/guide/guest-portal.webp" width="420" alt="Guest portal"><br><sub>Portal: stakeholders follow their requests at one link.</sub></td>
+    <td><img src="public/guide/guest-portal.webp" width="420" alt="Portal"><br><sub>Portal: stakeholders follow their requests at one link.</sub></td>
     <td><img src="public/guide/internal-portal.webp" width="420" alt="All work"><br><sub>All work: the same link for admins and allocators, every team's work.</sub></td>
   </tr>
   <tr>

@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.193.2",
+    date: "2026-12-02",
+    title: "Fresh pictures in the guide",
+    changes: [
+      "The guide's pictures of Home, Portal and Booking, the Portal (as guests and as All work), Spreadsheets and the task journey are retaken, and the Calendar chapter has one of its own.",
+    ],
+  },
+  {
     version: "0.193.1",
     date: "2026-12-02",
     title: "The guide, up to date",
