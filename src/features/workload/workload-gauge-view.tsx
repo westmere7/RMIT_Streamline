@@ -1,13 +1,17 @@
 "use client";
 
-import { Gauge } from "lucide-react";
-import Link from "next/link";
+import { Gauge, Search, X } from "lucide-react";
+import { useRouter } from "next/navigation";
 import * as React from "react";
+import { AvatarStack } from "@/components/shared/user-avatar";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { WorkloadBucket, WorkloadGauge, WorkloadHistoryPoint, WorkloadLevel, WorkloadPeriodKind, WorkloadTaskLine } from "@/domain";
+import type { User, WorkloadBucket, WorkloadGauge, WorkloadHistoryPoint, WorkloadLevel, WorkloadPeriodKind, WorkloadTaskLine } from "@/domain";
 import { formatHours, WORKLOAD_BUCKET_LABELS, WORKLOAD_LEVEL_LABELS, workloadBuckets } from "@/domain";
 import { Freshness } from "@/features/dashboard/dashboard-controls";
+import { AMOUNT_CELL, AMOUNT_HOVER, Segmented } from "@/features/dashboard/drill/task-list-dialog";
 import { PersonName } from "@/features/members/person-chip";
 import { useWorkspace } from "@/features/workspace/workspace-context";
 import { formatShortDate } from "@/lib/dates/dates";
@@ -261,7 +265,7 @@ export function WorkloadGaugeCard({ gauge, title = "Current workload", titleNode
   );
 }
 
-/** The groups of the task list, in the order they are read. */
+/** The task list's groups, in the order they are read; each is a filter at the top of the list. */
 const DETAIL_GROUPS: Array<{ key: WorkloadBucket; label: string }> = [
   { key: "overdue", label: WORKLOAD_BUCKET_LABELS.overdue },
   { key: "underWay", label: WORKLOAD_BUCKET_LABELS.underWay },
@@ -269,6 +273,16 @@ const DETAIL_GROUPS: Array<{ key: WorkloadBucket; label: string }> = [
   { key: "undated", label: WORKLOAD_BUCKET_LABELS.undated },
   { key: "noEstimate", label: WORKLOAD_BUCKET_LABELS.noEstimate },
 ];
+
+/** The colour each group wears, as the dashboard's list colours a status. */
+const BUCKET_DOT: Record<WorkloadBucket, string> = { overdue: "bg-red-500", underWay: "bg-orange-500", scheduled: "bg-sky-500", undated: "bg-muted-foreground/40", noEstimate: "bg-muted-foreground/40" };
+
+const DETAIL_SORTS = [
+  { key: "hours", label: "Hours" },
+  { key: "due", label: "Due date" },
+  { key: "name", label: "Name" },
+] as const;
+type DetailSort = (typeof DETAIL_SORTS)[number]["key"];
 
 /** Where a line's hours came from, in words: "200 Print assets × 0.5 h", or the task's Size. */
 export function sourceText(line: WorkloadTaskLine): string {
@@ -285,7 +299,7 @@ export function sourceText(line: WorkloadTaskLine): string {
   return "No Size and no rated assets";
 }
 
-/** How a line's counted hours were worked out, shortly: "48 h × 77%", "6 h × ½". */
+/** How a line's counted hours were worked out, shortly: "48 h × 77% in window", "6 h × 1/2". */
 function workingText(line: WorkloadTaskLine): string {
   if (line.bucket === "undated") return "No due date";
   if (line.bucket === "noEstimate") return "No estimate";
@@ -295,129 +309,224 @@ function workingText(line: WorkloadTaskLine): string {
     parts.push(Math.abs(n - Math.round(n)) < 1e-6 ? `1/${Math.round(n)}` : `${Math.round(line.share * 100)}%`);
   }
   if (line.inWindow !== 1) parts.push(`${Math.round(line.inWindow * 100)}% in window`);
-  return parts.length === 1 ? "all of it" : parts.join(" × ");
+  return parts.length === 1 ? "All of it" : parts.join(" × ");
 }
 
+const isCounted = (bucket: WorkloadBucket) => bucket !== "undated" && bucket !== "noEstimate";
+
 /**
- * The lists behind the gauge: each task with its hours and how much of them
- * counts, grouped the way the breakdown is; each person with their week, days
- * off and hours. The totals at the foot are the gauge's own figures.
+ * The lists behind the gauge, laid out as the dashboard's task list: a header
+ * with the totals, filters for this list alone, a table with the hours in a
+ * tinted column, and the total at the foot. Tasks: each counted piece with its
+ * group, people and dates, and how its hours were worked out. People: each
+ * person's hours in the window, before and after time off. The totals at the
+ * foot are the gauge's own figures.
  */
 export function WorkloadDetailDialog({ gauge, focus, onFocus, title }: { gauge: WorkloadGauge; focus: WorkloadFocus | null; onFocus: (focus: WorkloadFocus | null) => void; title: string }) {
   const ws = useWorkspace();
+  const router = useRouter();
+  const [query, setQuery] = React.useState("");
+  const [sort, setSort] = React.useState<DetailSort>("hours");
+  // Opened afresh: no search left over, biggest first.
+  const [wasOpen, setWasOpen] = React.useState(false);
+  if ((focus !== null) !== wasOpen) {
+    setWasOpen(focus !== null);
+    if (focus !== null) {
+      setQuery("");
+      setSort("hours");
+    }
+  }
+  const onPeople = focus?.kind === "people";
   const bucket = focus?.kind === "tasks" ? focus.bucket : "all";
-  const lines = gauge.lines.filter((l) => bucket === "all" || l.bucket === bucket);
-  const shown = lines.reduce((sum, l) => sum + l.counted, 0);
-  const linkOf = (line: WorkloadTaskLine) => {
+  const q = query.trim().toLowerCase();
+
+  const rows = React.useMemo(() => {
+    const kept = gauge.lines.filter(
+      (l) => (bucket === "all" || l.bucket === bucket) && (!q || l.task.name.toLowerCase().includes(q) || (l.task.ticket ?? "").toLowerCase().includes(q) || l.task.boardName.toLowerCase().includes(q) || l.part.label.toLowerCase().includes(q)),
+    );
+    const due = (l: WorkloadTaskLine) => l.part.dueDate ?? "9999";
+    return kept.sort((a, b) =>
+      sort === "hours" ? b.counted - a.counted || due(a).localeCompare(due(b)) : sort === "due" ? due(a).localeCompare(due(b)) || b.counted - a.counted : a.task.name.localeCompare(b.task.name) || b.counted - a.counted,
+    );
+  }, [gauge.lines, bucket, q, sort]);
+  const people = gauge.people.filter((p) => !q || p.person.name.toLowerCase().includes(q));
+  const shown = rows.reduce((sum, l) => sum + l.counted, 0);
+  const narrowed = q !== "" || (!onPeople && bucket !== "all");
+  const groups = [{ key: "all" as const, label: "All", count: gauge.lines.length }, ...DETAIL_GROUPS.map((g) => ({ ...g, count: gauge.lines.filter((l) => l.bucket === g.key).length })).filter((g) => g.count > 0)];
+  const hrefOf = (line: WorkloadTaskLine) => {
     const board = ws.boardById(line.task.boardId);
     return board ? ws.boardPath(board, { itemId: line.task.id }) : null;
   };
-  const groups = DETAIL_GROUPS.map((g) => ({
-    ...g,
-    lines: lines.filter((l) => l.bucket === g.key).sort((a, b) => b.counted - a.counted || (a.task.dueDate ?? "9999").localeCompare(b.task.dueDate ?? "9999")),
-  })).filter((g) => g.lines.length > 0);
-  const onPeople = focus?.kind === "people";
+  const today = new Date().toISOString().slice(0, 10);
+
   return (
     <Dialog open={focus !== null} onOpenChange={(open) => !open && onFocus(null)}>
-      <DialogContent size="lg" className="flex max-h-[86vh] flex-col gap-0 p-0" data-testid="workload-detail">
-        <DialogHeader className="px-6 pt-6 pb-4">
-          <DialogTitle className="flex items-center gap-3 text-base">
-            <MiniGauge gauge={gauge} size={44} />
-            <span className="min-w-0">
-              {title} <span className="text-muted-foreground">·</span> <span className={LEVEL_TEXT[gauge.level]}>{levelLabel(gauge.level)}</span>
-            </span>
+      <DialogContent size="xl" className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 p-0 sm:max-w-[1100px]" data-testid="workload-detail">
+        <DialogHeader className="border-b border-border/60 px-5 pt-4 pb-3">
+          <DialogTitle className="flex items-baseline gap-2 pr-8">
+            {title}
+            <span className={cn("text-[13px] font-semibold", LEVEL_TEXT[gauge.level])}>{levelLabel(gauge.level)}</span>
+            <span className="text-[13px] font-normal text-muted-foreground tabular">{fillWords(gauge)}</span>
           </DialogTitle>
           <DialogDescription className="tabular-nums" data-testid="workload-detail-hours">
             {formatHours(gauge.loadHours)} of {formatHours(gauge.capacityHours)} · {formatShortDate(gauge.window.from)} – {formatShortDate(gauge.window.to)}
           </DialogDescription>
         </DialogHeader>
-        <div className="flex items-center gap-2 px-6 pb-3">
-          <div className="flex rounded-lg bg-muted p-0.5 text-xs" role="group" aria-label="Show">
-            <SwitchButton on={!onPeople} onClick={() => onFocus({ kind: "tasks", bucket: "all" })} testId="workload-tab-all">
-              Items <span className="tabular-nums">{gauge.lines.length}</span>
-            </SwitchButton>
-            <SwitchButton on={onPeople} onClick={() => onFocus({ kind: "people" })} testId="workload-tab-people">
-              People <span className="tabular-nums">{gauge.people.length}</span>
-            </SwitchButton>
+
+        {/* Filters for this list only. */}
+        <div className="flex flex-wrap items-center gap-2 border-b border-border/60 px-5 py-2.5">
+          <Segmented
+            label="Show"
+            value={onPeople ? "people" : "tasks"}
+            onChange={(v) => onFocus(v === "people" ? { kind: "people" } : { kind: "tasks", bucket: "all" })}
+            options={[
+              { key: "tasks", label: `Tasks ${gauge.lines.length}`, testId: "workload-tab-all" },
+              { key: "people", label: `People ${gauge.people.length}`, testId: "workload-tab-people" },
+            ]}
+          />
+          <div className="relative w-full max-w-56">
+            <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={onPeople ? "Search people" : "Search name, ticket or board"} aria-label={onPeople ? "Search these people" : "Search these tasks"} className="h-8 pl-8 text-[13px]" data-testid="workload-detail-search" />
           </div>
-          {!onPeople && bucket !== "all" && (
-            <button type="button" onClick={() => onFocus({ kind: "tasks", bucket: "all" })} className="rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground" data-testid="workload-show-all">
-              {WORKLOAD_BUCKET_LABELS[bucket]} only · show all
-            </button>
+          {!onPeople && groups.length > 2 && (
+            <Segmented label="Group" value={bucket} onChange={(v) => onFocus({ kind: "tasks", bucket: v })} options={groups.map((g) => ({ key: g.key, label: `${g.label} ${g.count}`, testId: `workload-group-${g.key}` }))} />
+          )}
+          {!onPeople && (
+            <label className="ml-auto flex items-center gap-1.5 text-2xs text-muted-foreground">
+              Sort
+              <select value={sort} onChange={(e) => setSort(e.target.value as DetailSort)} className="h-8 rounded-md border border-border/70 bg-card px-2 text-[13px] text-foreground" data-testid="workload-detail-sort">
+                {DETAIL_SORTS.map((s) => (
+                  <option key={s.key} value={s.key}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {narrowed && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className={cn("h-8 px-2 text-2xs", onPeople && "ml-auto")}
+              onClick={() => {
+                setQuery("");
+                if (!onPeople) onFocus({ kind: "tasks", bucket: "all" });
+              }}
+              data-testid="workload-show-all"
+            >
+              <X className="size-3.5" /> Clear
+            </Button>
           )}
         </div>
-        <div className="scrollbar-thin min-h-0 flex-1 overflow-auto border-t border-border/60">
+
+        <div className="scrollbar-thin min-h-0 flex-1 overflow-auto">
           {onPeople ? (
-            <ul data-testid="workload-people-table">
-              {gauge.people.map((p) => {
-                const facts: string[] = [];
-                if (p.share !== 1) facts.push(`shared with ${Math.round(1 / p.share) - 1} other ${Math.round(1 / p.share) - 1 === 1 ? "team" : "teams"}`);
-                if (p.daysAway > 0) facts.push(`${Math.round(p.daysAway * 10) / 10} d off (−${formatHours(p.away)})`);
-                return (
-                  <li key={p.person.id} className="flex items-center gap-4 border-b border-border/40 px-6 py-3" data-testid="workload-person-line">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">
-                        <PersonName userId={p.person.id}>{p.person.name}</PersonName>
-                      </p>
-                      {facts.length > 0 && <p className="truncate text-xs text-muted-foreground">{facts.join(" · ")}</p>}
-                    </div>
-                    <span className="text-sm font-semibold whitespace-nowrap tabular-nums">{formatHours(p.hours)}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : groups.length === 0 ? (
-            <p className="px-6 py-14 text-center text-sm text-muted-foreground">No tasks here.</p>
+            people.length === 0 ? (
+              <p className="px-5 py-14 text-center text-[13px] text-muted-foreground">{gauge.people.length === 0 ? "Nobody here." : "Nobody matches."}</p>
+            ) : (
+              <table className="w-full min-w-[640px] border-collapse text-[13px]" data-testid="workload-people-table">
+                <thead className="sticky top-0 z-10 bg-card text-2xs font-medium text-muted-foreground">
+                  <tr className="border-b border-border/60">
+                    <th className="py-2 pr-3 pl-5 text-left font-medium">Person</th>
+                    <th className={cn(AMOUNT_CELL, "bg-accent-soft py-2 text-foreground")}>Hours</th>
+                    <th className="w-36 py-2 pr-3 pl-4 text-left font-medium">Full window</th>
+                    <th className="w-44 py-2 pr-3 text-left font-medium">Leave and closures</th>
+                    <th className="w-44 py-2 pr-5 text-left font-medium">Shared</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {people.map((p) => {
+                    const others = Math.round(1 / p.share) - 1;
+                    const user = ws.userById(p.person.id);
+                    return (
+                      <tr key={p.person.id} className="border-b border-border/40" data-testid="workload-person-line">
+                        <td className="max-w-0 py-2.5 pr-3 pl-5">
+                          <span className="flex min-w-0 items-center gap-2">
+                            {user && <AvatarStack users={[user]} size="xs" />}
+                            <PersonName userId={p.person.id} className="truncate font-medium">
+                              {p.person.name}
+                            </PersonName>
+                          </span>
+                        </td>
+                        <td className={cn(AMOUNT_CELL, "py-2.5 font-semibold")}>{formatHours(p.hours)}</td>
+                        <td className="py-2.5 pr-3 pl-4 text-muted-foreground tabular">{formatHours(p.gross)}</td>
+                        <td className="py-2.5 pr-3 text-muted-foreground tabular">{p.daysAway > 0 ? `${Math.round(p.daysAway * 10) / 10} d · −${formatHours(p.away)}` : "—"}</td>
+                        <td className="py-2.5 pr-5 text-muted-foreground">{others > 0 ? `With ${others} other ${others === 1 ? "team" : "teams"}` : "—"}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )
+          ) : rows.length === 0 ? (
+            <p className="px-5 py-14 text-center text-[13px] text-muted-foreground">{gauge.lines.length === 0 ? "No tasks here." : "Nothing matches these filters."}</p>
           ) : (
-            <div data-testid="workload-task-table">
-              {groups.map((group) => {
-                const counted = group.key !== "undated" && group.key !== "noEstimate";
-                return (
-                  <section key={group.key}>
-                    <h3 className="sticky top-0 z-10 flex items-baseline justify-between border-b border-border/40 bg-card/95 px-6 pt-4 pb-2 text-2xs font-semibold tracking-wide text-muted-foreground uppercase backdrop-blur">
-                      <span>
-                        {group.label} <span className="font-normal tabular-nums">{group.lines.length}</span>
-                      </span>
-                      <span className="font-normal tabular-nums normal-case">{counted ? formatHours(group.lines.reduce((sum, l) => sum + l.counted, 0)) : "not counted"}</span>
-                    </h3>
-                    <ul>
-                      {group.lines.map((line) => {
-                        const href = linkOf(line);
-                        return (
-                          <li key={`${line.task.id}:${line.part.label}:${line.part.dueDate}`} className="grid grid-cols-[minmax(0,1fr)_5.5rem] items-start gap-x-6 gap-y-0.5 border-b border-border/30 px-6 py-3 sm:grid-cols-[minmax(0,1fr)_auto_5.5rem]" data-testid="workload-task-line">
-                            <div className="min-w-0">
-                              {href ? (
-                                <Link href={href} className="block truncate text-sm font-medium hover:underline">
-                                  {line.task.name}
-                                </Link>
-                              ) : (
-                                <span className="block truncate text-sm font-medium">{line.task.name}</span>
-                              )}
-                              <p className="truncate text-xs text-muted-foreground" title={sourceText(line)}>
-                                {line.part.rate ? `${line.part.label} · ` : ""}
-                                {sourceText(line)} · {line.task.boardName}
-                              </p>
-                            </div>
-                            <p className="hidden pt-0.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums sm:block">
-                              {line.task.startDate && line.part.dueDate && line.task.startDate <= line.part.dueDate ? `${formatShortDate(line.task.startDate)} – ` : ""}
-                              {line.part.dueDate ? formatShortDate(line.part.dueDate) : "No date"}
-                            </p>
-                            <div className="text-right">
-                              <p className={cn("text-sm whitespace-nowrap tabular-nums", counted ? "font-semibold" : "text-muted-foreground")}>{counted ? formatHours(line.counted) : "—"}</p>
-                              <p className="text-2xs whitespace-nowrap text-muted-foreground tabular-nums">{workingText(line)}</p>
-                            </div>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </section>
-                );
-              })}
-            </div>
+            <table className="w-full min-w-[900px] border-collapse text-[13px]" data-testid="workload-task-table">
+              <thead className="sticky top-0 z-10 bg-card text-2xs font-medium text-muted-foreground">
+                <tr className="border-b border-border/60">
+                  <th className="w-24 py-2 pr-2 pl-5 text-left font-medium">Ticket</th>
+                  <th className="py-2 pr-3 text-left font-medium">Task</th>
+                  <th className={cn(AMOUNT_CELL, "bg-accent-soft py-2 text-foreground")}>Hours</th>
+                  <th className="w-40 py-2 pr-3 pl-4 text-left font-medium">Worked out</th>
+                  <th className="w-32 py-2 pr-3 text-left font-medium">Group</th>
+                  <th className="w-24 py-2 pr-3 text-left font-medium">People</th>
+                  <th className="w-44 py-2 pr-5 text-left font-medium">Dates</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((line) => {
+                  const href = hrefOf(line);
+                  const open = href
+                    ? () => {
+                        onFocus(null);
+                        router.push(href);
+                      }
+                    : undefined;
+                  const owners = line.part.owners.map((id) => ws.userById(id)).filter((u): u is User => !!u);
+                  const counted = isCounted(line.bucket);
+                  const late = line.part.dueDate !== null && line.part.dueDate < today;
+                  return (
+                    <tr
+                      key={`${line.task.id}:${line.part.label}:${line.part.dueDate}`}
+                      onClick={open}
+                      onKeyDown={open ? (e) => (e.key === "Enter" ? open() : undefined) : undefined}
+                      tabIndex={open ? 0 : undefined}
+                      className={cn("group/row border-b border-border/40", open && "cursor-pointer hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-none")}
+                      data-testid="workload-task-line"
+                    >
+                      <td className="py-2 pr-2 pl-5 font-mono text-2xs text-muted-foreground">{line.task.ticket ?? "—"}</td>
+                      <td className="max-w-0 py-2 pr-3">
+                        <p className="truncate font-medium" title={line.task.name}>
+                          {line.task.name}
+                        </p>
+                        <p className="truncate text-2xs text-muted-foreground" title={sourceText(line)}>
+                          {line.part.rate ? `${line.part.label} · ` : ""}
+                          {sourceText(line)} · {line.task.boardName}
+                        </p>
+                      </td>
+                      <td className={cn(AMOUNT_CELL, "py-2", counted ? "font-semibold" : "text-muted-foreground", open && AMOUNT_HOVER)}>{counted ? formatHours(line.counted) : "—"}</td>
+                      <td className="truncate py-2 pr-3 pl-4 text-2xs text-muted-foreground tabular">{workingText(line)}</td>
+                      <td className="py-2 pr-3">
+                        <span className="inline-flex max-w-full items-center gap-1.5">
+                          <span aria-hidden className={cn("size-2 shrink-0 rounded-full", BUCKET_DOT[line.bucket])} />
+                          <span className="truncate">{WORKLOAD_BUCKET_LABELS[line.bucket]}</span>
+                        </span>
+                      </td>
+                      <td className="py-2 pr-3">{owners.length ? <AvatarStack users={owners} size="xs" max={3} /> : <span className="text-muted-foreground">—</span>}</td>
+                      <td className="py-2 pr-5 whitespace-nowrap tabular">
+                        <span className="text-muted-foreground">{line.task.startDate && line.part.dueDate && line.task.startDate <= line.part.dueDate ? `${formatShortDate(line.task.startDate)} – ` : ""}</span>
+                        <span className={late ? "font-medium text-red-600 dark:text-red-400" : "text-muted-foreground"}>{line.part.dueDate ? formatShortDate(line.part.dueDate) : "No date"}</span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           )}
         </div>
+
         {!onPeople && gauge.scope.kind === "team" && gauge.elsewhere.hours >= 0.05 && (
-          <p className="border-t border-border/60 px-6 py-2.5 text-xs text-muted-foreground" data-testid="workload-elsewhere">
+          <p className="border-t border-border/60 px-5 py-2.5 text-2xs text-muted-foreground" data-testid="workload-elsewhere">
             Also {formatHours(gauge.elsewhere.hours)} on these boards by other teams
             {gauge.elsewhere.people.length > 0 && (
               <>
@@ -433,21 +542,16 @@ export function WorkloadDetailDialog({ gauge, focus, onFocus, title }: { gauge: 
             .
           </p>
         )}
-        <div className="flex items-baseline justify-between border-t border-border/60 px-6 py-3.5 text-sm font-semibold">
-          <span>{onPeople ? "Hours available" : bucket === "all" ? "Hours counted" : `${WORKLOAD_BUCKET_LABELS[bucket]}, counted`}</span>
-          <span className="tabular-nums" data-testid={onPeople ? "workload-people-total" : "workload-task-total"}>
-            {formatHours(onPeople ? gauge.capacityHours : shown)}
+        <footer className="flex items-center gap-3 border-t border-border/60 px-5 py-2.5 text-2xs text-muted-foreground">
+          <span className="tabular">{onPeople ? `${people.length} of ${gauge.people.length} ${gauge.people.length === 1 ? "person" : "people"}` : `${rows.length} of ${gauge.lines.length} ${gauge.lines.length === 1 ? "line" : "lines"}`}</span>
+          <span className="ml-auto flex items-baseline gap-2 text-[13px] font-semibold text-foreground">
+            <span className="text-2xs font-medium text-muted-foreground">{onPeople ? "Hours available" : narrowed ? "Counted here" : "Hours counted"}</span>
+            <span className="tabular" data-testid={onPeople ? "workload-people-total" : "workload-task-total"}>
+              {formatHours(onPeople ? (narrowed ? people.reduce((sum, p) => sum + p.hours, 0) : gauge.capacityHours) : shown)}
+            </span>
           </span>
-        </div>
+        </footer>
       </DialogContent>
     </Dialog>
-  );
-}
-
-function SwitchButton({ on, onClick, children, testId }: { on: boolean; onClick: () => void; children: React.ReactNode; testId: string }) {
-  return (
-    <button type="button" onClick={onClick} aria-pressed={on} className={cn("flex items-center gap-1.5 rounded-md px-3 py-1", on ? "bg-card font-medium shadow-xs" : "text-muted-foreground hover:text-foreground")} data-testid={testId}>
-      {children}
-    </button>
   );
 }

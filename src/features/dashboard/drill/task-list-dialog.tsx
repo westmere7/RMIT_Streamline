@@ -38,9 +38,9 @@ const STATES = [
 type StateKey = (typeof STATES)[number]["key"];
 
 /** The measure's column: a tint from header to last row, no outline. */
-const AMOUNT_CELL = "w-24 bg-accent-soft/70 px-3 text-center tabular";
+export const AMOUNT_CELL = "w-24 bg-accent-soft/70 px-3 text-center tabular";
 /** The row's hover laid over the tint (an inset shadow paints above a cell's background), so the whole row lights up. */
-const AMOUNT_HOVER = "group-hover/row:shadow-[inset_0_0_0_100vmax_color-mix(in_oklab,var(--accent)_50%,transparent)] group-focus-visible/row:shadow-[inset_0_0_0_100vmax_color-mix(in_oklab,var(--accent)_50%,transparent)]";
+export const AMOUNT_HOVER = "group-hover/row:shadow-[inset_0_0_0_100vmax_color-mix(in_oklab,var(--accent)_50%,transparent)] group-focus-visible/row:shadow-[inset_0_0_0_100vmax_color-mix(in_oklab,var(--accent)_50%,transparent)]";
 
 /** The colour a status's meaning wears, whatever each board calls it. */
 const STATUS_DOT: Record<string, string> = { done: "bg-emerald-500", progress: "bg-orange-500", stuck: "bg-red-500", other: "bg-sky-500", none: "bg-muted-foreground/40" };
@@ -310,7 +310,7 @@ export function DashboardTaskListDialog({
   );
 }
 
-function Segmented<K extends string>({ options, value, onChange, label }: { options: ReadonlyArray<{ key: K; label: string }>; value: K; onChange: (value: K) => void; label: string }) {
+export function Segmented<K extends string>({ options, value, onChange, label }: { options: ReadonlyArray<{ key: K; label: React.ReactNode; testId?: string }>; value: K; onChange: (value: K) => void; label: string }) {
   return (
     <div role="radiogroup" aria-label={label} className="inline-flex items-center rounded-full border border-border/70 p-0.5">
       {options.map((o) => (
@@ -320,6 +320,7 @@ function Segmented<K extends string>({ options, value, onChange, label }: { opti
           role="radio"
           aria-checked={value === o.key}
           onClick={() => onChange(o.key)}
+          data-testid={o.testId}
           className={cn("h-7 rounded-full px-2.5 text-2xs font-medium transition-colors", value === o.key ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground")}
         >
           {o.label}

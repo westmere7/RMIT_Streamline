@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.198.1",
+    date: "2026-12-02",
+    title: "The workload list as a table",
+    changes: [
+      "The list behind a workload card now looks like the dashboard's task list: a table with the hours in their own column, a search, a filter for each group (Overdue, In progress, Scheduled and so on) and a sort. People shows each person's hours before and after time off.",
+    ],
+  },
+  {
     version: "0.198.0",
     date: "2026-12-02",
     title: "Assets set the hours, and dates hold everywhere",
