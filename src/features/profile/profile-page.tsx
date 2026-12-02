@@ -143,8 +143,6 @@ export function ProfilePage({ userId }: { userId: string }) {
         <PageHeader
           title={isSelf ? "Your profile" : user.displayName}
           description={isSelf ? "How you appear to everyone in the workspace." : undefined}
-          // Live like the dashboard: amber while it reads again, "Not updating" when a refresh failed.
-          actions={<Freshness refreshing={work.isFetching && !work.isLoading} failed={work.isError && !!work.data} testId="profile-live" upToDate="Up to date with the boards." />}
         />
 
         <section className="mt-4 flex flex-col gap-4 rounded-xl border border-border/70 bg-card p-5 shadow-xs sm:flex-row sm:items-start">
@@ -205,14 +203,20 @@ export function ProfilePage({ userId }: { userId: string }) {
           </div>
         </section>
 
+        {/* The figures' own heading, with how fresh they are: live like the dashboard,
+            amber while it reads again, "Not updating" when a refresh failed. */}
+        <div className="mt-5 flex items-center justify-between gap-3 px-1">
+          <p className="label-quiet">Work</p>
+          <Freshness refreshing={work.isFetching && !work.isLoading} failed={work.isError && !!work.data} testId="profile-live" upToDate="Up to date with the boards." />
+        </div>
         {!work.data ? (
           work.isError ? (
-            <div className="mt-3 rounded-xl border border-border/70 bg-card shadow-xs">
+            <div className="mt-2 rounded-xl border border-border/70 bg-card shadow-xs">
               <Muted>Their work could not be loaded.</Muted>
             </div>
           ) : (
             <div data-testid="profile-work-loading">
-              <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <div className="mt-2 grid grid-cols-2 gap-3 lg:grid-cols-4">
                 {Array.from({ length: 4 }).map((_, i) => (
                   <Skeleton key={i} className="h-24" />
                 ))}
@@ -223,7 +227,7 @@ export function ProfilePage({ userId }: { userId: string }) {
         ) : (
           <>
             {/* ---- What they are carrying, in figures: tasks, then deliverables ------ */}
-            <div className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border/70 bg-border/60 shadow-xs lg:grid-cols-4" data-testid="profile-figures">
+            <div className="mt-2 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border/70 bg-border/60 shadow-xs lg:grid-cols-4" data-testid="profile-figures">
               <Figure label="Open tasks" value={open.length} hint={`${done.length} done of ${tasks.length}`} onOpen={() => showTasks("open")} />
               <Figure label="Overdue tasks" value={buckets.overdue} urgent={buckets.overdue > 0} hint={`${buckets.today} due today`} onOpen={() => showTasks("overdue")} />
               <Figure label="Due this week" value={buckets.today + buckets.thisWeek} hint={`${buckets.later} later · ${buckets.noDate} no date`} onOpen={() => showTasks("week")} />

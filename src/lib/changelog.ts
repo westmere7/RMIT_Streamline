@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.193.5",
+    date: "2026-12-02",
+    title: "Profile: Live beside the figures",
+    changes: [
+      "On a profile, the Live marker sits just above the figures it describes, under a small Work heading.",
+    ],
+  },
+  {
     version: "0.193.4",
     date: "2026-12-02",
     title: "A shorter sidebar",
