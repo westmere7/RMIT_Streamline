@@ -21,7 +21,7 @@ test.describe("sharing a task by link", () => {
     await page.getByTestId("panel-share").click();
     const dialog = page.getByTestId("share-item-dialog");
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByTestId("share-booking-link")).toHaveCount(0);
+    await expect(dialog.getByTestId("share-receipt-note")).toHaveCount(0);
     await expect(dialog.getByTestId("share-enabled")).not.toBeChecked();
     await dialog.getByTestId("share-enabled").click();
     const url = dialog.getByTestId("share-link");

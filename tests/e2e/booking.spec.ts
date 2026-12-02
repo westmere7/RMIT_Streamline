@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { clickRowButton, resetLocalData, row, signInAs } from "./helpers";
+import { clickRowButton, futureDue, resetLocalData, row, signInAs } from "./helpers";
 
 /**
  * Task booking: the built-in Admin team and Task Allocation board, the four-step
@@ -51,7 +51,7 @@ async function fillRequestBasics(page: Page) {
   await page.getByRole("option").first().click();
   await page.getByTestId("booking-priority").click();
   await page.getByTestId("booking-priority-high").click();
-  await page.getByTestId("booking-due").fill("2026-12-01");
+  await page.getByTestId("booking-due").fill(futureDue());
 }
 
 test.describe("task booking", () => {
@@ -120,7 +120,7 @@ test.describe("task booking", () => {
     await page.getByTestId("booking-title").fill("Open Day wayfinding posters");
     await page.getByTestId("booking-priority").click();
     await page.getByTestId("booking-priority-high").click();
-    await page.getByTestId("booking-due").fill("2026-12-01");
+    await page.getByTestId("booking-due").fill(futureDue());
     await page.getByTestId("booking-service-design").click();
     if (await page.getByTestId("booking-sub-print").count()) await page.getByTestId("booking-sub-print").click(); // only when the service offers work types (v0.99)
     await expect(page.getByTestId("booking-routing")).toContainText("allocation queue");

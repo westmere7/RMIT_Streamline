@@ -18,6 +18,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.191.0",
+    date: "2026-12-02",
+    title: "One link per task",
+    changes: [
+      "A booked task's receipt link and its Share link are now the same thing. When the form gives task links, the booking switches the task's sharing on, for anyone, and the Share dialog shows the receipt's address.",
+      "From then on the Share settings decide, for the requester's link too: switch it off, keep it to the workspace, add an end date or a password, or make a New link (the old receipt link then says it was replaced).",
+      "Turning off Link to the task on the booking form now only affects new bookings, and asks whether to switch off the links already given.",
+      "Click your name at the top of the account menu to open your profile.",
+    ],
+  },
+  {
     version: "0.190.2",
     date: "2026-12-01",
     title: "All work shows what's waiting",

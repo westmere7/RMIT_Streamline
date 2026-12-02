@@ -41,6 +41,7 @@ import { RmitPixel } from "@/features/auth/components/auth-shell";
 import { emptyBookingRequest } from "@/services/booking";
 import { BriefBuilder } from "./brief-builder";
 import { PreviewDialog } from "./preview-dialog";
+import { ReceiptLinksOffPrompt } from "./receipt-links-prompt";
 import { RoutingDialog } from "./routing-dialog";
 import { PastFormsButton, PublishDialog, PublishedFormCard, ScheduledFormCard, type PublishedFormInfo } from "./published-form";
 import { DragHandle, EDITOR_HOVER_OUTLINE, EditorSection, Handle, TextBox } from "./editor-controls";
@@ -1257,8 +1258,11 @@ function AssetsPane({ form, draft, update }: { form: BookingFormData; draft: Boo
 }
 
 function ReviewPane({ draft, update, ticketPrefix }: { draft: BookingFormTemplate; update: (fn: (t: BookingFormTemplate) => void) => void; ticketPrefix: string }) {
+  // Switched off: ask whether the links already given go too (each task's Share settings, 0165).
+  const [askLinksOff, setAskLinksOff] = React.useState(false);
   return (
     <div className="space-y-4">
+      <ReceiptLinksOffPrompt open={askLinksOff} onOpenChange={setAskLinksOff} />
       <EditorSection title="Heading of this step" testId="editor-review-heading" hoverOutline>
         <TextBox value={draft.review.title ?? ""} onChange={(v) => update((t) => (t.review.title = v || null))} ariaLabel="Recap title" placeholder="A heading for this step (optional)" className="text-[15px] font-semibold tracking-tight" testId="editor-review-title" />
         <TextBox formatting value={draft.review.hint ?? ""} onChange={(v) => update((t) => (t.review.hint = v || null))} ariaLabel="Recap hint" placeholder="A line under it (optional)" className="text-[13px] text-muted-foreground" testId="editor-review-hint" />
@@ -1309,8 +1313,17 @@ function ReviewPane({ draft, update, ticketPrefix }: { draft: BookingFormTemplat
               <Switch size="sm" checked={draft.review.showPastBookings === true} aria-label="Show past bookings of the same email on the ticket" onCheckedChange={(on) => update((t) => (t.review.showPastBookings = on))} data-testid="editor-show-past" />
               Past bookings of this email
             </label>
-            <label className="flex items-center gap-1.5" title="Public to whoever has the link, for as long as the task exists; switching it off closes every link it gave out">
-              <Switch size="sm" checked={draft.review.shareTaskLink === true} aria-label="Show a link to the task on the ticket" onCheckedChange={(on) => update((t) => (t.review.shareTaskLink = on))} data-testid="editor-share-task-link" />
+            <label className="flex items-center gap-1.5" title="Shares each booked task with anyone who has the link; the task's Share settings decide after that">
+              <Switch
+                size="sm"
+                checked={draft.review.shareTaskLink === true}
+                aria-label="Show a link to the task on the ticket"
+                onCheckedChange={(on) => {
+                  update((t) => (t.review.shareTaskLink = on));
+                  if (!on) setAskLinksOff(true);
+                }}
+                data-testid="editor-share-task-link"
+              />
               Link to the task
             </label>
           </span>

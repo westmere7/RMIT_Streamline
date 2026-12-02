@@ -1,5 +1,5 @@
 import { devices, expect, test, type Page } from "@playwright/test";
-import { BOARD_URL, resetLocalData, signInAs } from "./helpers";
+import { BOARD_URL, futureDue, resetLocalData, signInAs } from "./helpers";
 
 // A phone in the hand rather than a narrow desktop window: an Android handset's
 // screen, touch, and a coarse pointer, so what a mouse finds by hovering has to
@@ -199,7 +199,7 @@ test.describe("on a phone", () => {
     await page.getByTestId("booking-title").fill("Careers fair banners");
     await page.getByTestId("booking-priority").click();
     await page.getByTestId("booking-priority-high").click();
-    await page.getByTestId("booking-due").fill("2026-12-01");
+    await page.getByTestId("booking-due").fill(futureDue());
     await page.getByTestId("booking-service-design").click();
     if (await page.getByTestId("booking-sub-print").count()) await page.getByTestId("booking-sub-print").click(); // only when the service offers work types (v0.99)
     await page.getByTestId("booking-next").click();

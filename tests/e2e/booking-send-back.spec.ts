@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { clickRowButton, resetLocalData, row, signInAs } from "./helpers";
+import { clickRowButton, futureDue, resetLocalData, row, signInAs } from "./helpers";
 
 /**
  * Sending a booking back for missing information (v0.168.0), on the local demo:
@@ -28,7 +28,7 @@ async function bookAsStakeholder(page: Page) {
   await page.getByTestId("booking-title").fill(TITLE);
   await page.getByTestId("booking-priority").click();
   await page.getByTestId("booking-priority-high").click();
-  await page.getByTestId("booking-due").fill("2026-12-01");
+  await page.getByTestId("booking-due").fill(futureDue());
   await page.getByTestId("booking-service-design").click();
   if (await page.getByTestId("booking-sub-print").count()) await page.getByTestId("booking-sub-print").click();
   await page.getByTestId("booking-next").click();

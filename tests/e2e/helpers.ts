@@ -1,5 +1,10 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
+/** A due date the booking form takes: two months from today, never one that has slipped into the past. */
+export function futureDue(): string {
+  return new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
+}
+
 export const BOARD_URL = "/workspace/rmit/boards/rmitinerary-2026";
 
 /** Wipes IndexedDB + localStorage so every test starts from the seed. */

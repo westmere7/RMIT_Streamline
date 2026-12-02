@@ -92,10 +92,11 @@ export function UserMenu({ collapsed }: { collapsed: boolean }) {
           )}
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="start" className="w-60">
-          <DropdownMenuLabel className="normal-case tracking-normal">
-            <span className="block text-[13px] font-medium text-foreground">{user.displayName}</span>
-            <span className="block text-2xs font-normal text-muted-foreground">{user.email}</span>
-          </DropdownMenuLabel>
+          {/* Who is signed in, and the way to their profile. */}
+          <DropdownMenuItem onSelect={() => router.push(routes.person(ws.slug, user.id))} className="block py-1.5" data-testid="menu-profile-header">
+            <span className="block truncate text-[13px] font-medium text-foreground">{user.displayName}</span>
+            <span className="block truncate text-2xs font-normal text-muted-foreground">{user.email}</span>
+          </DropdownMenuItem>
           <DropdownMenuSeparator />
           {/* Which workspace this is, and the others this person can open. */}
           <DropdownMenuSub>

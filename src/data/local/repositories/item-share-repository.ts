@@ -1,4 +1,4 @@
-import type { ItemShare, ItemShareInput } from "@/domain";
+import type { ItemShare, ItemShareInput, ItemSharePatch } from "@/domain";
 import type { ItemShareRepository } from "@/data/repositories";
 import { NotFoundError } from "@/data/repositories";
 import { newId, nowIso } from "@/lib/ids";
@@ -18,15 +18,21 @@ export class LocalItemShareRepository implements ItemShareRepository {
     return (await db.getFromIndex("itemShares", "byToken", token)) ?? null;
   }
 
+  async listByItems(itemIds: readonly string[]): Promise<ItemShare[]> {
+    const db = await this.conn.getDb();
+    const found = await Promise.all(itemIds.map((itemId) => db.getFromIndex("itemShares", "byItem", itemId)));
+    return found.filter((share): share is ItemShare => !!share);
+  }
+
   async create(input: ItemShareInput): Promise<ItemShare> {
     const db = await this.conn.getDb();
     const now = nowIso();
-    const share: ItemShare = { ...input, id: newId(), createdAt: now, updatedAt: now };
+    const share: ItemShare = { fromBooking: false, receiptLink: false, ...input, id: newId(), createdAt: now, updatedAt: now };
     await db.put("itemShares", share);
     return share;
   }
 
-  async update(id: string, patch: Partial<Pick<ItemShare, "token" | "enabled" | "expiresAt" | "passwordHash" | "access">>): Promise<ItemShare> {
+  async update(id: string, patch: ItemSharePatch): Promise<ItemShare> {
     const db = await this.conn.getDb();
     const existing = await db.get("itemShares", id);
     if (!existing) throw new NotFoundError("ItemShare", id);

@@ -6,7 +6,9 @@ import { readFileSync } from "node:fs";
  * The receipt's task link on a real database (v0.169.0): given when the form
  * says so, the same for the life of the task, opened with no session through
  * the server's check, still open once allocated and archived, refused when
- * tampered with, and closed while the form has it off. Local stack only.
+ * tampered with. Since v0.191.0 it opens the task's share, which the booking
+ * made (on, for anyone) and the task's Share settings then decide, under the
+ * real rules (0165, policies 0012/0033). Local stack only.
  */
 const PROVIDER = process.env.E2E_PROVIDER ?? process.env.PW_PROVIDER ?? "local";
 test.skip(PROVIDER !== "supabase", "Supabase only");
@@ -22,7 +24,7 @@ if (PROVIDER === "supabase" && !URL_.includes("127.0.0.1")) throw new Error("Ref
 const RUN = Date.now().toString(36).slice(-5);
 const service = (): SupabaseClient => createClient(URL_, env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
 
-test("the receipt's task link: same link for the task's life, archived included, closed when switched off", async ({ page, request }) => {
+test("the receipt's task link: same link for the task's life, archived included, and the task's share decides", async ({ page, request }) => {
   test.setTimeout(240_000);
   const db = service();
   const workspace = (await db.from("workspaces").select("id, booking_key, booking_form").eq("slug", "contents").single()).data!;
@@ -53,6 +55,10 @@ test("the receipt's task link: same link for the task's life, archived included,
     expect(receipt.taskLink).toMatch(/^\/contents\/booking\/t\/[0-9a-f-]{36}\.[0-9a-f]{40}$/);
     const token = receipt.taskLink.split("/booking/t/")[1] as string;
     const open = () => request.get(`/api/booking-link/${token}`);
+
+    // The booking shared the task: on, for anyone, made by the booking.
+    const share = (await db.from("item_shares").select("id, token, enabled, access, expires_at, password_hash, from_booking, receipt_link").eq("item_id", itemId).single()).data!;
+    expect(share).toMatchObject({ enabled: true, access: "PUBLIC", expires_at: null, password_hash: null, from_booking: true, receipt_link: true });
 
     // Opens with no session.
     const first = await open();
@@ -111,14 +117,49 @@ test("the receipt's task link: same link for the task's life, archived included,
     expect((await archived.json()).itemId).toBe(itemId);
     expect((await (await openings(jwt)).json()).board).toMatch(/\/archive\?item=[0-9a-f-]{36}$/);
 
-    // Switched off: closed. Back on: the same link opens again.
+    // The form stops giving links: this task keeps its own.
     await setLink(false);
+    expect((await open()).status()).toBe(200);
+    expect((await (await staffLink(jwt)).json()).link).toBe(receipt.taskLink);
+
+    // The task's Share settings, changed by an admin under the real rules, decide.
+    const admin = createClient(URL_, env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
+    await admin.auth.signInWithPassword({ email: "admin@rmit.local", password: "admin123" });
+    const setShare = async (patch: Record<string, unknown>) => {
+      const r = await admin.from("item_shares").update(patch).eq("item_id", itemId).select("id");
+      expect(r.error, r.error?.message).toBeNull();
+      expect(r.data).toHaveLength(1);
+    };
+    // A member who cannot manage the board changes nothing, and nobody signed out reads a share.
+    const memberClient = createClient(URL_, env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
+    await memberClient.auth.signInWithPassword({ email: "duc@rmit.local", password: "Password123!" });
+    expect((await memberClient.from("item_shares").update({ receipt_link: false }).eq("item_id", itemId).select("id")).data ?? []).toHaveLength(0);
+    expect((await createClient(URL_, env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false } }).from("item_shares").select("token").eq("item_id", itemId)).data ?? []).toHaveLength(0);
+
+    await setShare({ enabled: false });
     const off = await open();
     expect(off.status()).toBe(404);
-    expect(((await off.json()).reason)).toBe("off");
-    expect((await (await staffLink(jwt)).json()).link).toBeNull();
-    await setLink(true);
+    expect((await off.json()).reason).toBe("off");
+    await setShare({ enabled: true, expires_at: "2020-01-01" });
+    expect((await (await open()).json()).reason).toBe("expired");
+    await setShare({ expires_at: null, access: "PRIVATE" });
+    expect(await (await open()).json()).toEqual({ handover: `/share/item/${share.token}` });
+    // The page hands over to the share's own page, which asks for a sign-in.
+    await page.goto(receipt.taskLink);
+    await expect(page).toHaveURL(new RegExp(`/share/item/${share.token}$`), { timeout: 60_000 });
+    await setShare({ access: "PUBLIC", password_hash: "c2FsdA==:aGFzaA==" });
+    expect(await (await open()).json()).toEqual({ handover: `/share/item/${share.token}` });
+    await setShare({ password_hash: null });
     expect((await open()).status()).toBe(200);
+
+    // New link: the receipt address is retired, and says so.
+    await setShare({ token: `replaced${RUN}token00`, receipt_link: false });
+    const replaced = await open();
+    expect(replaced.status()).toBe(404);
+    expect((await replaced.json()).error).toMatch(/replaced/);
+    expect((await (await staffLink(jwt)).json()).link).toBeNull();
+    await page.goto(receipt.taskLink);
+    await expect(page.getByTestId("task-link-closed")).toHaveAttribute("data-reason", "replaced", { timeout: 60_000 });
   } finally {
     await db.from("workspaces").update({ booking_form: workspace.booking_form }).eq("id", workspace.id);
     if (itemId) await db.from("items").delete().eq("id", itemId);

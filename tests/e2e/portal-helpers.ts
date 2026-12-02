@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { futureDue } from "./helpers";
 
 /**
  * Walks the portal's four-step booking wizard and sends it.
@@ -29,7 +30,7 @@ export async function bookThroughPortal(page: Page, title: string, brief: string
   // Urgency and a date are required on step one.
   await form.getByTestId("booking-priority").click();
   await form.getByTestId("booking-priority-high").click();
-  await form.getByTestId("booking-due").fill("2026-12-01");
+  await form.getByTestId("booking-due").fill(futureDue());
   await form.getByTestId("booking-service-design").click();
   // Work types are the ones the team switched on for the service (Form Editor,
   // v0.99); with none on, the form does not ask.

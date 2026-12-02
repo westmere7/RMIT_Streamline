@@ -61,7 +61,7 @@ import type {
 } from "@/domain";
 import type { ActivityEventType, LastActivity } from "@/domain";
 import type { CalendarFeed, CalendarKeyDate, CalendarKeyDateInput, CalendarKeyDatePatch, CalendarTaskRow, ISODate, LeaveEntry, LeaveEntryInput, LeaveEntryPatch, WorkspaceHoliday, WorkspaceHolidayInput, WorkspaceHolidayPatch } from "@/domain";
-import type { ArchivePage, ArchiveQuery, ItemBaseline, ItemBaselineInput, BoardShare, BoardShareInput, SavedBoardTemplate, SavedBoardTemplateInput, SavedBoardView, SavedBoardViewInput, SavedBoardViewPatch, ItemShare, ItemShareInput, BoardViewKind, BookingSavedBlock, BookingSavedBlockInput, BookingTemplate, BookingTemplateInput, BookingFormPublication, BookingFormPublicationInput, BookingFormSchedule, BookingFormScheduleInput, BookingFormSchedulePatch, DashboardShare, DashboardShareInput, ItemAsset, ItemAssetInput, ItemAssetPatch, WorkspaceListKey, WorkspaceListOption, WorkspaceListOptionInput, StakeholderPortal, StakeholderPortalInput, PortalPatch, PortalRequest, PortalRequestInput, PortalSubmission, StakeholderDepartment, StakeholderDepartmentInput, SelfJoinInput, SelfJoinPreview, Subscription, SubscriptionInput } from "@/domain";
+import type { ArchivePage, ArchiveQuery, ItemBaseline, ItemBaselineInput, BoardShare, BoardShareInput, SavedBoardTemplate, SavedBoardTemplateInput, SavedBoardView, SavedBoardViewInput, SavedBoardViewPatch, ItemShare, ItemShareInput, ItemSharePatch, BoardViewKind, BookingSavedBlock, BookingSavedBlockInput, BookingTemplate, BookingTemplateInput, BookingFormPublication, BookingFormPublicationInput, BookingFormSchedule, BookingFormScheduleInput, BookingFormSchedulePatch, DashboardShare, DashboardShareInput, ItemAsset, ItemAssetInput, ItemAssetPatch, WorkspaceListKey, WorkspaceListOption, WorkspaceListOptionInput, StakeholderPortal, StakeholderPortalInput, PortalPatch, PortalRequest, PortalRequestInput, PortalSubmission, StakeholderDepartment, StakeholderDepartmentInput, SelfJoinInput, SelfJoinPreview, Subscription, SubscriptionInput } from "@/domain";
 
 /**
  * Repository interfaces. Each has a Local (IndexedDB) implementation today and a
@@ -584,8 +584,10 @@ export interface BoardShareRepository {
 export interface ItemShareRepository {
   getByItem(itemId: EntityId): Promise<ItemShare | null>;
   getByToken(token: string): Promise<ItemShare | null>;
+  /** The shares of these tasks that the reader may manage. */
+  listByItems(itemIds: readonly EntityId[]): Promise<ItemShare[]>;
   create(input: ItemShareInput): Promise<ItemShare>;
-  update(id: EntityId, patch: Partial<Pick<ItemShare, "token" | "enabled" | "expiresAt" | "passwordHash" | "access">>): Promise<ItemShare>;
+  update(id: EntityId, patch: ItemSharePatch): Promise<ItemShare>;
   delete(id: EntityId): Promise<void>;
 }
 

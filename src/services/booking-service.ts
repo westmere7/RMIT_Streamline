@@ -167,6 +167,13 @@ export class BookingValidationError extends Error {
   }
 }
 
+/** What booking needs of the receipt links (BookingTaskLinkService). */
+export interface BookingTaskLinks {
+  linkFor(itemId: EntityId, workspaceSlug: string): Promise<string>;
+  shareForBooking(itemId: EntityId, actorId: EntityId): Promise<void>;
+  receiptLinkOpen(itemId: EntityId): Promise<boolean>;
+}
+
 export class BookingService {
   private requesterDirectory: RequesterDirectory | null = null;
 
@@ -180,10 +187,10 @@ export class BookingService {
     return (this.requesterDirectory ??= localRequesterDirectory(this.repos));
   }
 
-  private taskLinks: { linkFor(itemId: EntityId, workspaceSlug: string): Promise<string> } | null = null;
+  private taskLinks: BookingTaskLinks | null = null;
 
   /** Where a receipt's task link comes from (BookingTaskLinkService). */
-  useTaskLinks(links: { linkFor(itemId: EntityId, workspaceSlug: string): Promise<string> }): void {
+  useTaskLinks(links: BookingTaskLinks): void {
     this.taskLinks = links;
   }
 
@@ -193,10 +200,10 @@ export class BookingService {
    */
   async taskLinkFor(workspaceId: EntityId, itemId: EntityId): Promise<string | null> {
     if (!this.taskLinks) return null;
+    // While the task's share is still opened by its receipt address (0165); New link retires it.
+    if (!(await this.taskLinks.receiptLinkOpen(itemId).catch(() => false))) return null;
     const workspace = await this.repos.workspaces.getById(workspaceId);
     if (!workspace) return null;
-    const live = await bookingFormForSubmission(this.repos, workspace, null);
-    if (live.template.review.shareTaskLink !== true) return null;
     return this.taskLinks.linkFor(itemId, workspace.slug).catch(() => null);
   }
 
@@ -567,6 +574,10 @@ export class BookingService {
     // The booking as sent, so it can open filled in if the team sends it back.
     // The task is booked either way: without this, the requester retypes it.
     await this.repos.bookingRequests.put({ itemId: item.id, workspaceId, request: { ...request, itemId: item.id } }).catch((error: unknown) => console.error("Could not keep the booking's answers", error));
+    // A form that gives task links shares the task by its receipt link: on, for
+    // anyone. From here the task's Share settings decide (0165). The booking is
+    // in either way; a share that cannot be made means no link on the receipt.
+    const shareLink = template.review.shareTaskLink === true && !!this.taskLinks && (await this.taskLinks.shareForBooking(item.id, actorId).then(() => true, (error: unknown) => (console.error("Could not share the booked task", error), false)));
     await this.notifyAdmins(members, board, item, request, team, actorId);
     // A figure for the form editor. The booking has landed either way, so a
     // counter that cannot be bumped is not a reason to tell the stakeholder no.
@@ -581,7 +592,7 @@ export class BookingService {
       ticket: item.ticket ?? ticket,
       submittedAt: item.createdAt,
       assetCount: request.assets.length,
-      taskLink: template.review.shareTaskLink === true && this.taskLinks ? await this.taskLinks.linkFor(item.id, workspace.slug).catch(() => null) : null,
+      taskLink: shareLink ? await this.taskLinks!.linkFor(item.id, workspace.slug).catch(() => null) : null,
     };
   }
 

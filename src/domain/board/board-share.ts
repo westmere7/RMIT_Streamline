@@ -68,9 +68,20 @@ export interface ItemShare extends Timestamps {
   passwordHash: string | null;
   access: ShareAccess;
   createdBy: EntityId;
+  /** Made by a booking whose form gives task links: it started on, for anyone (0165). */
+  fromBooking?: boolean;
+  /**
+   * The booking receipt's address (/<ws>/booking/t/...) opens this share, by
+   * the same rules as its own. New link clears it: the receipt's copy then says
+   * it was replaced.
+   */
+  receiptLink?: boolean;
 }
 
-export type ItemShareInput = Pick<ItemShare, "itemId" | "token" | "enabled" | "expiresAt" | "passwordHash" | "access" | "createdBy">;
+export type ItemShareInput = Pick<ItemShare, "itemId" | "token" | "enabled" | "expiresAt" | "passwordHash" | "access" | "createdBy" | "fromBooking" | "receiptLink">;
+
+/** What a share's row may have changed. */
+export type ItemSharePatch = Partial<Pick<ItemShare, "token" | "enabled" | "expiresAt" | "passwordHash" | "access" | "receiptLink">>;
 
 /** What both kinds of link have in common, and all the gate needs to judge one. */
 export type ShareLike = Pick<BoardShare, "enabled" | "expiresAt" | "passwordHash" | "access">;

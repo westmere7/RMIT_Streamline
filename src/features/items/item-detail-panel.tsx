@@ -55,7 +55,7 @@ import { ItemUpdates, PinnedUpdate } from "@/features/items/item-updates";
 import { useItemAssets } from "@/features/items/asset-hooks";
 import { AssetProgressPill } from "@/features/items/item-assets-recap";
 import { useItemLinks } from "@/features/items/link-hooks";
-import { ShareItemDialog, useBookingTaskLink, useItemShareStatus } from "@/features/items/share-item-dialog";
+import { ShareItemDialog, useItemShareStatus } from "@/features/items/share-item-dialog";
 import { ItemAssetsTab } from "@/features/items/item-assets-tab";
 import { ItemTrackersSection } from "@/features/items/item-trackers-section";
 import { useMarkItemSeen } from "@/features/comments/updates";
@@ -716,9 +716,8 @@ function PanelHeader({
   const [sharing, setSharing] = React.useState(false);
   // Everyone on the board can see that the task is out on a link; only the
   // board's managers can change that.
+  // A booked task's receipt link is this same share (0165): one badge says it.
   const share = useItemShareStatus(shared ? "" : item.id).data ?? null;
-  // A booked task is shared already, by the link on its booking receipt (for those who could open its Share dialog).
-  const bookingLink = useBookingTaskLink(item, !shared && canManage).data ?? null;
   const ws = useWorkspace();
   const [renaming, setRenaming] = React.useState(false);
   const [journeyOpen, setJourneyOpen] = React.useState(false);
@@ -821,18 +820,6 @@ function PanelHeader({
             <Badge variant="warning" className="gap-1" data-testid="panel-archived-badge">
               <Archive className="size-3" aria-hidden /> Archived <RelativeTime iso={item.archivedAt} />
             </Badge>
-          )}
-          {!share?.enabled && bookingLink && (
-            <SimpleTooltip label="Shared with anyone who has the link on its booking receipt.">
-              <button
-                type="button"
-                onClick={() => canManage && setSharing(true)}
-                className="inline-flex items-center gap-1 rounded-md border border-border/60 px-1.5 py-0.5 text-2xs font-medium text-emerald-700 dark:text-emerald-300"
-                data-testid="panel-shared-badge"
-              >
-                <Globe className="size-3" /> Shared
-              </button>
-            </SimpleTooltip>
           )}
           {share?.enabled && (
             <SimpleTooltip label={share.access === "PUBLIC" ? "Shared by link with anyone who has it." : "Shared by link with signed-in members."}>

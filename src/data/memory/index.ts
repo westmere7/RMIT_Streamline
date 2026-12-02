@@ -355,6 +355,7 @@ export function createMemoryRepositories(
     itemShares: {
       getByItem: async () => null,
       getByToken: async () => null,
+      listByItems: async () => [],
       create: readOnly("sharing a task"),
       update: readOnly("changing a link"),
       delete: readOnly("removing a link"),

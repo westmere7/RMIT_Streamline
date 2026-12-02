@@ -9,6 +9,9 @@ import type { BookingForm as BookingFormData, BookingFormTemplate, BookingReceip
 import { serviceById } from "@/domain";
 import { BookingWizard } from "@/features/booking/wizard/booking-wizard";
 
+/** A due date the form takes: two months ahead, so the tests do not expire. */
+const FUTURE_DUE = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
+
 const formWith = (template: BookingFormTemplate = fixtureBookingFormTemplate()): BookingFormData => ({
   workspaceId: "ws-1",
   workspaceName: "RMIT VN MKT",
@@ -71,7 +74,7 @@ async function fillBasics(user: ReturnType<typeof userEvent.setup>, service = "d
   // Both of the "when" questions are required now.
   await user.click(screen.getByTestId("booking-priority"));
   await user.click(await screen.findByTestId("booking-priority-high"));
-  fireEvent.change(screen.getByTestId("booking-due"), { target: { value: "2026-12-01" } });
+  fireEvent.change(screen.getByTestId("booking-due"), { target: { value: FUTURE_DUE } });
   await user.click(screen.getByTestId(`booking-service-${service}`));
   // A service that offers sub-services wants at least one of them.
   const sub = document.querySelector('[data-testid^="booking-sub-"]');
@@ -394,7 +397,7 @@ describe("the booking wizard", { timeout: 15_000 }, () => {
     await user.type(screen.getByTestId("booking-title"), "Open Day wayfinding posters");
     await user.click(screen.getByTestId("booking-priority"));
     await user.click(await screen.findByTestId("booking-priority-high"));
-    fireEvent.change(screen.getByTestId("booking-due"), { target: { value: "2026-12-01" } });
+    fireEvent.change(screen.getByTestId("booking-due"), { target: { value: FUTURE_DUE } });
     await user.click(screen.getByTestId("booking-service-design"));
     await user.click(screen.getByTestId("booking-sub-print"));
     await user.click(screen.getByTestId("booking-next"));
@@ -420,7 +423,7 @@ describe("the booking wizard", { timeout: 15_000 }, () => {
     await user.type(screen.getByTestId("booking-title"), "Open Day wayfinding posters");
     await user.click(screen.getByTestId("booking-priority"));
     await user.click(await screen.findByTestId("booking-priority-high"));
-    fireEvent.change(screen.getByTestId("booking-due"), { target: { value: "2026-12-01" } });
+    fireEvent.change(screen.getByTestId("booking-due"), { target: { value: FUTURE_DUE } });
     await user.click(screen.getByTestId("booking-service-brand"));
     await user.click(screen.getByTestId("booking-sub-approval"));
     await user.click(screen.getByTestId("booking-next"));

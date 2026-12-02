@@ -1,9 +1,9 @@
-import type { ItemShare, ItemShareInput } from "@/domain";
+import type { ItemShare, ItemShareInput, ItemSharePatch } from "@/domain";
 import type { ItemShareRepository } from "@/data/repositories";
 import { assertOk, db, unwrap, unwrapList, unwrapMaybe } from "../client";
 import { pruneUndefined } from "../rows";
 
-const SHARE = "id, item_id, token, enabled, expires_at, password_hash, access, created_by, created_at, updated_at";
+const SHARE = "id, item_id, token, enabled, expires_at, password_hash, access, created_by, from_booking, receipt_link, created_at, updated_at";
 
 interface ItemShareRow {
   id: string;
@@ -14,6 +14,8 @@ interface ItemShareRow {
   password_hash: string | null;
   access: string;
   created_by: string;
+  from_booking?: boolean | null;
+  receipt_link?: boolean | null;
   created_at: string;
   updated_at: string;
 }
@@ -28,6 +30,8 @@ function toItemShare(row: ItemShareRow): ItemShare {
     passwordHash: row.password_hash,
     access: row.access === "PRIVATE" ? "PRIVATE" : "PUBLIC",
     createdBy: row.created_by,
+    fromBooking: row.from_booking === true,
+    receiptLink: row.receipt_link === true,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -63,6 +67,15 @@ export class SupabaseItemShareRepository implements ItemShareRepository {
     return row ? toItemShare(row) : null;
   }
 
+  async listByItems(itemIds: readonly string[]): Promise<ItemShare[]> {
+    const rows: ItemShareRow[] = [];
+    // In batches: a long list of ids in one URL runs past what the gateway takes.
+    for (let i = 0; i < itemIds.length; i += 100) {
+      rows.push(...unwrapList<ItemShareRow>(await db().from("item_shares").select(SHARE).in("item_id", itemIds.slice(i, i + 100)), "item_shares.listByItems"));
+    }
+    return rows.map(toItemShare);
+  }
+
   async create(input: ItemShareInput): Promise<ItemShare> {
     const payload = {
       item_id: input.itemId,
@@ -72,13 +85,15 @@ export class SupabaseItemShareRepository implements ItemShareRepository {
       password_hash: input.passwordHash,
       access: input.access,
       created_by: input.createdBy,
+      from_booking: input.fromBooking ?? false,
+      receipt_link: input.receiptLink ?? false,
     };
     const result = await db().from("item_shares").insert(payload).select(SHARE).single();
     return toItemShare(unwrap<ItemShareRow>(result, "item_shares.create"));
   }
 
-  async update(id: string, patch: Partial<Pick<ItemShare, "token" | "enabled" | "expiresAt" | "passwordHash" | "access">>): Promise<ItemShare> {
-    const payload = pruneUndefined({ token: patch.token, enabled: patch.enabled, expires_at: patch.expiresAt, password_hash: patch.passwordHash, access: patch.access });
+  async update(id: string, patch: ItemSharePatch): Promise<ItemShare> {
+    const payload = pruneUndefined({ token: patch.token, enabled: patch.enabled, expires_at: patch.expiresAt, password_hash: patch.passwordHash, access: patch.access, receipt_link: patch.receiptLink });
     const result = await db().from("item_shares").update(payload).eq("id", id).select(SHARE).single();
     return toItemShare(unwrap<ItemShareRow>(result, "item_shares.update"));
   }

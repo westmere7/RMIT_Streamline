@@ -85,17 +85,49 @@ export class ItemShareService {
     });
   }
 
-  /** Issues a new token, which retires every copy of the old link. */
+  /**
+   * Issues a new token, which retires every copy of the old link: the booking
+   * receipt's address included, which then says it was replaced.
+   */
   async regenerate(itemId: EntityId, actorId: EntityId): Promise<ItemShare> {
     const existing = await this.repos.itemShares.getByItem(itemId);
     if (!existing) return this.save(itemId, actorId, { enabled: true });
-    return this.repos.itemShares.update(existing.id, { token: generateShareToken() });
+    return this.repos.itemShares.update(existing.id, { token: generateShareToken(), ...(existing.receiptLink ? { receiptLink: false } : {}) });
   }
 
-  /** Forgets the link entirely. Sharing again later starts from a new address. */
-  async remove(itemId: EntityId): Promise<void> {
+  /**
+   * Stops sharing. A link of the dialog's own is forgotten, and sharing again
+   * starts from a new address. One the booking receipt opens is switched off
+   * instead, so switching it back on opens the requester's link again.
+   */
+  async remove(itemId: EntityId): Promise<ItemShare | null> {
     const existing = await this.repos.itemShares.getByItem(itemId);
-    if (existing) await this.repos.itemShares.delete(existing.id);
+    if (!existing) return null;
+    if (existing.receiptLink) return this.repos.itemShares.update(existing.id, { enabled: false });
+    await this.repos.itemShares.delete(existing.id);
+    return null;
+  }
+
+  /**
+   * A booking's task, shared as its receipt link promises: on, for anyone, no
+   * end date, no password. A task shared before keeps its settings and takes
+   * the receipt's address with it. From here the task's Share settings decide.
+   */
+  async shareForBooking(itemId: EntityId, actorId: EntityId): Promise<ItemShare> {
+    const existing = await this.repos.itemShares.getByItem(itemId);
+    if (existing) return existing.receiptLink ? existing : this.repos.itemShares.update(existing.id, { receiptLink: true });
+    return this.repos.itemShares.create({ itemId, token: generateShareToken(), enabled: true, expiresAt: null, passwordHash: null, access: "PUBLIC", createdBy: actorId, fromBooking: true, receiptLink: true });
+  }
+
+  /**
+   * Switches off sharing on these tasks where their booking receipt still opens
+   * it, for a form that stops giving task links. Only the shares the reader may
+   * change are touched. How many were switched off.
+   */
+  async switchOffReceiptLinks(itemIds: readonly EntityId[]): Promise<number> {
+    const open = (await this.repos.itemShares.listByItems(itemIds)).filter((share) => share.receiptLink && share.enabled);
+    for (const share of open) await this.repos.itemShares.update(share.id, { enabled: false });
+    return open.length;
   }
 
   async gate(token: string): Promise<BoardShareGate> {

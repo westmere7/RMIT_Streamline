@@ -122,6 +122,7 @@ export function createServices(base: Repositories, options: ServiceOptions = {})
   const itemOpenings = new ItemOpeningsService(repos, portals);
   itemShares.useOpenings(itemOpenings);
   taskLinks.useOpenings(itemOpenings);
+  taskLinks.useShares(itemShares);
   // Constructed in every set so the local provider can drive it from a test and
   // run a quick run without a server. The unattended passes are only ever
   // started from a server: see src/server/automations.ts.
@@ -192,7 +193,8 @@ export type { DepartmentOverview, InternalPortalPayload, PortalGrant, PortalTran
 export type { BookingSubmission, BookingTransport } from "./booking-service";
 export type { ResubmitForm, SendBackTransport } from "./booking-send-back-service";
 export { SendBackLinkError } from "./booking-send-back-service";
-export type { TaskLinkSigner, TaskLinkTransport } from "./booking-task-link-service";
+export type { TaskLinkAnswer, TaskLinkSigner, TaskLinkTransport } from "./booking-task-link-service";
+export { TASK_LINK_MESSAGES, TaskLinkHandover } from "./booking-task-link-service";
 export { hmacHex } from "./booking-task-link-service";
 export type { BoardSight } from "./item-openings-service";
 export type { PublicShareTransport, ShareFailure, ShareSettings, ShareViewer } from "./board-share-service";
