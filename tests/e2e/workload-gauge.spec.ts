@@ -36,6 +36,8 @@ async function rateEveryType(page: Page) {
 const hours = (text: string) => Number((text.match(/([\d,.]+) h/)?.[1] ?? "NaN").replace(/,/g, ""));
 
 test.describe("current workload", () => {
+  // The figures count up when drawn; with reduced motion they are there at once to read.
+  test.use({ contextOptions: { reducedMotion: "reduce" } });
   test.beforeEach(async ({ page }) => {
     await resetLocalData(page);
     await signInAs(page, "Danh");

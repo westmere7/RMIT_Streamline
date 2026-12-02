@@ -228,7 +228,7 @@ export function ProfilePage({ userId }: { userId: string }) {
             {/* ---- What they are carrying, in figures: tasks, then deliverables ------ */}
             {/* The gauge says how full they are; beside it, the two figures that ask for action. */}
             <div className="mt-2 grid gap-3 lg:grid-cols-[minmax(0,1fr)_15rem]">
-              {member && member.role !== "GUEST" ? <ProfileWorkload userId={userId} /> : <div className="hidden lg:block" />}
+              {member?.status === "ACTIVE" && member.role !== "GUEST" && !user.deactivatedAt ? <ProfileWorkload userId={userId} /> : <div className="hidden lg:block" />}
               <div className="grid grid-cols-2 gap-px self-start overflow-hidden rounded-xl border border-border/70 bg-border/60 shadow-xs lg:grid-cols-1" data-testid="profile-figures">
                 <Figure label="Overdue tasks" value={buckets.overdue} urgent={buckets.overdue > 0} hint={`${buckets.today} due today · ${open.length} open`} onOpen={() => showTasks("overdue")} />
                 <Figure label="Assets overdue" value={assets.overdue} urgent={assets.overdue > 0} hint={`${assets.total - assets.done} to do`} onOpen={() => showAssets("overdue")} />

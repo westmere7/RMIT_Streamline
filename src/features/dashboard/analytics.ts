@@ -330,7 +330,10 @@ export function buildFacts(snapshot: DashboardSnapshot): DashboardFacts {
   // work the year did, and a dashboard that forgot it would fall as boards were
   // tidied. Archiving is housekeeping, not a retraction.
   const items = snapshot.items.filter((i) => i.parentItemId === null && boards.has(i.boardId));
-  const { kept, representativeOf } = collapseLinked(items.map((i) => i.id), snapshot.links, new Map(items.map((i) => [i.id, i.createdAt])));
+  const intakeIds = new Set(items.filter((i) => boards.get(i.boardId)!.system === "TASK_ALLOCATION").map((i) => i.id));
+  const { kept, representativeOf } = collapseLinked(items.map((i) => i.id), snapshot.links, new Map(items.map((i) => [i.id, i.createdAt])), intakeIds);
+  // Everyone on any team copy of a linked set is on the task the set counts as.
+  const ownersOfCopy = new Map<string, string[]>();
   // Deliverables belong to the item they were added to, and a linked pair
   // shares them. Only the copy that stands for the set is counted, and it is
   // counted with every line the set has — before this, a poster added on the
@@ -524,6 +527,7 @@ export function buildFacts(snapshot: DashboardSnapshot): DashboardFacts {
     };
 
     if (request) requests.push(fact);
+    if (!isIntake) ownersOfCopy.set(item.id, fact.owners);
     if (isIntake || !kept.has(item.id)) continue;
 
     tasks.push(fact);
@@ -549,6 +553,13 @@ export function buildFacts(snapshot: DashboardSnapshot): DashboardFacts {
     }
   }
 
+  for (const [copyId, owners] of ownersOfCopy) {
+    const standsFor = representativeOf.get(copyId);
+    if (!standsFor || standsFor === copyId) continue;
+    const task = tasks.find((t) => t.id === standsFor);
+    if (task) task.owners = [...new Set([...task.owners, ...owners])];
+  }
+
   const teamRefs: TeamRef[] = snapshot.teams.filter((t) => !t.system).map((t) => teamRef(t));
   if (snapshot.boards.some((b) => b.teamId === null && b.system !== "TASK_ALLOCATION")) teamRefs.push(noTeam);
 
@@ -565,13 +576,16 @@ export function buildFacts(snapshot: DashboardSnapshot): DashboardFacts {
 }
 
 /**
- * Linked items are one task mirrored on several boards. The earliest copy stands
- * for the set; the others are dropped so the totals do not double up.
+ * Linked items are one task mirrored on several boards. The earliest copy on a
+ * team's board stands for the set (an intake copy only when there is no other:
+ * the intake board is not counted, so it standing for the set would lose the
+ * task); the others are dropped so the totals do not double up.
  */
 function collapseLinked(
   ids: string[],
   links: DashboardSnapshot["links"],
   createdAt: Map<string, string>,
+  intake: ReadonlySet<string> = new Set(),
 ): { kept: Set<string>; representativeOf: Map<string, string> } {
   const present = new Set(ids);
   const leader = new Map<string, string>();
@@ -592,7 +606,8 @@ function collapseLinked(
   for (const id of ids) {
     const root = find(id);
     const current = representative.get(root);
-    if (!current || (createdAt.get(id) ?? "") < (createdAt.get(current) ?? "")) representative.set(root, id);
+    const before = (a: string, b: string) => (intake.has(a) !== intake.has(b) ? !intake.has(a) : (createdAt.get(a) ?? "") < (createdAt.get(b) ?? ""));
+    if (!current || before(id, current)) representative.set(root, id);
   }
   // Which copy each item's belongings should be counted against, so anything
   // hanging off a dropped copy travels to the one that stands for the set

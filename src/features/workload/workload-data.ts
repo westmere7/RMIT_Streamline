@@ -9,7 +9,8 @@ import { NO_TEAM, type DashboardFacts } from "@/features/dashboard/analytics";
  *
  * A task's hours, in this order:
  *   1. its deliverables still to do, weighed by the output rates (the rule the
- *      Workload view and the dashboard's hours use);
+ *      Workload view and the dashboard's hours use), when any of them has a
+ *      rate (or, with all of them done, when any had one: 0 h left);
  *   2. otherwise its Size: the middle of the size's span;
  *   3. otherwise none, and the task is listed as having no estimate.
  */
@@ -26,7 +27,9 @@ export function workloadTasksFrom(facts: DashboardFacts, rates: AssetRates, scal
     if (task.isDone || task.isIntake || task.archived) continue;
     const lines = linesByTask.get(task.id) ?? [];
     const open = lines.filter((l) => !l.done);
-    const rated = lines.some((l) => (rateByName.get(l.type.trim().toLowerCase()) ?? 0) > 0);
+    // Rated by what is left to do; with nothing left, by what was there. Open
+    // lines of only unrated types say nothing about the hours, so the Size does.
+    const rated = (open.length > 0 ? open : lines).some((l) => (rateByName.get(l.type.trim().toLowerCase()) ?? 0) > 0);
     let hours: number | null = null;
     let source: WorkloadTask["source"] = { kind: "none" };
     if (rated) {

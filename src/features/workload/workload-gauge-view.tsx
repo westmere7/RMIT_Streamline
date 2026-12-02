@@ -9,6 +9,7 @@ import { formatHours, WORKLOAD_BUCKET_LABELS, WORKLOAD_LEVEL_LABELS, workloadBuc
 import { useWorkspace } from "@/features/workspace/workspace-context";
 import { formatShortDate } from "@/lib/dates/dates";
 import { cn } from "@/lib/utils";
+import { useRise } from "./use-rise";
 import { WorkloadHistoryLine } from "./workload-history-line";
 
 /**
@@ -77,10 +78,12 @@ function polar(cx: number, cy: number, r: number, deg: number) {
 /**
  * The arc of ticks: filled up to the fill in the level's colour, the rest
  * faint, and a longer tick at 100%. `size`
- * is its width in pixels; the word sits inside it.
+ * is its width in pixels; the word sits inside it. The ticks fill in from 0
+ * when it is drawn and move to a new fill when it changes.
  */
 export function GaugeArc({ gauge, size = 280, fluid = false, ticks = 43, labels = false, children, testId }: { gauge: Pick<WorkloadGauge, "fill" | "level">; size?: number; /** Fill the width given, up to `size`. */ fluid?: boolean; ticks?: number; /** 0, 100% and 150% around the arc. */ labels?: boolean; children?: React.ReactNode; testId?: string }) {
   const value = gauge.fill === null || gauge.fill <= 0 ? null : Math.min(gauge.fill, ARC_MAX) / ARC_MAX;
+  const shown = useRise(value ?? 0);
   const cx = 100;
   const cy = 96;
   const angle = (at: number) => -SWEEP + 2 * SWEEP * at;
@@ -105,7 +108,7 @@ export function GaugeArc({ gauge, size = 280, fluid = false, ticks = 43, labels 
           const full = Math.abs(at - 1 / ARC_MAX) < 0.5 / (ticks - 1);
           const a = polar(cx, cy, full ? (small ? 60 : 64) : small ? 68 : 72, angle(at));
           const b = polar(cx, cy, full ? 94 : 88, angle(at));
-          const filled = value !== null && at <= value + 1e-9;
+          const filled = value !== null && shown > 0 && at <= shown + 1e-9;
           return <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} strokeWidth={small ? 5 : 2.6} strokeLinecap="round" className={cn("stroke-current", filled ? LEVEL_TEXT[gauge.level] : "text-muted-foreground/25")} />;
         })}
         {labels && (
@@ -152,7 +155,9 @@ export function workloadSentence(gauge: WorkloadGauge): string {
   if (gauge.level === "unknown") return `${plural(count("noEstimate"), "task")} in ${windowWords(gauge)} but none has an estimate. A Size or rated assets would give one.`;
   const parts = [`${formatHours(gauge.loadHours)} of work against ${formatHours(gauge.capacityHours)} available in ${windowWords(gauge)}`];
   const extra: string[] = [];
-  if (count("overdue")) extra.push(`${plural(count("overdue"), "task")} overdue`);
+  // Every task past its due date, estimated or not: the count the profile and the list give.
+  const overdue = gauge.lines.filter((l) => l.task.dueDate !== null && l.task.dueDate < gauge.window.from).length;
+  if (overdue) extra.push(`${plural(overdue, "task")} overdue`);
   const daysAway = gauge.people.reduce((sum, p) => sum + p.daysAway, 0);
   if (daysAway > 0) extra.push(`${plural(Math.round(daysAway * 10) / 10, "day")} off for leave or closures`);
   if (count("noEstimate")) extra.push(`${plural(count("noEstimate"), "task")} with no estimate left out`);
@@ -167,6 +172,8 @@ export function WorkloadBreakdown({ gauge, onOpen }: { gauge: WorkloadGauge; onO
   const away = gauge.people.reduce((sum, p) => sum + p.away, 0);
   const daysAway = gauge.people.reduce((sum, p) => sum + p.daysAway, 0);
   const scale = Math.max(gauge.loadHours, gauge.capacityHours + away, 1);
+  // The bars grow from nothing when the card is drawn.
+  const grow = useRise(1);
   return (
     <div data-testid="workload-breakdown">
       <p className="mb-1 text-2xs font-semibold tracking-wide text-muted-foreground uppercase">What makes it up</p>
@@ -174,11 +181,11 @@ export function WorkloadBreakdown({ gauge, onOpen }: { gauge: WorkloadGauge; onO
       {/* One grid for every row, so the bars and the figures line up. */}
       <div className="grid grid-cols-[max-content_minmax(2rem,1fr)_max-content_max-content] gap-x-3">
         {buckets.map((b) => (
-          <Row key={b.bucket} label={WORKLOAD_BUCKET_LABELS[b.bucket]} hours={b.counted ? formatHours(b.hours) : null} count={countOf(b.tasks, "task")} share={b.counted ? b.hours / scale : 0} tone={b.bucket === "overdue" ? "bg-red-500" : LEVEL_BG[gauge.level]} onClick={() => onOpen({ kind: "tasks", bucket: b.bucket })} testId={`workload-row-${b.bucket}`} />
+          <Row key={b.bucket} label={WORKLOAD_BUCKET_LABELS[b.bucket]} hours={b.counted ? formatHours(b.hours) : null} count={countOf(b.tasks, "task")} share={b.counted ? (b.hours / scale) * grow : 0} tone={b.bucket === "overdue" ? "bg-red-500" : LEVEL_BG[gauge.level]} onClick={() => onOpen({ kind: "tasks", bucket: b.bucket })} testId={`workload-row-${b.bucket}`} />
         ))}
         <div className="col-span-4 my-1.5 border-t border-border/60" />
-        <Row label="Hours available" hours={formatHours(gauge.capacityHours)} count={countOf(gauge.people.length, "person", "people")} share={gauge.capacityHours / scale} tone="bg-foreground/40" onClick={() => onOpen({ kind: "people" })} testId="workload-row-capacity" />
-        {away > 0 && <Row label="Leave and closures" hours={`−${formatHours(away)}`} count={`${Math.round(daysAway * 10) / 10} d`} share={away / scale} tone="bg-foreground/20" onClick={() => onOpen({ kind: "people" })} testId="workload-row-away" />}
+        <Row label="Hours available" hours={formatHours(gauge.capacityHours)} count={countOf(gauge.people.length, "person", "people")} share={(gauge.capacityHours / scale) * grow} tone="bg-foreground/40" onClick={() => onOpen({ kind: "people" })} testId="workload-row-capacity" />
+        {away > 0 && <Row label="Leave and closures" hours={`−${formatHours(away)}`} count={`${Math.round(daysAway * 10) / 10} d`} share={(away / scale) * grow} tone="bg-foreground/20" onClick={() => onOpen({ kind: "people" })} testId="workload-row-away" />}
       </div>
     </div>
   );
@@ -203,6 +210,8 @@ function Row({ label, hours, count, share, tone, onClick, testId }: { label: str
 /** The full card: the arc, the word, the counts, the sentence and the rows. */
 export function WorkloadGaugeCard({ gauge, title = "Current workload", subtitle, icon, history, wide = false, className, testId = "workload-gauge" }: { gauge: WorkloadGauge; /** Arc on the left, breakdown and history on the right, where the card has the room. */ wide?: boolean; title?: string; subtitle?: React.ReactNode; /** In place of the gauge icon: a face, for a person. */ icon?: React.ReactNode; /** The line under the breakdown, with its Weekly / Monthly switch when it carries one. */ history?: { points: readonly WorkloadHistoryPoint[]; kind: WorkloadPeriodKind; control?: React.ReactNode }; className?: string; testId?: string }) {
   const [focus, setFocus] = React.useState<WorkloadFocus | null>(null);
+  // The percentage counts up with the arc.
+  const counting = useRise(gauge.fill ?? 0);
   return (
     <section className={cn("rounded-2xl border border-border/70 bg-card p-4 shadow-xs sm:p-5", wide && "@container", className)} data-testid={testId} data-level={gauge.level}>
       <header className="flex items-center gap-2">
@@ -224,7 +233,7 @@ export function WorkloadGaugeCard({ gauge, title = "Current workload", subtitle,
             {levelLabel(gauge.level)}
           </span>
           <span className="mt-1.5 text-xs text-muted-foreground tabular-nums" data-testid="workload-fill">
-            {fillWords(gauge)}
+            {fillWords({ ...gauge, fill: gauge.fill === null ? null : counting })}
           </span>
         </GaugeArc>
       </button>

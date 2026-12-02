@@ -60,7 +60,7 @@ describe("one person's gauge", () => {
       tasks: [
         task({ id: "due", dueDate: "2026-12-10", hours: 10 }),
         task({ id: "late", dueDate: "2026-12-01", hours: 4 }),
-        task({ id: "going", underWay: true, hours: 6 }), // no date, under way: all of it
+        task({ id: "going", underWay: true, hours: 6 }), // no date, under way: nothing to spread it over, listed only
         task({ id: "shared", dueDate: "2026-12-11", hours: 8, owners: ["ana", "ben"] }), // half is Ana's
         task({ id: "someday", hours: 20 }), // not started, no date: not counted
         task({ id: "guess", dueDate: "2026-12-09", hours: null, source: { kind: "none" } }),
@@ -72,21 +72,40 @@ describe("one person's gauge", () => {
       settings,
       scope: { kind: "person", userId: "ana" },
     });
-    // 10 + 4 + 6 + 4 = 24 hours against 5 days of 8 h = 40 h.
-    expect(gauge.loadHours).toBe(24);
+    // 10 + 4 + 4 = 18 hours against 5 days of 8 h = 40 h.
+    expect(gauge.loadHours).toBe(18);
     expect(gauge.capacityHours).toBe(40);
-    expect(gauge.fill).toBeCloseTo(0.6);
+    expect(gauge.fill).toBeCloseTo(0.45);
     expect(gauge.level).toBe("steady"); // person bounds: 40 / 75
-    expect(gauge.taskCount).toBe(5); // due, late, going, shared, guess
-    expect(Object.fromEntries(gauge.lines.map((l) => [l.task.id, l.bucket]))).toEqual({ due: "scheduled", late: "overdue", going: "underWay", shared: "scheduled", someday: "undated", guess: "noEstimate" });
+    expect(gauge.taskCount).toBe(6); // every task listed: the breakdown's rows add up to it
+    expect(Object.fromEntries(gauge.lines.map((l) => [l.task.id, l.bucket]))).toEqual({ due: "scheduled", late: "overdue", going: "undated", shared: "scheduled", someday: "undated", guess: "noEstimate" });
     expect(gauge.lines.find((l) => l.task.id === "shared")?.share).toBe(0.5);
     expect(workloadBuckets(gauge).map((b) => [b.bucket, b.tasks, b.hours])).toEqual([
-      ["underWay", 1, 6],
+      ["underWay", 0, 0],
       ["scheduled", 2, 14],
       ["overdue", 1, 4],
-      ["undated", 1, 0],
+      ["undated", 2, 0],
       ["noEstimate", 1, 0],
     ]);
+  });
+
+  it("spreads a task due later evenly to its due date, started or not", () => {
+    // No start, not started, due Fri 18 Dec: 10 working days from today, 5 in the window.
+    const later = workloadGauge({ tasks: [task({ id: "big", dueDate: "2026-12-18", hours: 40 })], people: [ana], calendar: none, today: TODAY, settings, scope: { kind: "person", userId: "ana" } });
+    expect(later.lines[0]).toMatchObject({ bucket: "scheduled", inWindow: 0.5, counted: 20 });
+    // Due on the Saturday after the window: no working day left outside it, so all of it.
+    const weekend = workloadGauge({ tasks: [task({ id: "sat", dueDate: "2026-12-12", hours: 8 })], people: [ana], calendar: none, today: TODAY, settings, scope: { kind: "person", userId: "ana" } });
+    expect(weekend.lines[0]).toMatchObject({ bucket: "scheduled", inWindow: 1, counted: 8 });
+  });
+
+  it("shares a task among the owners whose hours count, and leave days take the team's share", () => {
+    // A guest on the task carries none of it: Ana has it all.
+    const withGuest = workloadGauge({ tasks: [task({ id: "g", dueDate: "2026-12-09", hours: 6, owners: ["ana", "guest"] })], people: [ana, ben], calendar: none, today: TODAY, settings, scope: { kind: "person", userId: "ana" } });
+    expect(withGuest.lines[0]).toMatchObject({ share: 1, counted: 6 });
+    // Ben is in two teams: a day of his leave is half a day off for each.
+    const cal: WorkingCalendar = { holidays: [], leave: [{ id: "l", workspaceId: "w", userId: "ben", kind: "ANNUAL", status: "PLANNED", startsOn: "2026-12-08", endsOn: "2026-12-08", startHalf: false, endHalf: false } as never] };
+    const team = workloadGauge({ tasks: [], people: [ben], calendar: cal, today: TODAY, settings, scope: { kind: "team", teamId: "t2" } });
+    expect(team.people[0]).toMatchObject({ share: 0.5, away: 4, daysAway: 0.5 });
   });
 
   it("counts the part of a long task that falls in the window", () => {

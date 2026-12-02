@@ -133,7 +133,7 @@ export type WorkloadBucket = "overdue" | "underWay" | "scheduled" | "undated" | 
 export const WORKLOAD_BUCKET_LABELS: Record<WorkloadBucket, string> = {
   overdue: "Overdue",
   underWay: "In progress",
-  scheduled: "Due in the window",
+  scheduled: "Scheduled",
   undated: "No date",
   noEstimate: "No estimate",
 };
@@ -141,7 +141,7 @@ export const WORKLOAD_BUCKET_LABELS: Record<WorkloadBucket, string> = {
 export interface WorkloadTaskLine {
   task: WorkloadTask;
   bucket: WorkloadBucket;
-  /** The part of the task that is the subject's: 1 for a team; 1 ÷ owners for a person. */
+  /** The part of the task that is the subject's: 1 for a team; for a person, 1 ÷ the owners whose hours count. */
   share: number;
   /** The part of its remaining hours that falls in the window (1 when it is all due by then). */
   inWindow: number;
@@ -173,7 +173,7 @@ export interface WorkloadGauge {
   level: WorkloadLevel | "away" | "unknown";
   loadHours: number;
   capacityHours: number;
-  /** Tasks in the window (counted or not for want of an estimate) and their open asset units. */
+  /** Every task listed (counted or not) and their open asset units: the same tasks the breakdown and the list show. */
   taskCount: number;
   assetUnits: number;
   lines: WorkloadTaskLine[];
@@ -214,29 +214,35 @@ export function workloadGauge(input: {
   const to = windowEnd(calendar, today, settings.windowDays);
 
   // ---- load: the subject's open work, and how much of it falls in the window
+  const members = new Set(people.map((p) => p.id));
   const lines: WorkloadTaskLine[] = [];
   for (const task of tasks) {
     let share = 1;
     if (scope.kind === "person") {
       if (!task.owners.includes(scope.userId)) continue;
-      share = 1 / task.owners.length;
+      share = personShare(task.owners, members);
     } else if (task.teamId !== scope.teamId) continue;
 
+    // A task's remaining hours are spread evenly over its working days, from
+    // when it starts (today, when it has no start or began already) to its due
+    // date; the window takes the part that falls inside it. So a big job due
+    // in two months weighs on this fortnight only as much as this fortnight's
+    // share of it. Overdue work is all due now. With no due date there is
+    // nothing to spread it over, so it is listed and not counted.
     let bucket: WorkloadBucket;
     let inWindow = 1;
-    if (task.dueDate && task.dueDate < today) bucket = "overdue";
-    else if (task.dueDate && task.dueDate <= to) bucket = task.underWay ? "underWay" : "scheduled";
-    else if (task.dueDate) {
-      // Due after the window: the part of its remaining days that falls inside, from
-      // when it starts (or today, if it started already); nothing when it starts later.
+    if (!task.dueDate) bucket = "undated";
+    else if (task.dueDate < today) bucket = "overdue";
+    else {
       const begins = task.startDate && task.startDate > today ? task.startDate : today;
-      if (!task.underWay && (!task.startDate || task.startDate > to)) continue;
-      const all = workdays(calendar, begins, task.dueDate);
-      const inside = workdays(calendar, begins, to);
-      inWindow = all > 0 ? Math.min(1, inside / all) : 0;
-      if (inWindow <= 0) continue;
+      if (begins > to) continue; // starts after the window
+      if (task.dueDate > to) {
+        const all = workdays(calendar, begins, task.dueDate);
+        inWindow = all > 0 ? Math.min(1, workdays(calendar, begins, to) / all) : 1;
+        if (inWindow <= 0) continue;
+      }
       bucket = task.underWay ? "underWay" : "scheduled";
-    } else bucket = task.underWay ? "underWay" : "undated";
+    }
 
     if (task.hours === null && bucket !== "undated") bucket = "noEstimate";
     const counted = bucket === "undated" || bucket === "noEstimate" ? 0 : (task.hours ?? 0) * share * inWindow;
@@ -258,7 +264,8 @@ export function workloadGauge(input: {
       net += have;
       daysAway += 1 - (person.weeklyHours > 0 ? have / (person.weeklyHours / 5) : 1);
     }
-    return { person, share, gross: gross * share, away: (gross - net) * share, daysAway, hours: net * share };
+    // Days take the same share as hours, so "−8 h · 1 d" describe the same thing.
+    return { person, share, gross: gross * share, away: (gross - net) * share, daysAway: daysAway * share, hours: net * share };
   });
 
   const loadHours = lines.reduce((sum, l) => sum + l.counted, 0);
@@ -276,12 +283,21 @@ export function workloadGauge(input: {
     level,
     loadHours,
     capacityHours,
-    taskCount: inWindowLines.length,
-    assetUnits: inWindowLines.reduce((sum, l) => sum + l.task.openUnits, 0),
+    taskCount: lines.length,
+    assetUnits: lines.reduce((sum, l) => sum + l.task.openUnits, 0),
     lines,
     people: personLines,
     bounds,
   };
+}
+
+/**
+ * A person's part of a task: shared equally among its owners whose hours
+ * count (members, not guests or people gone), so the parts add up to the
+ * whole task across the people who carry it.
+ */
+export function personShare(owners: readonly EntityId[], members: ReadonlySet<EntityId>): number {
+  return 1 / Math.max(1, owners.filter((id) => members.has(id)).length);
 }
 
 /** Totals per bucket, in a fixed order, for the breakdown. */
@@ -366,6 +382,7 @@ export function workloadHistory(input: {
   const first = periods[0]!.from;
   const last = periods[periods.length - 1]!.to;
   const holidays: WorkingCalendar = { holidays: calendar.holidays };
+  const members = new Set(people.map((p) => p.id));
 
   // Hours by day, and which tasks put them there.
   const byDay = new Map<ISODate, number>();
@@ -375,7 +392,7 @@ export function workloadHistory(input: {
     let share = 1;
     if (scope.kind === "person") {
       if (!task.owners.includes(scope.userId)) continue;
-      share = 1 / task.owners.length;
+      share = personShare(task.owners, members);
     } else if (task.teamId !== scope.teamId) continue;
     const start = task.startDate && task.startDate <= task.dueDate ? task.startDate : task.dueDate;
     if (task.dueDate < first || start > last) continue;

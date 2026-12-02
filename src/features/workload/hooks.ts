@@ -13,8 +13,8 @@ import { useWorkspace } from "@/features/workspace/workspace-context";
 import { queryKeys } from "@/lib/query/keys";
 import { workloadHistoryTasksFrom, workloadPeopleFrom, workloadTasksFrom } from "./workload-data";
 
-/** How long a person's own read is trusted: a hover card opened again a minute later reads nothing. */
-const PERSON_STALE_MS = 2 * 60_000;
+/** How long a person's own read is trusted: as long as the dashboard's own refresh, so the two never drift apart. */
+const PERSON_STALE_MS = 60_000;
 
 /** Settings → Workload, defaults filled in. */
 export function useWorkloadSettings(): WorkloadSettings {

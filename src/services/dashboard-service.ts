@@ -216,7 +216,11 @@ export async function loadPersonDashboardSnapshot(repos: Repositories, workspace
     active.length ? repos.items.listValuesNamingUser(active.map((b) => b.id), userId, { direct: true }) : Promise.resolve([]),
   ]);
   if (!workspace) throw new NotFoundError("Workspace", workspaceId);
-  const itemIds = [...new Set(named.map((v) => v.itemId))];
+  // Their tasks, and every copy linked to one: the whole read folds a linked set
+  // into one task (its earliest team copy, with every copy's deliverables and
+  // people), and this read has to fold it the same way to give the same figures.
+  const allLinks = named.length ? await repos.links.listByWorkspace(workspaceId) : [];
+  const itemIds = linkedClosure(new Set(named.map((v) => v.itemId)), allLinks);
   const [items, values, assets] = itemIds.length
     ? await Promise.all([repos.items.listByIds(itemIds), repos.items.listValuesByItems(itemIds), repos.itemAssets.listByItems(itemIds)])
     : [[], [], []];
@@ -225,7 +229,7 @@ export async function loadPersonDashboardSnapshot(repos: Repositories, workspace
   const touched = active.filter((b) => mine.some((i) => i.boardId === b.id));
   const perBoard = await Promise.all(touched.map(async (board) => ({ groups: await repos.boards.listGroups(board.id), columns: await repos.boards.listColumns(board.id) })));
   const ids = new Set(mine.map((i) => i.id));
-  const links = mine.length ? (await repos.links.listByWorkspace(workspaceId)).filter((l) => ids.has(l.itemAId) && ids.has(l.itemBId)) : [];
+  const links = allLinks.filter((l) => ids.has(l.itemAId) && ids.has(l.itemBId));
   return {
     workspace: { id: workspace.id, name: workspace.name, slug: workspace.slug, assetRates: workspace.assetRates ?? null, workTypes: workspace.workTypes ?? null },
     teams: teams.filter((t) => t.archivedAt === null),
@@ -241,6 +245,25 @@ export async function loadPersonDashboardSnapshot(repos: Repositories, workspace
     users: [],
     generatedAt: new Date().toISOString(),
   };
+}
+
+/** These items and every item linked to them, directly or through another. */
+function linkedClosure(start: ReadonlySet<EntityId>, links: readonly { itemAId: EntityId; itemBId: EntityId }[]): EntityId[] {
+  const next = new Map<EntityId, EntityId[]>();
+  for (const l of links) {
+    next.set(l.itemAId, [...(next.get(l.itemAId) ?? []), l.itemBId]);
+    next.set(l.itemBId, [...(next.get(l.itemBId) ?? []), l.itemAId]);
+  }
+  const seen = new Set(start);
+  const queue = [...start];
+  while (queue.length) {
+    for (const id of next.get(queue.pop()!) ?? []) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      queue.push(id);
+    }
+  }
+  return [...seen];
 }
 
 /** Only the people the boards actually name travel with the snapshot. */

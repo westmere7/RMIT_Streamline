@@ -5,6 +5,7 @@ import type { WorkloadHistoryPoint, WorkloadPeriodKind } from "@/domain";
 import { formatHours } from "@/domain";
 import { formatShortDate } from "@/lib/dates/dates";
 import { cn } from "@/lib/utils";
+import { useRise } from "./use-rise";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -31,10 +32,13 @@ export function HistoryKindToggle({ kind, onChange }: { kind: WorkloadPeriodKind
 /**
  * How full it was, week by week or month by month: a line of the fill, a
  * dashed line at 100%, the latest point marked. Each point gives its figures
- * on hover. `colorClass` is the level's text colour.
+ * on hover. `colorClass` is the level's text colour. The line draws itself in
+ * from the left when shown, and again on switching weeks and months.
  */
 export function WorkloadHistoryLine({ points, kind, colorClass, control }: { points: readonly WorkloadHistoryPoint[]; kind: WorkloadPeriodKind; colorClass: string; control?: React.ReactNode }) {
-  const gradient = `wl-${React.useId().replace(/:/g, "")}`;
+  const id = React.useId().replace(/:/g, "");
+  const gradient = `wl-${id}`;
+  const reveal = useRise(1, { duration: 1100, replay: kind });
   if (points.length === 0) return null;
   const fills = points.map((p) => p.fill ?? 0);
   // Up to 200%: past that the line runs off the top, so one extreme week
@@ -62,13 +66,18 @@ export function WorkloadHistoryLine({ points, kind, colorClass, control }: { poi
               <stop offset="0%" stopColor="currentColor" stopOpacity={0.28} />
               <stop offset="100%" stopColor="currentColor" stopOpacity={0} />
             </linearGradient>
+            <clipPath id={`${gradient}-clip`}>
+              <rect x={-4} y={-H} width={(W + 8) * reveal} height={H * 3} />
+            </clipPath>
           </defs>
           <line x1={0} x2={W} y1={y(1)} y2={y(1)} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" className="stroke-muted-foreground/40" />
-          <path d={area} fill={`url(#${gradient})`} />
-          <path d={line} fill="none" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+          <g clipPath={`url(#${gradient}-clip)`}>
+            <path d={area} fill={`url(#${gradient})`} />
+            <path d={line} fill="none" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+          </g>
         </svg>
         {/* The latest point, drawn in HTML so it stays round. */}
-        <span className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-card bg-current" style={{ left: "100%", top: `${(y(fills[fills.length - 1]!) / H) * 100}%` }} />
+        <span className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-card bg-current transition-[opacity,scale] duration-300" style={{ left: "100%", top: `${(y(fills[fills.length - 1]!) / H) * 100}%`, opacity: reveal > 0.97 ? 1 : 0, scale: reveal > 0.97 ? "1" : "0.4" }} />
         <span className="absolute right-1 -translate-y-full text-[9px] text-muted-foreground" style={{ top: `${(y(1) / H) * 100}%` }}>
           100%
         </span>

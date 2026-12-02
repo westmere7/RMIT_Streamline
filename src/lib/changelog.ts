@@ -18,6 +18,20 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.195.0",
+    date: "2026-12-02",
+    title: "Workload: figures that agree everywhere",
+    changes: [
+      "A task due later is spread evenly from its start (or today) to its due date, started or not, so a big job due in two months weighs on this fortnight only by its share. Work with no due date is listed, not counted.",
+      "A person's hover card and profile give exactly the dashboard's figure, linked tasks included.",
+      "A linked task whose first copy sits on Task Allocation is counted again (it dropped out of the dashboard), and everyone on any team copy carries it.",
+      "A guest on a task no longer takes a share of it from the members on it; leave days on a team card take the same share as their hours.",
+      "The task count matches the list behind it; the sentence counts every overdue task; \"Due in the window\" is now Scheduled.",
+      "The workload charts animate in: the arc fills, the percentage counts up, the bars grow and the history line draws. Not with reduced motion.",
+      "Profile: Assets overdue counts by your own date, like the list it opens.",
+    ],
+  },
+  {
     version: "0.194.0",
     date: "2026-12-02",
     title: "Current workload",

@@ -142,6 +142,19 @@ describe("buildFacts", () => {
     expect(facts.tasks.find((t) => t.id === "a2")?.team.name).toBe("Alpha");
   });
 
+  it("keeps a linked task whose earliest copy is on the intake board, with every team copy's people", () => {
+    const base = snapshot();
+    // b2 (Beta's copy of a2) gains its own person; in2 (intake, the oldest) is linked to a1.
+    const values = [...base.values, value("b2", "c-b-requester", { type: "PERSON", userIds: ["u-grace"] })];
+    const columns = base.columns.map((c) => (c.id === "c-b-requester" ? { ...c, name: "Designer" } : c));
+    const links = [...base.links, { ...base.links[0]!, id: "l2", itemAId: "in2", itemBId: "a1" }];
+    const facts = buildFacts({ ...base, values, columns, links });
+    // a1 still counts: the intake copy doesn't stand for the set.
+    expect(facts.tasks.map((t) => t.id).sort()).toEqual(["a1", "a2", "a3", "b1"]);
+    // a2 stands for a2 + b2, and carries the people on both.
+    expect(facts.tasks.find((t) => t.id === "a2")?.owners.sort()).toEqual(["u-duc", "u-grace", "u-tuyet"]);
+  });
+
   it("resolves status roles, due dates, owners and completion", () => {
     const facts = buildFacts(snapshot());
     const a1 = facts.tasks.find((t) => t.id === "a1")!;

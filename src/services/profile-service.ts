@@ -2,7 +2,7 @@ import type { Activity, Board, EntityId, ItemAsset, Team, User, WorkspaceMember 
 import { assetCount } from "@/domain";
 import type { Repositories } from "@/data/repositories";
 import { NotFoundError } from "@/data/repositories";
-import { bucketDate } from "@/lib/dates/dates";
+import { bucketDate, todayISO } from "@/lib/dates/dates";
 import type { MyWorkItem } from "./my-work-service";
 import type { MyWorkService } from "./my-work-service";
 
@@ -173,7 +173,8 @@ export class ProfileService {
 
 /** Their deliverables across the workspace's live boards, and what they add up to. */
 function summariseAssets(theirs: readonly ItemAsset[]): ProfileAssets {
-  const today = new Date().toISOString().slice(0, 10);
+  // The reader's own date, as bucketDate (the list behind this figure) reads it; not UTC's.
+  const today = todayISO();
   const done = theirs.filter((a) => a.completedAt !== null).length;
   return {
     // What is still to do comes first, and the finished ones trail it newest first.
