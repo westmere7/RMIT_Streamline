@@ -1,5 +1,6 @@
 import * as React from "react";
 import { moveEnds, type Activity, type User } from "@/domain";
+import { PersonName } from "@/features/members/person-chip";
 import { Mention, type MentionLinks } from "@/features/workspace/mention-link";
 import { formatShortDate } from "@/lib/dates/dates";
 import { clipActivityValue } from "@/services/column-display";
@@ -10,6 +11,15 @@ function nameOf(users: readonly User[], id: string | null | undefined): string {
   return user ? user.firstName : "Someone";
 }
 
+/** Someone named in a sentence: a link to their page, with their card on hover like their face. The mention is the link, so the name only adds the card. */
+function Who({ id, links, children }: { id: string | null | undefined; links?: MentionLinks; children: React.ReactNode }) {
+  return (
+    <PersonName userId={id} link={false}>
+      <Mention href={links?.person(id)}>{children}</Mention>
+    </PersonName>
+  );
+}
+
 /** "Danh, Tuyet" — each of them a link to their page. */
 function People({ ids, users, links }: { ids: readonly string[]; users: readonly User[]; links?: MentionLinks }) {
   return (
@@ -17,7 +27,9 @@ function People({ ids, users, links }: { ids: readonly string[]; users: readonly
       {ids.map((id, index) => (
         <React.Fragment key={id}>
           {index > 0 && ", "}
-          <Mention href={links?.person(id)}>{users.find((u) => u.id === id)?.firstName ?? "someone"}</Mention>
+          <Who id={id} links={links}>
+            {users.find((u) => u.id === id)?.firstName ?? "someone"}
+          </Who>
         </React.Fragment>
       ))}
     </>
@@ -49,6 +61,11 @@ function formatValue(columnType: string | undefined, value: string | null | unde
  */
 export function describeActivity(activity: Activity, users: readonly User[], includeItem = false, links?: MentionLinks): React.ReactNode {
   const actor = nameOf(users, activity.actorId);
+  const who = (
+    <Who id={activity.actorId} links={links}>
+      {actor}
+    </Who>
+  );
   const m = activity.metadata;
   const item = includeItem && m.itemName ? <> on <Mention href={links?.board(activity.boardId, activity.itemId)}>{m.itemName}</Mention></> : null;
   const synced = m.syncedFrom ? <span className="text-muted-foreground"> · synced from {m.syncedFrom}</span> : null;
@@ -66,28 +83,28 @@ export function describeActivity(activity: Activity, users: readonly User[], inc
     case "ITEM_CREATED":
       return (
         <>
-          <Mention href={links?.person(activity.actorId)}>{actor}</Mention> created <Mention href={links?.board(activity.boardId, activity.itemId)}>{m.itemName}</Mention>
+          {who} created <Mention href={links?.board(activity.boardId, activity.itemId)}>{m.itemName}</Mention>
           {m.groupName ? <> in <Mention href={links?.board(activity.boardId)} className={quiet}>{m.groupName}</Mention></> : null}
         </>
       );
     case "ITEM_RENAMED":
       return (
         <>
-          <Mention href={links?.person(activity.actorId)}>{actor}</Mention> renamed <Mention>{m.from}</Mention> to <Mention href={task}>{m.to}</Mention>
+          {who} renamed <Mention>{m.from}</Mention> to <Mention href={task}>{m.to}</Mention>
           {synced}
         </>
       );
     case "ITEM_LINKED":
       return (
         <>
-          <Mention href={links?.person(activity.actorId)}>{actor}</Mention> linked {includeItem && m.itemName ? <Mention href={links?.board(activity.boardId, activity.itemId)}>{m.itemName}</Mention> : "this item"} with <Mention href={linkedTask}>{m.linkedItemName}</Mention>
+          {who} linked {includeItem && m.itemName ? <Mention href={links?.board(activity.boardId, activity.itemId)}>{m.itemName}</Mention> : "this item"} with <Mention href={linkedTask}>{m.linkedItemName}</Mention>
           {m.linkedBoardName ? <span className="text-muted-foreground"> on <Mention href={linkedBoard} className={quiet}>{m.linkedBoardName}</Mention></span> : null}
         </>
       );
     case "ITEM_UNLINKED":
       return (
         <>
-          <Mention href={links?.person(activity.actorId)}>{actor}</Mention> unlinked {includeItem && m.itemName ? <Mention href={links?.board(activity.boardId, activity.itemId)}>{m.itemName}</Mention> : "this item"} from <Mention href={linkedTask}>{m.linkedItemName}</Mention>
+          {who} unlinked {includeItem && m.itemName ? <Mention href={links?.board(activity.boardId, activity.itemId)}>{m.itemName}</Mention> : "this item"} from <Mention href={linkedTask}>{m.linkedItemName}</Mention>
           {m.linkedBoardName ? <span className="text-muted-foreground"> on <Mention href={linkedBoard} className={quiet}>{m.linkedBoardName}</Mention></span> : null}
         </>
       );
@@ -95,7 +112,7 @@ export function describeActivity(activity: Activity, users: readonly User[], inc
       const ends = moveEnds(m);
       return (
         <>
-          <Mention href={links?.person(activity.actorId)}>{actor}</Mention> moved {includeItem && m.itemName ? <Mention href={links?.board(activity.boardId, activity.itemId)}>{m.itemName}</Mention> : "the item"}
+          {who} moved {includeItem && m.itemName ? <Mention href={links?.board(activity.boardId, activity.itemId)}>{m.itemName}</Mention> : "the item"}
           {ends.to ? (
             <>
               {" "}to <Mention href={m.toGroupName ? links?.board(activity.boardId) : links?.boardNamed(ends.to)}>{ends.to}</Mention>
@@ -108,19 +125,19 @@ export function describeActivity(activity: Activity, users: readonly User[], inc
     case "ITEM_ARCHIVED":
       return (
         <>
-          <Mention href={links?.person(activity.actorId)}>{actor}</Mention> archived <Mention href={links?.archived(activity.boardId, activity.itemId)}>{m.itemName}</Mention>
+          {who} archived <Mention href={links?.archived(activity.boardId, activity.itemId)}>{m.itemName}</Mention>
         </>
       );
     case "ITEM_RESTORED":
       return (
         <>
-          <Mention href={links?.person(activity.actorId)}>{actor}</Mention> restored <Mention href={links?.board(activity.boardId, activity.itemId)}>{m.itemName}</Mention>
+          {who} restored <Mention href={links?.board(activity.boardId, activity.itemId)}>{m.itemName}</Mention>
         </>
       );
     case "ITEM_DELETED":
       return (
         <>
-          <Mention href={links?.person(activity.actorId)}>{actor}</Mention> deleted <Mention href={links?.board(activity.boardId, activity.itemId)}>{m.itemName}</Mention>
+          {who} deleted <Mention href={links?.board(activity.boardId, activity.itemId)}>{m.itemName}</Mention>
         </>
       );
     case "ITEM_COLUMN_VALUE_UPDATED": {
@@ -129,7 +146,7 @@ export function describeActivity(activity: Activity, users: readonly User[], inc
         const removed = m.removedUserIds ?? [];
         return (
           <>
-            <Mention href={links?.person(activity.actorId)}>{actor}</Mention>
+            {who}
             {added.length > 0 && (
               <>
                 {" "}assigned <People ids={added} users={users} links={links} />
@@ -149,7 +166,7 @@ export function describeActivity(activity: Activity, users: readonly User[], inc
       if (m.columnType === "CHECKBOX") {
         return (
           <>
-            <Mention href={links?.person(activity.actorId)}>{actor}</Mention> {m.to === "Checked" ? "checked" : "unchecked"} <Mention href={field}>{m.columnName}</Mention>
+            {who} {m.to === "Checked" ? "checked" : "unchecked"} <Mention href={field}>{m.columnName}</Mention>
             {item}
           </>
         );
@@ -161,7 +178,7 @@ export function describeActivity(activity: Activity, users: readonly User[], inc
       if (isDocumentColumn(m.columnType)) {
         return (
           <>
-            <Mention href={links?.person(activity.actorId)}>{actor}</Mention> {m.reverted ? "put back the booked" : m.from ? "edited" : "wrote"} <Mention href={field}>{m.columnName}</Mention>
+            {who} {m.reverted ? "put back the booked" : m.from ? "edited" : "wrote"} <Mention href={field}>{m.columnName}</Mention>
             {item}
             {synced}
           </>
@@ -169,7 +186,7 @@ export function describeActivity(activity: Activity, users: readonly User[], inc
       }
       return (
         <>
-          <Mention href={links?.person(activity.actorId)}>{actor}</Mention> changed <Mention href={field}>{m.columnName}</Mention>
+          {who} changed <Mention href={field}>{m.columnName}</Mention>
           {m.from ? (
             <>
               {" "}from <Mention>{formatValue(m.columnType, m.from)}</Mention>
@@ -184,7 +201,7 @@ export function describeActivity(activity: Activity, users: readonly User[], inc
     case "ASSET_ADDED":
       return (
         <>
-          <Mention href={links?.person(activity.actorId)}>{actor}</Mention> added {m.assetName ? <Mention href={assets}>{m.assetName}</Mention> : <Mention href={assets}>{`${m.count ?? 0} assets`}</Mention>} to the asset list
+          {who} added {m.assetName ? <Mention href={assets}>{m.assetName}</Mention> : <Mention href={assets}>{`${m.count ?? 0} assets`}</Mention>} to the asset list
           {item}
         </>
       );
@@ -195,7 +212,7 @@ export function describeActivity(activity: Activity, users: readonly User[], inc
         const removed = m.removedUserIds ?? [];
         return (
           <>
-            <Mention href={links?.person(activity.actorId)}>{actor}</Mention>
+            {who}
             {added.length > 0 && (
               <>
                 {" "}put <People ids={added} users={users} links={links} /> in charge of <Mention href={assets}>{m.assetName}</Mention>
@@ -213,7 +230,7 @@ export function describeActivity(activity: Activity, users: readonly User[], inc
       }
       return (
         <>
-          <Mention href={links?.person(activity.actorId)}>{actor}</Mention> set {m.assetField} on <Mention href={assets}>{m.assetName}</Mention>
+          {who} set {m.assetField} on <Mention href={assets}>{m.assetName}</Mention>
           {m.from ? (
             <>
               {" "}from <Mention>{m.from}</Mention>
@@ -226,95 +243,95 @@ export function describeActivity(activity: Activity, users: readonly User[], inc
     case "ASSET_REMOVED":
       return (
         <>
-          <Mention href={links?.person(activity.actorId)}>{actor}</Mention> removed <Mention href={assets}>{m.assetName}</Mention> from the asset list
+          {who} removed <Mention href={assets}>{m.assetName}</Mention> from the asset list
           {item}
         </>
       );
     case "ASSET_COMPLETED":
       return (
         <>
-          <Mention href={links?.person(activity.actorId)}>{actor}</Mention> ticked off <Mention href={assets}>{m.assetName}</Mention>
+          {who} ticked off <Mention href={assets}>{m.assetName}</Mention>
           {item}
         </>
       );
     case "ASSET_REOPENED":
       return (
         <>
-          <Mention href={links?.person(activity.actorId)}>{actor}</Mention> reopened <Mention href={assets}>{m.assetName}</Mention>
+          {who} reopened <Mention href={assets}>{m.assetName}</Mention>
           {item}
         </>
       );
     case "COMMENT_ADDED":
       return (
         <>
-          <Mention href={links?.person(activity.actorId)}>{actor}</Mention> posted an update{item}
+          {who} posted an update{item}
         </>
       );
     case "BOOKING_SENT_BACK":
       return (
         <>
-          <Mention href={links?.person(activity.actorId)}>{actor}</Mention> sent this back{m.requesterName ? <> to <Mention href={links?.personNamed(m.requesterName)}>{m.requesterName}</Mention></> : null} for more information{m.summary ? <>: “{m.summary}”</> : null}{item}
+          {who} sent this back{m.requesterName ? <> to <Mention href={links?.personNamed(m.requesterName)}>{m.requesterName}</Mention></> : null} for more information{m.summary ? <>: “{m.summary}”</> : null}{item}
         </>
       );
     case "BOOKING_RESUBMITTED":
       return (
         <>
-          <Mention href={links?.person(activity.actorId)}>{actor}</Mention> sent it again{m.summary ? <> · {m.summary}</> : null}
+          {who} sent it again{m.summary ? <> · {m.summary}</> : null}
           {item}
         </>
       );
     case "BOOKING_SEND_BACK_CANCELLED":
       return (
         <>
-          <Mention href={links?.person(activity.actorId)}>{actor}</Mention> recalled the send back{item}
+          {who} recalled the send back{item}
         </>
       );
     case "BOARD_CREATED":
       return (
         <>
-          <Mention href={links?.person(activity.actorId)}>{actor}</Mention> created the board <Mention href={links?.board(activity.boardId)}>{m.boardName}</Mention>
+          {who} created the board <Mention href={links?.board(activity.boardId)}>{m.boardName}</Mention>
         </>
       );
     case "BOARD_RENAMED":
       return (
         <>
-          <Mention href={links?.person(activity.actorId)}>{actor}</Mention> renamed the board to <Mention>{m.to}</Mention>
+          {who} renamed the board to <Mention>{m.to}</Mention>
         </>
       );
     case "BOARD_ARCHIVED":
       return (
         <>
-          <Mention href={links?.person(activity.actorId)}>{actor}</Mention> archived the board <Mention href={links?.board(activity.boardId)}>{m.boardName}</Mention>
+          {who} archived the board <Mention href={links?.board(activity.boardId)}>{m.boardName}</Mention>
         </>
       );
     case "GROUP_CREATED":
       return (
         <>
-          <Mention href={links?.person(activity.actorId)}>{actor}</Mention> added the group <Mention>{m.groupName}</Mention>
+          {who} added the group <Mention>{m.groupName}</Mention>
         </>
       );
     case "GROUP_RENAMED":
       return (
         <>
-          <Mention href={links?.person(activity.actorId)}>{actor}</Mention> renamed a group to <Mention>{m.groupName}</Mention>
+          {who} renamed a group to <Mention>{m.groupName}</Mention>
         </>
       );
     case "GROUP_DELETED":
       return (
         <>
-          <Mention href={links?.person(activity.actorId)}>{actor}</Mention> deleted the group <Mention>{m.groupName}</Mention>
+          {who} deleted the group <Mention>{m.groupName}</Mention>
         </>
       );
     case "MEMBER_ADDED":
       return (
         <>
-          <Mention href={links?.person(activity.actorId)}>{actor}</Mention> added <Mention>{m.memberName}</Mention> to the board
+          {who} added <Mention>{m.memberName}</Mention> to the board
         </>
       );
     case "MEMBER_REMOVED":
       return (
         <>
-          <Mention href={links?.person(activity.actorId)}>{actor}</Mention> removed <Mention>{m.memberName}</Mention> from the board
+          {who} removed <Mention>{m.memberName}</Mention> from the board
         </>
       );
   }

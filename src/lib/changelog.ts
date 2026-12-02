@@ -18,6 +18,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.197.0",
+    date: "2026-12-02",
+    title: "Workload by asset line",
+    changes: [
+      "Workload counts each asset line on its own: its hours, its own due date and its own people (the task's where it has none). A task with no rated assets counts as one piece from its Size.",
+      "A team's gauge counts work by the people doing it: lines on its boards done by other teams' people count for their teams, shown as one line in the list. Unassigned work stays with the board's team.",
+      "Work in progress is spread from today, even when its start date is later.",
+      "Setting an asset due after its task asks first, then moves the task's due date to match.",
+      "Names open the same card as faces, and click through to the profile, across the app.",
+      "The workload cards on team pages and profiles show Live and refresh every minute; an asset edit refreshes them at once.",
+      "The card shows the percentage above the level; Busy is yellow; plain loading blocks.",
+      "Fixed: tasks with more than a thousand asset lines between them could be read short.",
+    ],
+  },
+  {
     version: "0.196.0",
     date: "2026-12-02",
     title: "Capacity from work hours, and a team gauge",

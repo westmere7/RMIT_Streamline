@@ -26,7 +26,8 @@ const TODAY = "2026-12-07";
 const settings: WorkloadSettings = { ...DEFAULT_WORKLOAD_SETTINGS, windowDays: 5 };
 const none: WorkingCalendar = { holidays: [], leave: [] };
 
-const task = (over: Partial<WorkloadTask> & { id: string }): WorkloadTask => ({
+// One piece for the whole task (its hours, due date and people), unless a test gives its own.
+const task = (over: Partial<WorkloadTask> & { id: string }): WorkloadTask => withWhole({
   name: over.id,
   ticket: null,
   boardId: "b1",
@@ -40,8 +41,12 @@ const task = (over: Partial<WorkloadTask> & { id: string }): WorkloadTask => ({
   openLines: 1,
   hours: 10,
   source: { kind: "assets", lines: [{ type: "Poster", units: 2, rate: 5 }] },
+  parts: [],
   ...over,
-});
+}, over.parts === undefined);
+function withWhole(t: WorkloadTask, whole: boolean): WorkloadTask {
+  return whole ? { ...t, parts: [{ label: t.name, hours: t.hours, dueDate: t.dueDate, owners: t.owners, units: t.openUnits }] } : t;
+}
 const ana: WorkloadPerson = { id: "ana", name: "Ana", weeklyHours: 40, teamIds: ["t1"] };
 const ben: WorkloadPerson = { id: "ben", name: "Ben", weeklyHours: 40, teamIds: ["t1", "t2"] };
 
@@ -80,7 +85,7 @@ describe("one person's gauge", () => {
     expect(gauge.taskCount).toBe(6); // every task listed: the breakdown's rows add up to it
     expect(Object.fromEntries(gauge.lines.map((l) => [l.task.id, l.bucket]))).toEqual({ due: "scheduled", late: "overdue", going: "undated", shared: "scheduled", someday: "undated", guess: "noEstimate" });
     expect(gauge.lines.find((l) => l.task.id === "shared")?.share).toBe(0.5);
-    expect(workloadBuckets(gauge).map((b) => [b.bucket, b.tasks, b.hours])).toEqual([
+    expect(workloadBuckets(gauge).map((b) => [b.bucket, b.items, b.hours])).toEqual([
       ["underWay", 0, 0],
       ["scheduled", 2, 14],
       ["overdue", 1, 4],
@@ -96,6 +101,60 @@ describe("one person's gauge", () => {
     // Due on the Saturday after the window: no working day left outside it, so all of it.
     const weekend = workloadGauge({ tasks: [task({ id: "sat", dueDate: "2026-12-12", hours: 8 })], people: [ana], calendar: none, today: TODAY, settings, scope: { kind: "person", userId: "ana" } });
     expect(weekend.lines[0]).toMatchObject({ bucket: "scheduled", inWindow: 1, counted: 8 });
+  });
+
+  it("counts each asset line by its own due date and its own people", () => {
+    // Due Fri 11 Dec (in the window), but its one asset is due Fri 18 Dec: spread to the asset's date.
+    const video = task({ id: "video", dueDate: "2026-12-11", hours: 40, parts: [{ label: "Video", hours: 40, dueDate: "2026-12-18", owners: ["ana"], units: 2 }] });
+    const g = workloadGauge({ tasks: [video], people: [ana, ben], calendar: none, today: TODAY, settings, scope: { kind: "person", userId: "ana" } });
+    expect(g.lines[0]).toMatchObject({ bucket: "scheduled", inWindow: 0.5, counted: 20 });
+    // Two lines on one task, each with its own person: each counts for theirs only.
+    const kit = task({ id: "kit", dueDate: "2026-12-09", hours: 9, parts: [{ label: "Poster", hours: 6, dueDate: "2026-12-09", owners: ["ana"], units: 2 }, { label: "Flyer", hours: 3, dueDate: "2026-12-01", owners: ["ben"], units: 1 }] });
+    const forAna = workloadGauge({ tasks: [kit], people: [ana, ben], calendar: none, today: TODAY, settings, scope: { kind: "person", userId: "ana" } });
+    expect(forAna).toMatchObject({ loadHours: 6, taskCount: 1, assetUnits: 2 });
+    const forBen = workloadGauge({ tasks: [kit], people: [ana, ben], calendar: none, today: TODAY, settings, scope: { kind: "person", userId: "ben" } });
+    expect(forBen.lines[0]).toMatchObject({ bucket: "overdue", counted: 3 });
+    // The team has both, as one task.
+    const team = workloadGauge({ tasks: [kit], people: [ana, ben], calendar: none, today: TODAY, settings, scope: { kind: "team", teamId: "t1" } });
+    expect(team).toMatchObject({ loadHours: 9, taskCount: 1, assetUnits: 3 });
+  });
+
+  it("spreads from today when the task is under way, or its start is after the piece's own due date", () => {
+    // Starts Mon 14 Dec but in progress: from today (Mon 7), 10 working days to Fri 18, 5 in the window.
+    const going = task({ id: "going", underWay: true, startDate: "2026-12-14", dueDate: "2026-12-18", hours: 20 });
+    expect(workloadGauge({ tasks: [going], people: [ana], calendar: none, today: TODAY, settings, scope: { kind: "person", userId: "ana" } }).lines[0]).toMatchObject({ inWindow: 0.5, counted: 10 });
+    // Not started, start Feb next year, but this line is due Fri 18 Dec: the start can't be the line's.
+    const early = task({ id: "early", startDate: "2027-02-01", dueDate: "2027-02-12", hours: 20, parts: [{ label: "Banner", hours: 20, dueDate: "2026-12-18", owners: ["ana"], units: 1 }] });
+    expect(workloadGauge({ tasks: [early], people: [ana], calendar: none, today: TODAY, settings, scope: { kind: "person", userId: "ana" } }).lines[0]).toMatchObject({ inWindow: 0.5, counted: 10 });
+    // Not started, starts after the window, line due after its start: nothing in the window.
+    const later = task({ id: "later", startDate: "2026-12-14", dueDate: "2026-12-18", hours: 20 });
+    expect(workloadGauge({ tasks: [later], people: [ana], calendar: none, today: TODAY, settings, scope: { kind: "person", userId: "ana" } }).lines).toEqual([]);
+  });
+
+  it("counts a team's work by the people doing it, and says what other teams do on its boards", () => {
+    // Khoi is in team t3 only; Ana in t1. A line on t1's board done by Khoi counts for t3, not t1.
+    const khoi: WorkloadPerson = { id: "khoi", name: "Khoi", weeklyHours: 40, teamIds: ["t3"] };
+    const board = task({
+      id: "brand",
+      teamId: "t1",
+      dueDate: "2026-12-09",
+      hours: 50,
+      parts: [
+        { label: "Ana's", hours: 30, dueDate: "2026-12-09", owners: ["ana"], units: 1 },
+        { label: "Khoi's", hours: 12, dueDate: "2026-12-09", owners: ["khoi"], units: 1 },
+        { label: "Nobody's", hours: 8, dueDate: "2026-12-09", owners: [], units: 1 },
+      ],
+    });
+    const t1 = workloadGauge({ tasks: [board], people: [ana, khoi], calendar: none, today: TODAY, settings, scope: { kind: "team", teamId: "t1" } });
+    expect(t1.loadHours).toBe(38); // Ana's 30 and the unassigned 8
+    expect(t1.elsewhere).toEqual({ hours: 12, people: ["khoi"] });
+    const t3 = workloadGauge({ tasks: [board], people: [ana, khoi], calendar: none, today: TODAY, settings, scope: { kind: "team", teamId: "t3" } });
+    expect(t3).toMatchObject({ loadHours: 12, elsewhere: { hours: 0, people: [] } });
+    // Someone in two teams, working on neither's board: half to each, as their hours are.
+    const both: WorkloadPerson = { id: "bo", name: "Bo", weeklyHours: 40, teamIds: ["t3", "t4"] };
+    const other = task({ id: "other", teamId: "t1", dueDate: "2026-12-09", hours: 10, parts: [{ label: "Bo's", hours: 10, dueDate: "2026-12-09", owners: ["bo"], units: 1 }] });
+    const t4 = workloadGauge({ tasks: [other], people: [both], calendar: none, today: TODAY, settings, scope: { kind: "team", teamId: "t4" } });
+    expect(t4.lines[0]).toMatchObject({ share: 0.5, counted: 5 });
   });
 
   it("shares a task among the owners whose hours count, and leave days take the team's share", () => {
@@ -189,10 +248,10 @@ describe("history", () => {
   it("spreads each task over its working days and sets it against the hours people had", () => {
     const tasks: WorkloadHistoryTask[] = [
       // Mon 30 Nov to Fri 11 Dec: 10 working days, 2 h a day, 10 h in each week.
-      { id: "long", teamId: "t1", owners: ["ana"], startDate: "2026-11-30", dueDate: "2026-12-11", hours: 20 },
+      { id: "long", teamId: "t1", startDate: "2026-11-30", parts: [{ owners: ["ana"], dueDate: "2026-12-11", hours: 20 }] },
       // Due Wed 2 Dec, no start: all of it that day; shared, so half is Ana's.
-      { id: "shared", teamId: "t1", owners: ["ana", "ben"], startDate: null, dueDate: "2026-12-02", hours: 8 },
-      { id: "guess", teamId: "t1", owners: ["ana"], startDate: null, dueDate: "2026-12-02", hours: null },
+      { id: "shared", teamId: "t1", startDate: null, parts: [{ owners: ["ana", "ben"], dueDate: "2026-12-02", hours: 8 }] },
+      { id: "guess", teamId: "t1", startDate: null, parts: [{ owners: ["ana"], dueDate: "2026-12-02", hours: null }] },
     ];
     const cal: WorkingCalendar = { holidays: [], leave: [{ id: "l", workspaceId: "w", userId: "ana", kind: "ANNUAL", status: "PLANNED", startsOn: "2026-12-07", endsOn: "2026-12-07", halfDay: false } as never] };
     const [last, now] = workloadHistory({ tasks, people: [ana, ben], calendar: cal, scope: { kind: "person", userId: "ana" }, periods: workloadPeriods("2026-12-09", "week", 2) });

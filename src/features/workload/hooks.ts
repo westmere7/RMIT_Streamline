@@ -15,6 +15,8 @@ import { workloadHistoryTasksFrom, workloadPeopleFrom, workloadTasksFrom } from 
 
 /** How long a person's own read is trusted: as long as the dashboard's own refresh, so the two never drift apart. */
 const PERSON_STALE_MS = 60_000;
+/** How often a gauge on a page of its own reads again: the dashboard's own rhythm. */
+const LIVE_REFRESH_MS = 60_000;
 
 /** Settings → Workload, defaults filled in. */
 export function useWorkloadSettings(): WorkloadSettings {
@@ -97,7 +99,16 @@ const HISTORY_KEY = "streamline.workload.history";
  * workspace), so a profile or a hover card can afford it. `enabled` holds the
  * read back until the card is actually open.
  */
-export function usePersonWorkload(userId: EntityId, { enabled = true }: { enabled?: boolean } = {}): { gauge: WorkloadGauge | null; inputs: WorkloadInputs | null; loading: boolean; failed: boolean } {
+/** How current a gauge's own read is, for its Live badge: reading again, or the last refresh failed with the old figures still shown. */
+export interface WorkloadFreshness {
+  refreshing: boolean;
+  stale: boolean;
+}
+
+/** A read kept live: again every minute while the page is in view, and on coming back to it, as the dashboard is. */
+const LIVE_QUERY = { staleTime: 0, refetchInterval: LIVE_REFRESH_MS, refetchIntervalInBackground: false, refetchOnWindowFocus: true } as const;
+
+export function usePersonWorkload(userId: EntityId, { enabled = true, live = false }: { enabled?: boolean; /** On a page of its own (the profile): kept current. The hover card reads once. */ live?: boolean } = {}): { gauge: WorkloadGauge | null; inputs: WorkloadInputs | null; loading: boolean; failed: boolean; freshness: WorkloadFreshness } {
   const ws = useWorkspace();
   const services = useServices();
   const viewer = ws.permissions;
@@ -105,14 +116,13 @@ export function usePersonWorkload(userId: EntityId, { enabled = true }: { enable
     // Under the dashboard's key, so whatever refreshes the dashboard refreshes this too.
     queryKey: [...queryKeys.dashboard(ws.workspace.id), "person", userId, viewer.userId],
     queryFn: () => services.dashboard.loadForViewer({ workspaceId: ws.workspace.id, workspaceSlug: ws.workspace.slug, viewer, focus: { person: userId } }),
-    staleTime: PERSON_STALE_MS,
-    refetchOnWindowFocus: false,
+    ...(live ? LIVE_QUERY : { staleTime: PERSON_STALE_MS, refetchOnWindowFocus: false }),
     enabled,
   });
   const facts = React.useMemo(() => (snapshot.data ? buildFacts(snapshot.data) : null), [snapshot.data]);
   const inputs = useWorkloadInputs(facts);
   const gauge = React.useMemo(() => (inputs ? gaugeFor(inputs, { kind: "person", userId }) : null), [inputs, userId]);
-  return { gauge, inputs, loading: enabled && !gauge && !snapshot.isError, failed: snapshot.isError };
+  return { gauge, inputs, loading: enabled && !gauge && !snapshot.isError, failed: snapshot.isError && !snapshot.data, freshness: { refreshing: snapshot.isFetching && !!snapshot.data, stale: snapshot.isError && !!snapshot.data } };
 }
 
 /**
@@ -120,18 +130,17 @@ export function usePersonWorkload(userId: EntityId, { enabled = true }: { enable
  * linked to their tasks), so the team page can afford it; the same figures as
  * the team's card on the dashboard.
  */
-export function useTeamWorkload(teamId: EntityId): { gauge: WorkloadGauge | null; inputs: WorkloadInputs | null; loading: boolean; failed: boolean } {
+export function useTeamWorkload(teamId: EntityId): { gauge: WorkloadGauge | null; inputs: WorkloadInputs | null; loading: boolean; failed: boolean; freshness: WorkloadFreshness } {
   const ws = useWorkspace();
   const services = useServices();
   const viewer = ws.permissions;
   const snapshot = useQuery({
     queryKey: [...queryKeys.dashboard(ws.workspace.id), "team", teamId, viewer.userId],
     queryFn: () => services.dashboard.loadForViewer({ workspaceId: ws.workspace.id, workspaceSlug: ws.workspace.slug, viewer, focus: { team: teamId } }),
-    staleTime: PERSON_STALE_MS,
-    refetchOnWindowFocus: false,
+    ...LIVE_QUERY,
   });
   const facts = React.useMemo(() => (snapshot.data ? buildFacts(snapshot.data) : null), [snapshot.data]);
   const inputs = useWorkloadInputs(facts);
   const gauge = React.useMemo(() => (inputs ? gaugeFor(inputs, { kind: "team", teamId }) : null), [inputs, teamId]);
-  return { gauge, inputs, loading: !gauge && !snapshot.isError, failed: snapshot.isError };
+  return { gauge, inputs, loading: !gauge && !snapshot.isError, failed: snapshot.isError && !snapshot.data, freshness: { refreshing: snapshot.isFetching && !!snapshot.data, stale: snapshot.isError && !!snapshot.data } };
 }

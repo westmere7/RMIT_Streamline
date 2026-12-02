@@ -8,7 +8,7 @@ const scale = normaliseSizeScale(DEFAULT_SIZE_SCALE);
 
 const task = (over: Partial<TaskFact> & { id: string }): TaskFact =>
   ({ name: over.id, ticket: null, boardId: "b1", boardName: "Board", team: { id: "t1", name: "Brand", color: "blue" }, dueDate: null, startDate: null, status: "other", isDone: false, isIntake: false, archived: false, size: null, owners: ["ana"], ...over }) as TaskFact;
-const asset = (taskId: string, type: string, units: number, done = false): AssetFact => ({ taskId, type, units, done }) as AssetFact;
+const asset = (taskId: string, type: string, units: number, done = false, over: Partial<AssetFact> = {}): AssetFact => ({ taskId, name: `${type} ${units}`, type, units, done, dueDate: null, assignees: [], ...over }) as AssetFact;
 const facts = (tasks: TaskFact[], assets: AssetFact[] = []) => ({ tasks, assets }) as unknown as DashboardFacts;
 
 describe("tasks for the gauge", () => {
@@ -19,6 +19,18 @@ describe("tasks for the gauge", () => {
     expect(t!.source).toEqual({ kind: "assets", lines: [{ type: "Poster", units: 6, rate: 4 }, { type: "Banner", units: 1, rate: 0 }] });
     expect(t!.openUnits).toBe(7);
     expect(t!.openLines).toBe(3);
+  });
+
+  it("makes each open, rated line a part with its own date and people, the task's where it has none", () => {
+    const [t] = workloadTasksFrom(
+      facts([task({ id: "a", dueDate: "2026-12-11", owners: ["ana"] })], [asset("a", "Poster", 2, false, { dueDate: "2027-03-19", assignees: ["ben"] }), asset("a", "Poster", 1), asset("a", "Poster", 5, true), asset("a", "Banner", 1)]),
+      { Poster: { qty: 2, every: 1, per: "day" } },
+      scale,
+    );
+    expect(t!.parts).toEqual([
+      expect.objectContaining({ hours: 8, dueDate: "2027-03-19", owners: ["ben"], units: 2 }),
+      expect.objectContaining({ hours: 4, dueDate: "2026-12-11", owners: ["ana"], units: 1 }),
+    ]);
   });
 
   it("falls back to the middle of the Size, then to no estimate", () => {

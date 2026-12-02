@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { resolveColumnRoles, type BoardColumn, type ColumnValue, type Item } from "@/domain";
 import { useItemActivity } from "@/features/activity/hooks";
 import { useBoardContext } from "@/features/boards/board-context";
+import { PersonName } from "@/features/members/person-chip";
 import { useWorkspace } from "@/features/workspace/workspace-context";
 
 const WHEN = "d MMM yyyy, h:mm a";
@@ -74,7 +75,8 @@ function BookedDetails({ item, via }: { item: Item; via: string }) {
                   label: "By",
                   value: (
                     <span className="block min-w-0">
-                      {name && <span className="block truncate">{name}</span>}
+                      {/* A requester who is one of us leads to their profile; someone from outside stays a name. */}
+                      {name && <PersonName user={requester} className="block w-fit max-w-full truncate">{name}</PersonName>}
                       {email && <span className={name ? "block break-all text-muted-foreground" : "block break-all"}>{email}</span>}
                     </span>
                   ),

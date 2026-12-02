@@ -9,7 +9,8 @@ import { AlertTriangle, Check, CornerDownLeft, Info, ListChecks, GripVertical, T
 import Link from "next/link";
 import * as React from "react";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { PersonName, UserAvatar } from "@/components/shared/user-avatar";
+import { UserAvatar } from "@/components/shared/user-avatar";
+import { PersonName } from "@/features/members/person-chip";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -93,7 +94,7 @@ export function PeopleCellView({ value, users, faded }: { value: unknown; users:
           <UserAvatar key={ids[i]} user={user} size="xs" className="ring-2 ring-background" />
         ))}
       </span>
-      {first ? <PersonName user={first} className="truncate" /> : <span className="truncate">{trackerPersonName(ids[0]!)}</span>}
+      {first ? <PersonName user={first} className="truncate" link={false} /> : <span className="truncate">{trackerPersonName(ids[0]!)}</span>}
       {ids.length > 1 && <span className="shrink-0 text-2xs text-muted-foreground">+{ids.length - 1}</span>}
     </span>
   );

@@ -11,7 +11,8 @@ import { RelativeTime } from "@/components/shared/relative-time";
 import { RichText } from "@/components/shared/rich-text";
 import { RichTextEditor, type RichTextTagging } from "@/components/shared/rich-text-editor";
 import type { RichTextTags } from "@/components/shared/tag-chip";
-import { PersonName, UserAvatar } from "@/components/shared/user-avatar";
+import { UserAvatar } from "@/components/shared/user-avatar";
+import { PersonName } from "@/features/members/person-chip";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -640,7 +641,7 @@ function CommentHeader({
     >
       <UserAvatar user={author} size={size} />
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 text-[13px]">
-        <PersonName user={author}>
+        <PersonName user={author} link={false}>
           <Mention href={links.person(comment.authorId)}>{author?.displayName ?? "Unknown"}</Mention>
         </PersonName>
         <RelativeTime iso={comment.createdAt} className="text-2xs text-muted-foreground" />
@@ -783,7 +784,10 @@ export function PinnedUpdate({ itemId, canEdit, onOpenUpdates }: { itemId: strin
         <Pin className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
         <UserAvatar user={author} size="xs" />
         <span className="min-w-0 truncate text-[13px] font-medium">
-          <Mention href={links.person(pinned.authorId)}>{author?.displayName ?? "Unknown"}</Mention>
+          {/* The mention is the link already; the name adds the card. */}
+          <PersonName user={author} link={false}>
+            <Mention href={links.person(pinned.authorId)}>{author?.displayName ?? "Unknown"}</Mention>
+          </PersonName>
         </span>
         <RelativeTime iso={pinned.createdAt} className="shrink-0 text-2xs text-muted-foreground" />
         <span className="flex-1" />
@@ -886,7 +890,7 @@ function CommentAuthorName({ comment, size = "xs" }: { comment: Comment; size?: 
   return (
     <span className={cn("flex min-w-0 shrink-0 items-center text-[13px] font-medium", size === "sm" ? "gap-2" : "gap-1.5")}>
       <UserAvatar user={author} size={size} />
-      <PersonName user={author}>{author?.displayName ?? "Unknown"}</PersonName>
+      <PersonName user={author} link={false}>{author?.displayName ?? "Unknown"}</PersonName>
     </span>
   );
 }

@@ -12,6 +12,7 @@ import { useRevealed } from "@/features/dashboard/charts/motion";
 import { DashLink } from "@/features/dashboard/components/dash-link";
 import { assignedWorkload, departmentHex, departmentKeyOf, workloadDepartments, workloadForDepartment, MEASURE_LABELS, MEASURE_UNITS, type DepartmentLoadOption, type MeasureKind, type WorkloadRow } from "@/features/dashboard/metrics";
 import { Panel } from "@/features/dashboard/panels";
+import { PersonName } from "@/features/members/person-chip";
 import { cn } from "@/lib/utils";
 import { amountOfTasks, useDrill, workloadTasks } from "@/features/dashboard/drill/drill";
 import type { DashboardViewProps } from "./types";
@@ -209,7 +210,9 @@ export function WorkloadSection({ facts, prefs, set, today, measure, valueOf, li
                 {user ? <UserAvatar user={user as User} size="sm" /> : <span aria-hidden className="size-6 shrink-0 rounded-full border border-dashed border-border" />}
                 <span className="min-w-0">
                   <DashLink href={personHref(row.userId)} className="block truncate font-medium">
-                    <span title={row.name}>{row.name}</span>
+                    <PersonName userId={row.userId} link={false}>
+                      <span title={row.name}>{row.name}</span>
+                    </PersonName>
                   </DashLink>
                   {(row.teamNames.length > 0 || row.former) && (
                     <span className="block truncate text-2xs text-muted-foreground" title={row.teamNames.join(", ")}>
@@ -514,7 +517,9 @@ function DepartmentMatrix({
                     <span className="flex items-center gap-2">
                       {user ? <UserAvatar user={user as User} size="xs" /> : <span aria-hidden className="size-5 shrink-0 rounded-full border border-dashed border-border" />}
                       <DashLink href={personHref(row.userId)} className="max-w-[12rem] truncate">
-                        <span title={row.name}>{row.name}</span>
+                        <PersonName userId={row.userId} link={false}>
+                          <span title={row.name}>{row.name}</span>
+                        </PersonName>
                       </DashLink>
                     </span>
                   </th>

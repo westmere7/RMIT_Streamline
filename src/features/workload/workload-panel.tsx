@@ -3,6 +3,7 @@
 import * as React from "react";
 import { DynamicIcon } from "@/components/shared/dynamic-icon";
 import { UserAvatar } from "@/components/shared/user-avatar";
+import { PersonName } from "@/features/members/person-chip";
 import { formatHours, type Team, type WorkloadGauge, type WorkloadHistoryPoint } from "@/domain";
 import type { DashboardFacts } from "@/features/dashboard/analytics";
 import { Panel } from "@/features/dashboard/panels";
@@ -12,7 +13,7 @@ import { formatShortDate } from "@/lib/dates/dates";
 import { cn } from "@/lib/utils";
 import { gaugeFor, historyFor, useHistoryKind, useWorkloadInputs } from "./hooks";
 import { workloadTeams } from "./workload-data";
-import { WorkloadGaugeCard } from "./workload-gauge-view";
+import { WorkloadGaugeCard, WorkloadGaugeSkeleton } from "./workload-gauge-view";
 import { HistoryKindToggle } from "./workload-history-line";
 
 type Mode = "teams" | "members";
@@ -87,12 +88,18 @@ function CurrentWorkload({ facts, teamIds }: { facts: DashboardFacts; teamIds: s
       }
       testId="dashboard-current-workload"
     >
-      {cards.length === 0 ? (
-        <p className="py-6 text-center text-xs text-muted-foreground">{inputs ? (mode === "teams" ? "No teams to show." : "No members to show.") : "…"}</p>
+      {!inputs ? (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" data-testid="workload-cards-loading">
+          {[0, 1, 2].map((i) => (
+            <WorkloadGaugeSkeleton key={i} className="border-border bg-muted/40 shadow-sm dark:bg-white/[0.035]" />
+          ))}
+        </div>
+      ) : cards.length === 0 ? (
+        <p className="py-6 text-center text-xs text-muted-foreground">{mode === "teams" ? "No teams to show." : "No members to show."}</p>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {cards.map((card) => (
-            <WorkloadGaugeCard key={card.id} gauge={card.gauge} title={card.name} subtitle={card.subtitle} icon={card.avatar ? <UserAvatar user={ws.userById(card.avatar)} size="sm" /> : card.team ? <TeamMark team={card.team} /> : undefined} history={{ points: card.history, kind: historyKind }} className="relative border-border bg-muted/40 shadow-sm transition-[transform,box-shadow,border-color] duration-200 ease-out hover:z-10 hover:scale-[1.012] hover:border-foreground/20 hover:shadow-lg motion-reduce:transition-none motion-reduce:hover:scale-100 dark:bg-white/[0.035]" testId="workload-card" />
+            <WorkloadGaugeCard key={card.id} gauge={card.gauge} title={card.name} titleNode={card.avatar ? <PersonName userId={card.avatar}>{card.name}</PersonName> : undefined} subtitle={card.subtitle} icon={card.avatar ? <UserAvatar user={ws.userById(card.avatar)} size="sm" /> : card.team ? <TeamMark team={card.team} /> : undefined} history={{ points: card.history, kind: historyKind }} className="relative border-border bg-muted/40 shadow-sm transition-[transform,box-shadow,border-color] duration-200 ease-out hover:z-10 hover:scale-[1.012] hover:border-foreground/20 hover:shadow-lg motion-reduce:transition-none motion-reduce:hover:scale-100 dark:bg-white/[0.035]" testId="workload-card" />
           ))}
         </div>
       )}

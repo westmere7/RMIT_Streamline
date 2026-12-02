@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { SkeletonLine } from "@/components/ui/skeleton";
 import type { Workspace } from "@/domain";
 import { useServices } from "@/features/data/data-context";
+import { PersonName } from "@/features/members/person-chip";
 import { useWorkspace } from "@/features/workspace/workspace-context";
 import { useAllWorkspaces, useNewWorkspaceDialog, useOwners, useWorkspaceAdmin } from "@/features/workspace/workspaces";
 import { formatRelative, formatShortDate } from "@/lib/dates/dates";
@@ -59,7 +60,7 @@ export function WorkspacesSection() {
             <li key={user.id} className="flex items-center gap-3 px-4 py-2.5" data-testid="owner-row" data-owner-email={user.email}>
               <UserAvatar user={user} size="sm" />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13px] font-medium">{user.displayName}</span>
+                <PersonName user={user} className="block w-fit max-w-full truncate text-[13px] font-medium" />
                 <span className="block truncate text-2xs text-muted-foreground">{user.email}</span>
               </span>
               <Button size="sm" variant="ghost" className="text-muted-foreground hover:text-destructive" disabled={ownerUsers.length <= 1} onClick={() => setConfirmRemove(user.id)} data-testid="owner-remove">
@@ -125,7 +126,7 @@ function WorkspaceRow({ workspace, current, onlyOne }: { workspace: Workspace; c
     staleTime: 60_000,
   });
   const o = overview.data;
-  const admins = (o?.adminIds ?? []).map((id) => ws.userById(id)?.displayName).filter((n): n is string => !!n);
+  const admins = (o?.adminIds ?? []).map((id) => ws.userById(id)).filter((u): u is NonNullable<typeof u> => !!u);
   const figures: Array<{ icon: LucideIcon; label: string; testId: string }> = o
     ? [
         { icon: UserCog, label: pluralize(o.members, "member"), testId: "members" },
@@ -195,7 +196,21 @@ function WorkspaceRow({ workspace, current, onlyOne }: { workspace: Workspace; c
               ))}
               <span className="inline-flex min-w-0 items-center gap-1 animate-in fade-in-0 duration-200" data-testid="workspace-figure-admins">
                 <ShieldCheck className="size-3 shrink-0" aria-hidden />
-                <span className="truncate">{admins.length ? `Admins: ${admins.join(", ")}` : "No admins"}</span>
+                <span className="truncate">
+                  {admins.length ? (
+                    <>
+                      Admins:{" "}
+                      {admins.map((user, index) => (
+                        <React.Fragment key={user.id}>
+                          {index > 0 && ", "}
+                          <PersonName user={user} />
+                        </React.Fragment>
+                      ))}
+                    </>
+                  ) : (
+                    "No admins"
+                  )}
+                </span>
               </span>
             </>
           ) : (

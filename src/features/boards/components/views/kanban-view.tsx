@@ -25,6 +25,7 @@ import { CardCover } from "@/features/items/item-cover";
 import { BlockedDot } from "@/features/boards/components/blocked-dot";
 import { UpdatesBadge } from "@/features/items/updates-badge";
 import { useTaskMenuExtras } from "@/features/items/use-task-menu-extras";
+import { PersonName } from "@/features/members/person-chip";
 import { renderContext } from "@/components/layout/row-menu";
 import { colorClasses, tagColorFor } from "@/lib/colors";
 import { formatDateRange, formatShortDate, isOverdue, isToday, todayISO } from "@/lib/dates/dates";
@@ -674,7 +675,14 @@ function RowHeader({ row, count, folded, onToggle }: { row: Lane; count: number;
     <button type="button" onClick={onToggle} aria-expanded={!folded} aria-label={`${folded ? "Expand" : "Collapse"} row ${row.name}`} className="sticky left-0 flex w-fit items-center gap-2 rounded-md px-1.5 py-1 text-[13px] font-semibold tracking-tight hover:bg-accent">
       <ChevronRight className={cn("size-3.5 text-muted-foreground transition-transform", !folded && "rotate-90")} />
       {row.user ? <UserAvatar user={row.user} size="xs" /> : <span className={cn("size-2 rounded-full", colors?.dot ?? "bg-gray-300 dark:bg-gray-600")} />}
-      <span className={cn(colors?.text)}>{row.name}</span>
+      {/* Inside the fold button: a person row's name opens their card, not their page. */}
+      {row.user ? (
+        <PersonName user={row.user} link={false} className={cn(colors?.text)}>
+          {row.name}
+        </PersonName>
+      ) : (
+        <span className={cn(colors?.text)}>{row.name}</span>
+      )}
       <span className="text-xs font-normal text-muted-foreground tabular">{count}</span>
     </button>
   );

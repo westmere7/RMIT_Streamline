@@ -49,6 +49,7 @@ import { InviteLinkDialog } from "@/features/members/components/invite-link-dial
 import { AddToWorkspaceDialog } from "@/features/members/components/add-to-workspace-dialog";
 import { InviteMemberDialog } from "@/features/members/components/invite-member-dialog";
 import { OtherWorkspacesDialog, type Outsider } from "@/features/members/components/other-workspaces-dialog";
+import { PersonName } from "@/features/members/person-chip";
 import { copyToClipboard, invitationUrl, useLiveInvitations, useMemberMutations, usePeoplePool, type PoolWorkspace } from "@/features/members/hooks";
 import { useWorkspace } from "@/features/workspace/workspace-context";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -771,7 +772,8 @@ function MemberRow({ row, manage, invitation, selected, onSelect }: { row: Row; 
         <Link href={routes.person(ws.slug, user.id)} className="group flex min-w-0 items-center gap-2.5" data-testid="member-profile-link">
           <UserAvatar user={user} size="sm" className={cn(member.status !== "ACTIVE" && "opacity-50")} />
           <span className="min-w-0 truncate font-semibold group-hover:underline">
-            {user.displayName}
+            {/* The row is the link already; the name adds the card, like the face. */}
+            <PersonName user={user} link={false} />
             {isSelf && <span className="ml-1 text-2xs font-normal text-muted-foreground">(you)</span>}
           </span>
         </Link>
@@ -864,7 +866,7 @@ function MobileMemberCard({ row, manage, invitation }: { row: Row; manage: boole
         <UserAvatar user={user} size="lg" tooltip={false} className={cn(member.status !== "ACTIVE" && "opacity-50")} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[15px] font-medium">
-            {user.displayName}
+            <PersonName user={user} link={false} />
             {isSelf && <span className="ml-1 text-2xs font-normal text-muted-foreground">(you)</span>}
           </span>
           <span className="block truncate text-[13px] text-muted-foreground">{[user.jobTitle ?? user.email, department].filter(Boolean).join(" · ")}</span>

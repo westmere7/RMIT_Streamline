@@ -154,10 +154,11 @@ export function AssetComposer({
   focusId?: string | null;
   /** A new line: on its own, or at the end of a block. */
   onAdd: (name: string, block?: AssetBlockTarget) => void;
-  onAddBlock?: (block: AssetBlockForm) => void;
+  /** False (or a promise of it) keeps the block dialog open: the save was called off. */
+  onAddBlock?: (block: AssetBlockForm) => void | boolean | Promise<void | boolean>;
   onPatchBlock?: (blockId: string, patch: AssetBlockPatch) => void;
   /** Everything the block dialog changed. Without it a block cannot be reopened in the dialog. */
-  onSaveBlock?: (blockId: string, block: AssetBlockForm) => void;
+  onSaveBlock?: (blockId: string, block: AssetBlockForm) => void | boolean | Promise<void | boolean>;
   onRemoveBlock?: (blockId: string) => void;
   onPatch: (id: string, patch: AssetComposerPatch) => void;
   onDuplicate: (row: AssetComposerRow) => void;
@@ -1016,7 +1017,7 @@ function AssetBlockCard({
   addable: boolean;
   onAdd: (name: string) => void;
   onPatch: (patch: AssetBlockPatch) => void;
-  onSave?: (block: AssetBlockForm) => void;
+  onSave?: (block: AssetBlockForm) => void | boolean | Promise<void | boolean>;
   onRemove: () => void;
   children: React.ReactNode;
 }) {

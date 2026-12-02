@@ -209,8 +209,8 @@ export async function loadDashboardSnapshot(repos: Repositories, workspaceId: En
 }
 
 /**
- * The snapshot cut down to one person's tasks: the items any person cell names
- * them on, with those items' cells and deliverables and the boards' columns.
+ * The snapshot cut down to one person's tasks: the items any person cell, or
+ * any asset line, names them on, with those items' cells and deliverables and the boards' columns.
  * Read the same way as the whole one and fed to the same analytics, so the
  * profile's and the hover card's workload gauge match the dashboard's for that
  * person, at a fraction of the read (the whole workspace runs to megabytes).
@@ -218,20 +218,29 @@ export async function loadDashboardSnapshot(repos: Repositories, workspaceId: En
  */
 export async function loadPersonDashboardSnapshot(repos: Repositories, workspaceId: EntityId, boards: Board[], userId: EntityId): Promise<DashboardSnapshot> {
   const active = boards.filter((b) => b.workspaceId === workspaceId && b.archivedAt === null && b.system !== "APP_DEVELOPMENT");
-  const named = active.length ? await repos.items.listValuesNamingUser(active.map((b) => b.id), userId, { direct: true }) : [];
-  return loadItemsDashboardSnapshot(repos, workspaceId, active, named.map((v) => v.itemId));
+  const ids = active.map((b) => b.id);
+  // Their tasks, and the tasks where only an asset line is theirs: the gauge counts each line for its own people.
+  const [named, lines] = active.length ? await Promise.all([repos.items.listValuesNamingUser(ids, userId, { direct: true }), repos.itemAssets.listAssignedTo(ids, userId)]) : [[], []];
+  return loadItemsDashboardSnapshot(repos, workspaceId, active, [...named.map((v) => v.itemId), ...lines.map((l) => l.itemId)]);
 }
 
 /**
- * The snapshot cut down to one team's boards: every task on them, read the same
- * way as the whole one, so the team page's workload gauge matches the
+ * The snapshot cut down to one team: every task on its boards and every task
+ * its people are on anywhere, read the same way as the whole one, so the team page's workload gauge matches the
  * dashboard's card for that team.
  */
 export async function loadTeamDashboardSnapshot(repos: Repositories, workspaceId: EntityId, boards: Board[], teamId: EntityId): Promise<DashboardSnapshot> {
   const active = boards.filter((b) => b.workspaceId === workspaceId && b.archivedAt === null && b.system !== "APP_DEVELOPMENT");
   const theirs = active.filter((b) => b.teamId === teamId);
-  const items = (await Promise.all(theirs.map((b) => repos.items.listByBoard(b.id, { includeArchived: true })))).flat();
-  return loadItemsDashboardSnapshot(repos, workspaceId, active, items.map((i) => i.id));
+  const ids = active.map((b) => b.id);
+  // The team's boards, and wherever its people have work: a team's gauge counts work by the people doing it.
+  const people = (await repos.teams.listMembersByWorkspace(workspaceId)).filter((m) => m.teamId === teamId).map((m) => m.userId);
+  const [items, named, lines] = await Promise.all([
+    Promise.all(theirs.map((b) => repos.items.listByBoard(b.id, { includeArchived: true }))).then((all) => all.flat()),
+    Promise.all(people.map((userId) => repos.items.listValuesNamingUser(ids, userId, { direct: true }))).then((all) => all.flat()),
+    Promise.all(people.map((userId) => repos.itemAssets.listAssignedTo(ids, userId))).then((all) => all.flat()),
+  ]);
+  return loadItemsDashboardSnapshot(repos, workspaceId, active, [...items.map((i) => i.id), ...named.map((v) => v.itemId), ...lines.map((l) => l.itemId)]);
 }
 
 /**

@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useCurrentUser } from "@/features/auth/auth-context";
+import { PersonName } from "@/features/members/person-chip";
 import { useMessageMutations, useMessageThread, useMessageThreads } from "@/features/messages/hooks";
 import { useWorkspace } from "@/features/workspace/workspace-context";
 import { routes } from "@/lib/routes";
@@ -106,7 +107,8 @@ export function MessagesPage() {
                   >
                     <UserAvatar user={user} size="md" tooltip={false} />
                     <span className="min-w-0 flex-1 leading-tight">
-                      <span className="block truncate text-[13px] font-medium">{user.displayName}</span>
+                      {/* The row is the link to the conversation; the name adds the card. */}
+                      <PersonName user={user} link={false} className="block truncate text-[13px] font-medium" />
                       <span className="block truncate text-2xs text-muted-foreground">{summary ? summary.lastMessage.body : (user.jobTitle ?? "")}</span>
                     </span>
                     {!!summary?.unread && (
@@ -135,9 +137,7 @@ export function MessagesPage() {
                 </Button>
                 <UserAvatar user={other} size="md" />
                 <div className="min-w-0 leading-tight">
-                  <Link href={routes.person(ws.slug, other.id)} className="block truncate text-[13px] font-medium hover:underline">
-                    {other.displayName}
-                  </Link>
+                  <PersonName user={other} className="block w-fit max-w-full truncate text-[13px] font-medium" />
                   <span className="block truncate text-2xs text-muted-foreground">{other.jobTitle ?? other.email}</span>
                 </div>
               </header>

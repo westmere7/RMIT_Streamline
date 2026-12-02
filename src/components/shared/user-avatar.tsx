@@ -41,12 +41,6 @@ export function PersonHover({ user, children }: { user: Pick<User, "id" | "displ
   return render ? render(user.id, children) : <SimpleTooltip label={user.displayName}>{children}</SimpleTooltip>;
 }
 
-/** A person's name as text, with their card on hover. Plain text when nobody is known. */
-export function PersonName({ user, children, className }: { user: Pick<User, "id" | "displayName"> | null | undefined; children?: React.ReactNode; className?: string }) {
-  const text = <span className={className}>{children ?? user?.displayName}</span>;
-  return user ? <PersonHover user={user}>{text}</PersonHover> : text;
-}
-
 /**
  * Online shows as a green outline at the circle's edge, with a gap between it
  * and the picture, which shrinks a little to make room: the avatar never grows

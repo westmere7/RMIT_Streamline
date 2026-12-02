@@ -7,7 +7,7 @@ import { colorClasses } from "@/lib/colors";
 import { cn } from "@/lib/utils";
 import { historyFor, useHistoryKind, useTeamWorkload } from "./hooks";
 import { workloadTeams } from "./workload-data";
-import { WorkloadGaugeCard } from "./workload-gauge-view";
+import { WorkloadGaugeCard, WorkloadGaugeSkeleton } from "./workload-gauge-view";
 import { HistoryKindToggle } from "./workload-history-line";
 
 /**
@@ -21,11 +21,11 @@ export function TeamWorkload({ team, className }: { team: Team; className?: stri
 }
 
 function TeamWorkloadCard({ team, className }: { team: Team; className?: string }) {
-  const { gauge, inputs, failed } = useTeamWorkload(team.id);
+  const { gauge, inputs, failed, freshness } = useTeamWorkload(team.id);
   const [kind, setKind] = useHistoryKind();
   const points = React.useMemo(() => (inputs ? historyFor(inputs, { kind: "team", teamId: team.id }, kind) : []), [inputs, team.id, kind]);
   if (failed) return null;
-  if (!gauge) return <div className={cn("h-72 animate-pulse rounded-2xl border border-border/70 bg-card", className)} data-testid="team-workload-loading" />;
+  if (!gauge) return <WorkloadGaugeSkeleton wide className={className} testId="team-workload-loading" />;
   const members = gauge.people.length;
   return (
     <WorkloadGaugeCard
@@ -39,6 +39,7 @@ function TeamWorkloadCard({ team, className }: { team: Team; className?: string 
       }
       history={{ points, kind, control: <HistoryKindToggle kind={kind} onChange={setKind} /> }}
       wide
+      live={freshness}
       className={className}
       testId="team-workload"
     />

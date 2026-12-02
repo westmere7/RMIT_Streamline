@@ -3,6 +3,7 @@
 import { AlertTriangle, Flag, Palmtree, Plus } from "lucide-react";
 import * as React from "react";
 import { AvatarStack } from "@/components/shared/user-avatar";
+import { PersonName } from "@/features/members/person-chip";
 import type { CalendarKeyDate, ColorToken, DateConflict, EntityId, ISODate, LeaveEntry, LeaveKind, User, WorkspaceHoliday } from "@/domain";
 import { LEAVE_KIND_LABELS, addDaysIso, daysBetween, isWeekend } from "@/domain";
 import { WEEKDAYS, densityLevel, holidaysOn, keyDatesOn, leaveOn, monthName, shortDay, viewRange, weekdayOf, type TaskEvent } from "@/features/calendar/model";
@@ -223,7 +224,8 @@ export function DayPanel(p: DayPanelProps) {
               <button key={l.id} type="button" onClick={() => p.openLeave(l)} className="flex min-w-0 items-center gap-1.5 text-left text-[12.5px] text-muted-foreground" data-testid="calendar-panel-leave">
                 <AvatarStack users={user ? [user] : []} size="xs" max={1} />
                 <span className="truncate">
-                  {user?.displayName ?? "Someone"} · {LEAVE_KIND_LABELS[l.kind]}
+                  {/* Inside the button that opens the leave: the card on hover, no link. */}
+                  <PersonName user={user} link={false}>{user?.displayName ?? "Someone"}</PersonName> · {LEAVE_KIND_LABELS[l.kind]}
                 </span>
               </button>
             );

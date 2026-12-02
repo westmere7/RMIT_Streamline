@@ -15,7 +15,9 @@ import { canManageWorkspace } from "@/lib/permissions/permissions";
 import { queryKeys } from "@/lib/query/keys";
 import { cn } from "@/lib/utils";
 
-const LEVEL_BG = ["bg-violet-400", "bg-sky-500", "bg-emerald-500", "bg-amber-500", "bg-orange-500", "bg-red-500"];
+const LEVEL_BG = ["bg-violet-400", "bg-sky-500", "bg-emerald-500", "bg-yellow-400", "bg-orange-500", "bg-red-500"];
+/** Band names in the bar: white, but dark on the light yellow of Busy. */
+const LEVEL_INK = ["text-white/95", "text-white/95", "text-white/95", "text-yellow-950", "text-white/95", "text-white/95"];
 /** The preview bar runs to this percentage. */
 const PREVIEW_MAX = 150;
 
@@ -105,10 +107,10 @@ export function WorkloadSettingsSection() {
 function BoundsRow({ group, values, problem, canEdit, onChange }: { group: WorkloadGroup; values: string[]; problem: string | null; canEdit: boolean; onChange: (index: number, value: string) => void }) {
   const nums = numbers(values);
   return (
-    <section className="rounded-xl border border-border/70 bg-card p-4 shadow-xs" data-testid={`workload-bounds-${group}`}>
+    <section className="@container rounded-xl border border-border/70 bg-card p-4 shadow-xs" data-testid={`workload-bounds-${group}`}>
       <h3 className="text-sm font-semibold">{WORKLOAD_GROUP_LABELS[group]}</h3>
       <RangeBar group={group} nums={nums} canEdit={canEdit} onSet={(i, v) => onChange(i, String(v))} />
-      <div className="mt-3 grid grid-cols-3 gap-x-3 gap-y-2 text-xs sm:grid-cols-6">
+      <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs @sm:grid-cols-3 @2xl:grid-cols-6">
         {WORKLOAD_LEVELS.map((level, i) => (
           <div key={level}>
             <p className="flex items-center gap-1.5 font-medium">
@@ -208,7 +210,7 @@ function RangeBar({ group, nums, canEdit, onSet }: { group: WorkloadGroup; nums:
           {WORKLOAD_LEVELS.map((level, i) => {
             const width = Math.max(0, edges[i + 1]! - edges[i]!);
             return (
-              <span key={level} className={cn("flex min-w-0 items-center justify-center overflow-hidden text-2xs font-medium whitespace-nowrap text-white/95", LEVEL_BG[i])} style={{ width: `${(width / PREVIEW_MAX) * 100}%` }}>
+              <span key={level} className={cn("flex min-w-0 items-center justify-center overflow-hidden text-2xs font-medium whitespace-nowrap", LEVEL_INK[i], LEVEL_BG[i])} style={{ width: `${(width / PREVIEW_MAX) * 100}%` }}>
                 {width >= 20 ? WORKLOAD_LEVEL_LABELS[level] : null}
               </span>
             );

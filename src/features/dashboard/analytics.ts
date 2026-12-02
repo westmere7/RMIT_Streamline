@@ -232,6 +232,8 @@ function taskFlow(
 
 export interface AssetFact {
   id: string;
+  /** What the line is called ("A4 flyer"). */
+  name: string;
   taskId: string;
   team: TeamRef;
   boardId: string;
@@ -539,6 +541,7 @@ export function buildFacts(snapshot: DashboardSnapshot): DashboardFacts {
     for (const line of lines) {
       assets.push({
         id: line.id,
+        name: line.name,
         taskId: item.id,
         team,
         boardId: board.id,

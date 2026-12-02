@@ -7,6 +7,7 @@ import type { BoardColumn } from "@/domain/board/column";
 import type { Item } from "@/domain/item/item";
 import type { User } from "@/domain/user/user";
 import { useItemActivity } from "@/features/activity/hooks";
+import { PersonName } from "@/features/members/person-chip";
 import { loadBookingBrief } from "@/features/items/brief-batch";
 import { useServices } from "@/features/data/data-context";
 import { useWorkspace } from "@/features/workspace/workspace-context";
@@ -60,7 +61,7 @@ export function BriefEditedNote({ source, className }: { source: BriefSource; cl
       Edited
       {source.editor && (
         <>
-          {" "}by <span className="font-medium text-foreground">{source.editor.displayName}</span>
+          {" "}by <PersonName user={source.editor} className="font-medium text-foreground" />
         </>
       )}
       {source.editedAt && <> · {formatDateTime(source.editedAt)}</>}

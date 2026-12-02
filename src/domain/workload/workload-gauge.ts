@@ -91,6 +91,27 @@ export type WorkloadHoursSource =
   | { kind: "size"; size: string; fromHours: number | null; toHours: number }
   | { kind: "none" };
 
+/**
+ * One piece of a task's work, counted on its own: an asset line still to do
+ * (its hours, its due date, its people), or, for a task without rated assets,
+ * the task itself sized from its Size.
+ */
+export interface WorkloadPart {
+  /** "A4 flyer ×200", or "Size M"; what the list shows. */
+  label: string;
+  /** Null when nothing gives it an estimate. */
+  hours: number | null;
+  /** The asset's own due date, else the task's. */
+  dueDate: ISODate | null;
+  /** The asset's people, else the task's. */
+  owners: readonly EntityId[];
+  /** Asset units on it. */
+  units: number;
+  /** For an asset line: its type and hours a unit, to show how its hours were reached. */
+  type?: string;
+  rate?: number;
+}
+
 export interface WorkloadTask {
   id: EntityId;
   name: string;
@@ -110,6 +131,8 @@ export interface WorkloadTask {
   /** Remaining hours; null when nothing gives the task an estimate. */
   hours: number | null;
   source: WorkloadHoursSource;
+  /** What is counted: each open asset line by its own date and people, or the task as one piece. */
+  parts: readonly WorkloadPart[];
 }
 
 export interface WorkloadPerson {
@@ -140,6 +163,8 @@ export const WORKLOAD_BUCKET_LABELS: Record<WorkloadBucket, string> = {
 
 export interface WorkloadTaskLine {
   task: WorkloadTask;
+  /** The piece of the task this line counts (an asset line, or the whole task). */
+  part: WorkloadPart;
   bucket: WorkloadBucket;
   /** The part of the task that is the subject's: 1 for a team; for a person, 1 ÷ the owners whose hours count. */
   share: number;
@@ -173,12 +198,14 @@ export interface WorkloadGauge {
   level: WorkloadLevel | "away" | "unknown";
   loadHours: number;
   capacityHours: number;
-  /** Every task listed (counted or not) and their open asset units: the same tasks the breakdown and the list show. */
+  /** The tasks listed (counted or not) and the asset units on their lines here. */
   taskCount: number;
   assetUnits: number;
   lines: WorkloadTaskLine[];
   people: WorkloadPersonLine[];
   bounds: WorkloadBounds;
+  /** For a team: hours in the window on its boards that other teams' people are doing (counted for their teams), and who. */
+  elsewhere: { hours: number; people: EntityId[] };
 }
 
 // ---- the work ---------------------------------------------------------------------
@@ -215,38 +242,60 @@ export function workloadGauge(input: {
 
   // ---- load: the subject's open work, and how much of it falls in the window
   const members = new Set(people.map((p) => p.id));
+  const teamsOf = new Map(people.map((p) => [p.id, p.teamIds] as const));
   const lines: WorkloadTaskLine[] = [];
+  // A team's: what other teams' people are doing on its boards, counted for their teams instead.
+  let elsewhereHours = 0;
+  const elsewherePeople = new Set<EntityId>();
   for (const task of tasks) {
-    let share = 1;
-    if (scope.kind === "person") {
-      if (!task.owners.includes(scope.userId)) continue;
-      share = personShare(task.owners, members);
-    } else if (task.teamId !== scope.teamId) continue;
-
-    // A task's remaining hours are spread evenly over its working days, from
-    // when it starts (today, when it has no start or began already) to its due
-    // date; the window takes the part that falls inside it. So a big job due
-    // in two months weighs on this fortnight only as much as this fortnight's
-    // share of it. Overdue work is all due now. With no due date there is
-    // nothing to spread it over, so it is listed and not counted.
-    let bucket: WorkloadBucket;
-    let inWindow = 1;
-    if (!task.dueDate) bucket = "undated";
-    else if (task.dueDate < today) bucket = "overdue";
-    else {
-      const begins = task.startDate && task.startDate > today ? task.startDate : today;
-      if (begins > to) continue; // starts after the window
-      if (task.dueDate > to) {
-        const all = workdays(calendar, begins, task.dueDate);
-        inWindow = all > 0 ? Math.min(1, workdays(calendar, begins, to) / all) : 1;
-        if (inWindow <= 0) continue;
+    // Each piece on its own: an asset line by its own due date and people.
+    for (const part of task.parts) {
+      let share = 1;
+      let away = 0;
+      if (scope.kind === "person") {
+        if (!part.owners.includes(scope.userId)) continue;
+        share = personShare(part.owners, members);
+      } else {
+        share = teamShareOf(task.teamId, part.owners, teamsOf, scope.teamId);
+        if (task.teamId === scope.teamId) away = 1 - share;
+        if (share <= 0 && away <= 0) continue;
       }
-      bucket = task.underWay ? "underWay" : "scheduled";
-    }
 
-    if (task.hours === null && bucket !== "undated") bucket = "noEstimate";
-    const counted = bucket === "undated" || bucket === "noEstimate" ? 0 : (task.hours ?? 0) * share * inWindow;
-    lines.push({ task, bucket, share, inWindow, counted });
+      // A piece's hours are spread evenly over its working days, from when the
+      // task starts (today, when it has no start or began already) to the
+      // piece's due date; the window takes the part that falls inside it. So
+      // an asset due in two months weighs on this fortnight only as much as
+      // this fortnight's share of it. Overdue work is all due now. With no due
+      // date there is nothing to spread it over, so it is listed and not counted.
+      let bucket: WorkloadBucket;
+      let inWindow = 1;
+      const due = part.dueDate;
+      if (!due) bucket = "undated";
+      else if (due < today) bucket = "overdue";
+      else {
+        // From today when it is under way (it has started, whatever the date
+        // says) or its start is past, or is after this piece's own due date
+        // (that start can't be this piece's); else from its start.
+        const begins = !task.underWay && task.startDate && task.startDate > today && task.startDate <= due ? task.startDate : today;
+        if (begins > to) continue; // starts after the window
+        if (due > to) {
+          const all = workdays(calendar, begins, due);
+          inWindow = all > 0 ? Math.min(1, workdays(calendar, begins, to) / all) : 1;
+          if (inWindow <= 0) continue;
+        }
+        bucket = task.underWay ? "underWay" : "scheduled";
+      }
+
+      if (part.hours === null && bucket !== "undated") bucket = "noEstimate";
+      const estimated = bucket !== "undated" && bucket !== "noEstimate";
+      if (away > 1e-9 && estimated) {
+        elsewhereHours += (part.hours ?? 0) * away * inWindow;
+        for (const id of part.owners) if (members.has(id) && !(teamsOf.get(id) ?? []).includes(scope.kind === "team" ? scope.teamId : "")) elsewherePeople.add(id);
+      }
+      if (share <= 1e-9) continue;
+      const counted = estimated ? (part.hours ?? 0) * share * inWindow : 0;
+      lines.push({ task, part, bucket, share, inWindow, counted });
+    }
   }
 
   // ---- capacity: the subject's people and the hours they have in the window
@@ -283,11 +332,12 @@ export function workloadGauge(input: {
     level,
     loadHours,
     capacityHours,
-    taskCount: lines.length,
-    assetUnits: lines.reduce((sum, l) => sum + l.task.openUnits, 0),
+    taskCount: new Set(lines.map((l) => l.task.id)).size,
+    assetUnits: lines.reduce((sum, l) => sum + l.part.units, 0),
     lines,
     people: personLines,
     bounds,
+    elsewhere: { hours: elsewhereHours, people: [...elsewherePeople] },
   };
 }
 
@@ -300,12 +350,35 @@ export function personShare(owners: readonly EntityId[], members: ReadonlySet<En
   return 1 / Math.max(1, owners.filter((id) => members.has(id)).length);
 }
 
+/**
+ * How much of a piece of work is a team's. Work follows the people doing it:
+ * - someone in the board's team: that team's;
+ * - someone outside it: their own team's, split across their teams the way
+ *   their hours are (someone in two counts half in each);
+ * - nobody on it, or only people in no team (or guests): the board's team's.
+ * Shared between its people equally first, as a person's share is. So every
+ * hour lands on exactly one team, and a team's gauge is how loaded its own
+ * people are, wherever their work sits.
+ */
+export function teamShareOf(boardTeamId: EntityId | null, owners: readonly EntityId[], teamsOf: ReadonlyMap<EntityId, readonly EntityId[]>, teamId: EntityId): number {
+  const counted = owners.filter((id) => teamsOf.has(id));
+  if (counted.length === 0) return boardTeamId === teamId ? 1 : 0;
+  let share = 0;
+  for (const id of counted) {
+    const each = 1 / counted.length;
+    const theirs = teamsOf.get(id)!;
+    if (theirs.length === 0 || (boardTeamId !== null && theirs.includes(boardTeamId))) share += boardTeamId === teamId ? each : 0;
+    else if (theirs.includes(teamId)) share += each / theirs.length;
+  }
+  return share;
+}
+
 /** Totals per bucket, in a fixed order, for the breakdown. */
-export function workloadBuckets(gauge: WorkloadGauge): Array<{ bucket: WorkloadBucket; tasks: number; hours: number; counted: boolean }> {
+export function workloadBuckets(gauge: WorkloadGauge): Array<{ bucket: WorkloadBucket; items: number; hours: number; counted: boolean }> {
   const order: WorkloadBucket[] = ["underWay", "scheduled", "overdue", "undated", "noEstimate"];
   return order.map((bucket) => {
     const mine = gauge.lines.filter((l) => l.bucket === bucket);
-    return { bucket, tasks: mine.length, hours: mine.reduce((sum, l) => sum + l.counted, 0), counted: bucket !== "undated" && bucket !== "noEstimate" };
+    return { bucket, items: mine.length, hours: mine.reduce((sum, l) => sum + l.counted, 0), counted: bucket !== "undated" && bucket !== "noEstimate" };
   });
 }
 
@@ -324,11 +397,9 @@ export function workloadBuckets(gauge: WorkloadGauge): Array<{ bucket: WorkloadB
 export interface WorkloadHistoryTask {
   id: EntityId;
   teamId: EntityId | null;
-  owners: readonly EntityId[];
   startDate: ISODate | null;
-  dueDate: ISODate | null;
-  /** All of its hours, done or not; null with no estimate. */
-  hours: number | null;
+  /** Its pieces, done or not: every asset line by its own date and people, or the task sized as one. */
+  parts: ReadonlyArray<{ hours: number | null; dueDate: ISODate | null; owners: readonly EntityId[] }>;
 }
 
 export type WorkloadPeriodKind = "week" | "month";
@@ -387,26 +458,33 @@ export function workloadHistory(input: {
   // Hours by day, and which tasks put them there.
   const byDay = new Map<ISODate, number>();
   const tasksByDay = new Map<ISODate, Set<EntityId>>();
+  const teamsOf = new Map(people.map((p) => [p.id, p.teamIds] as const));
   for (const task of tasks) {
-    if (task.hours === null || task.hours <= 0 || !task.dueDate) continue;
-    let share = 1;
-    if (scope.kind === "person") {
-      if (!task.owners.includes(scope.userId)) continue;
-      share = personShare(task.owners, members);
-    } else if (task.teamId !== scope.teamId) continue;
-    const start = task.startDate && task.startDate <= task.dueDate ? task.startDate : task.dueDate;
-    if (task.dueDate < first || start > last) continue;
-    const days = daysBetween(start, task.dueDate);
-    const weights = days.map((day) => workingShare(holidays, day));
-    const total = weights.reduce((sum, w) => sum + w, 0);
-    days.forEach((day, i) => {
-      const part = total > 0 ? weights[i]! / total : i === days.length - 1 ? 1 : 0;
-      if (part <= 0 || day < first || day > last) return;
-      byDay.set(day, (byDay.get(day) ?? 0) + task.hours! * share * part);
-      const set = tasksByDay.get(day) ?? new Set<EntityId>();
-      set.add(task.id);
-      tasksByDay.set(day, set);
-    });
+    for (const piece of task.parts) {
+      if (piece.hours === null || piece.hours <= 0 || !piece.dueDate) continue;
+      let share = 1;
+      if (scope.kind === "person") {
+        if (!piece.owners.includes(scope.userId)) continue;
+        share = personShare(piece.owners, members);
+      } else {
+        share = teamShareOf(task.teamId, piece.owners, teamsOf, scope.teamId);
+        if (share <= 0) continue;
+      }
+      const due = piece.dueDate;
+      const start = task.startDate && task.startDate <= due ? task.startDate : due;
+      if (due < first || start > last) continue;
+      const days = daysBetween(start, due);
+      const weights = days.map((day) => workingShare(holidays, day));
+      const total = weights.reduce((sum, w) => sum + w, 0);
+      days.forEach((day, i) => {
+        const part = total > 0 ? weights[i]! / total : i === days.length - 1 ? 1 : 0;
+        if (part <= 0 || day < first || day > last) return;
+        byDay.set(day, (byDay.get(day) ?? 0) + piece.hours! * share * part);
+        const set = tasksByDay.get(day) ?? new Set<EntityId>();
+        set.add(task.id);
+        tasksByDay.set(day, set);
+      });
+    }
   }
 
   const inScope = scope.kind === "person" ? people.filter((p) => p.id === scope.userId) : people.filter((p) => p.teamIds.includes(scope.teamId));

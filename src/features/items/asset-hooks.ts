@@ -188,6 +188,9 @@ export function useAssetMutations(item: Item) {
     void queryClient.invalidateQueries({ queryKey: ["my-work"] });
     // A tracker sheet's line is ticked by ticking its row in the sheet.
     void queryClient.invalidateQueries({ queryKey: ["tracker-sheets"] });
+    // The workload gauges on a profile or a team page count each line: read again if on screen.
+    // Not the dashboard's own read (megabytes): it keeps its minute.
+    void queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] === "dashboard" && (query.queryKey[2] === "person" || query.queryKey[2] === "team") });
     const linked = await services.links.connectedItemIds(item.id).catch(() => []);
     publishDataChange({ itemIds: [item.id, ...linked], boardIds: [item.boardId], kinds: ["assets", "board", "trackers"] });
   };

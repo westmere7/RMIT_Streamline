@@ -1,10 +1,13 @@
 "use client";
 
 import * as React from "react";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { Item } from "@/domain";
-import { groupAssetBlocks, resolveColumnRoles } from "@/domain";
+import type { ISODate, Item } from "@/domain";
+import { dateTrio, groupAssetBlocks, readDateState, resolveColumnRoles } from "@/domain";
+import { useBoardMutations } from "@/features/boards/hooks/use-board-mutations";
 import { useBoardSnapshot } from "@/features/boards/hooks/use-board-snapshot";
+import { formatShortDate } from "@/lib/dates/dates";
 import { AssetComposer } from "@/features/assets/asset-composer";
 import { copyOfAssetLine, useAssetMutations, useItemAssets } from "@/features/items/asset-hooks";
 import { MyAssetsStrip, MyAssetsToggle } from "@/features/items/my-assets-filter";
@@ -53,6 +56,32 @@ export function ItemAssetsTab({ item, canEdit }: { item: Item; canEdit: boolean 
       dueDate: due?.type === "DATE" ? due.date : due?.type === "TIMELINE" ? due.end : null,
     };
   }, [snapshot.data, item.id]);
+  // An asset due after the task moves the task's due date with it: asked first.
+  const board = useBoardMutations(item.boardId);
+  const [pushAsk, setPushAsk] = React.useState<{ from: ISODate; to: ISODate; resolve: (yes: boolean) => void } | null>(null);
+  const answerPush = (yes: boolean) => {
+    pushAsk?.resolve(yes);
+    setPushAsk(null);
+  };
+  /** The task's due date (and its timeline's end) moved to `date`. */
+  const moveTaskDue = (date: ISODate) => {
+    const snap = snapshot.data;
+    if (!snap) return;
+    const trio = dateTrio(snap.columns);
+    const now = readDateState(trio, (columnId) => snap.values.find((v) => v.itemId === item.id && v.columnId === columnId)?.value);
+    if (trio.due) void board.setValue(item, trio.due, { type: "DATE", date }, { sync: false });
+    if (trio.timeline && (now.timelineEnd || !trio.due)) void board.setValue(item, trio.timeline, { type: "TIMELINE", start: now.timelineStart, end: date }, { sync: false });
+  };
+  /** Whether a save whose latest asset date is `latest` goes ahead: asks when it is past the task's due date, and moves that date on a yes. */
+  const clearedFor = async (latest: ISODate | null | undefined): Promise<boolean> => {
+    const taskDue = taskDefaults?.dueDate;
+    if (!latest || !taskDue || latest <= taskDue) return true;
+    const yes = await new Promise<boolean>((resolve) => setPushAsk({ from: taskDue, to: latest, resolve }));
+    if (yes) moveTaskDue(latest);
+    return yes;
+  };
+  const latestOf = (lines: ReadonlyArray<{ dueDate: ISODate | null }>) => lines.reduce<ISODate | null>((max, l) => (l.dueDate && (!max || l.dueDate > max) ? l.dueDate : max), null);
+
   // Opened straight after a sheet is linked here, while the task has assets to offer it.
   const [moveOpen, setMoveOpen] = React.useState(false);
   const meId = ws.currentUser.id;
@@ -150,15 +179,36 @@ export function ItemAssetsTab({ item, canEdit }: { item: Item; canEdit: boolean 
         onAdd={(name, block) =>
           mutations.add.mutate(block ? { name, quantity: 1, blockId: block.blockId, blockName: block.blockName, assigneeIds: block.assigneeIds, blockLinks: block.blockLinks } : { name, quantity: 1 })
         }
-        onAddBlock={(block) =>
-          mutations.addBlock.mutate({ name: block.name, assigneeIds: block.assigneeIds, links: block.links, lines: block.lines.map(({ name, assetType, quantity, dueDate }) => ({ name, assetType, quantity, dueDate })) })
-        }
-        onSaveBlock={(blockId, form) => mutations.saveBlock.mutate({ blockId, form })}
+        onAddBlock={async (block) => {
+          if (!(await clearedFor(latestOf(block.lines)))) return false;
+          mutations.addBlock.mutate({ name: block.name, assigneeIds: block.assigneeIds, links: block.links, lines: block.lines.map(({ name, assetType, quantity, dueDate }) => ({ name, assetType, quantity, dueDate })) });
+        }}
+        onSaveBlock={async (blockId, form) => {
+          if (!(await clearedFor(latestOf(form.lines)))) return false;
+          mutations.saveBlock.mutate({ blockId, form });
+        }}
         onPatchBlock={(blockId, patch) => mutations.updateBlock.mutate({ blockId, patch })}
         onRemoveBlock={(blockId) => mutations.removeBlock.mutate(blockId)}
-        onPatch={(id, patch) => mutations.update.mutate({ id, patch })}
+        onPatch={(id, patch) => {
+          if (!patch.dueDate) return mutations.update.mutate({ id, patch });
+          void clearedFor(patch.dueDate).then((ok) => {
+            if (ok) return mutations.update.mutate({ id, patch });
+            // Kept: everything else in the change still saves, the date doesn't.
+            const { dueDate: _kept, ...rest } = patch;
+            if (Object.keys(rest).length) mutations.update.mutate({ id, patch: rest });
+          });
+        }}
         onDuplicate={(row) => mutations.add.mutate(copyOfAssetLine(row))}
         onRemove={(id) => mutations.remove.mutate(id)}
+      />
+      <ConfirmDialog
+        open={pushAsk !== null}
+        onOpenChange={(open) => !open && answerPush(false)}
+        title="Due after its task"
+        description={pushAsk ? `This asset is due ${formatShortDate(pushAsk.to)}, but its task is due ${formatShortDate(pushAsk.from)}. Saving it moves the task's due date to ${formatShortDate(pushAsk.to)}.` : ""}
+        confirmLabel={pushAsk ? `Move task to ${formatShortDate(pushAsk.to)}` : "Move task"}
+        cancelLabel="Don't save"
+        onConfirm={() => answerPush(true)}
       />
     </div>
   );

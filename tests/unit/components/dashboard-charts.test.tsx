@@ -73,7 +73,7 @@ describe("charts drawn from a scope that had none", () => {
   const dots = [{ id: "i1", name: "Poster set", x: 0.35, value: 6, color: "#e61e2a", team: { id: "t1", name: "Brand", color: "red" as const }, date: "2025-05-06", boardId: "b1", isDone: true, lines: 2 }];
   const teams = [{ id: "t1", name: "Brand", color: "red" as const }];
   const rows: StackedRow[] = [{ name: "Print", total: 9, segments: [{ key: "t1", label: "Brand", value: 9, color: "#e61e2a" }] }];
-  const asset = (type: string, units: number): AssetFact => ({ id: `a-${type}`, taskId: "i1", team: teams[0]!, boardId: "b1", type, units, done: true, completedAt: "2025-05-06", dueDate: null, createdAt: "2025-05-01", taskDueDate: null, assignees: [] });
+  const asset = (type: string, units: number): AssetFact => ({ id: `a-${type}`, name: type, taskId: "i1", team: teams[0]!, boardId: "b1", type, units, done: true, completedAt: "2025-05-06", dueDate: null, createdAt: "2025-05-01", taskDueDate: null, assignees: [] });
 
   it("renders the year chart, the distribution and the mix again after an empty scope", () => {
     restore = withLayout(700, 260);

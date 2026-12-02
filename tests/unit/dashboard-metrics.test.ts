@@ -65,6 +65,7 @@ function asset(taskId: string, units: number, overrides: Partial<AssetFact> = {}
   seq += 1;
   return {
     id: `a${seq}`,
+    name: `Asset ${seq}`,
     taskId,
     team: ALPHA,
     boardId: "b1",

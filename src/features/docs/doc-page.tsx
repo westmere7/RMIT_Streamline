@@ -24,6 +24,7 @@ import { DocEditor, type DocEditorHandle } from "@/features/docs/doc-editor";
 import { openDocFile } from "@/features/docs/doc-files";
 import { readDocFile } from "@/features/docs/doc-import";
 import { useDoc, useDocMutations, useDocRealtime, useDocSaver } from "@/features/docs/hooks";
+import { PersonName } from "@/features/members/person-chip";
 import { useWorkspace } from "@/features/workspace/workspace-context";
 import { canEditDocs } from "@/lib/permissions/permissions";
 import { routes } from "@/lib/routes";
@@ -161,7 +162,11 @@ function DocView({ doc }: { doc: Doc }) {
           <SaveState state={editable ? saver.state : "idle"} />
           <span className="hidden text-2xs text-muted-foreground sm:inline">
             {doc.kind === "pdf" ? "View only · updated" : "Edited"} <RelativeTime iso={doc.updatedAt} />
-            {editor ? ` by ${editor.firstName || editor.displayName}` : ""}
+            {editor && (
+              <>
+                {" "}by <PersonName user={editor}>{editor.firstName || editor.displayName}</PersonName>
+              </>
+            )}
           </span>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

@@ -3,7 +3,8 @@
 import { Loader2 } from "lucide-react";
 import * as React from "react";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { PersonName, UserAvatar } from "@/components/shared/user-avatar";
+import { UserAvatar } from "@/components/shared/user-avatar";
+import { PersonName } from "@/features/members/person-chip";
 import { buttonSettings, dateTimeSettings, formatDateTime, lastUpdatedSettings, type ButtonColumnSettings } from "@/domain";
 import { columnAlign } from "@/features/boards/board-model";
 import { useButtonPress } from "@/features/boards/button-column";

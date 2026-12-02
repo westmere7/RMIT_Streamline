@@ -13,7 +13,8 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { InlineEdit } from "@/components/shared/inline-edit";
 import { RelativeTime } from "@/components/shared/relative-time";
 import { Badge } from "@/components/ui/badge";
-import { PersonName, UserAvatar } from "@/components/shared/user-avatar";
+import { UserAvatar } from "@/components/shared/user-avatar";
+import { PersonName } from "@/features/members/person-chip";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -846,7 +847,7 @@ function PanelHeader({
                 </span>
               </SimpleTooltip>
               <span>
-                <PersonName user={creator}>
+                <PersonName user={creator} link={false}>
                   <Mention href={links.person(item.createdBy)} className="font-normal">
                     {creator.firstName}
                   </Mention>

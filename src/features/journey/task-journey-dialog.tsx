@@ -33,6 +33,7 @@ import type { Item, StatusColumnSettings } from "@/domain";
 import { useItemActivity } from "@/features/activity/hooks";
 import { useServices } from "@/features/data/data-context";
 import { buildJourney, formatSpan, statusVisits, stayAfter, type Journey, type JourneyStatus, type MilestoneKind } from "@/features/journey/journey";
+import { PersonName } from "@/features/members/person-chip";
 import { useWorkspace } from "@/features/workspace/workspace-context";
 import { colorClasses } from "@/lib/colors";
 import { queryKeys } from "@/lib/query/keys";
@@ -355,7 +356,7 @@ function Step({ journey, index, order, now, actor, dim, onHover }: { journey: Jo
               {actor && (
                 <span className="inline-flex min-w-0 items-center gap-1">
                   <UserAvatar user={actor} size="xs" />
-                  <span className="truncate">{actor.displayName}</span>
+                  <PersonName user={actor} className="truncate" />
                 </span>
               )}
             </div>
@@ -380,7 +381,7 @@ function Step({ journey, index, order, now, actor, dim, onHover }: { journey: Jo
               <dt className="text-muted-foreground">By</dt>
               <dd className="flex min-w-0 items-center gap-1.5">
                 <UserAvatar user={actor} size="xs" />
-                <span className="truncate">{actor.displayName}</span>
+                <PersonName user={actor} className="truncate" />
               </dd>
             </>
           )}

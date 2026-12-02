@@ -1,4 +1,4 @@
-import type { AssetRates, EntityId, SizeScale, Team, TeamMember, User, WorkloadHistoryTask, WorkloadPerson, WorkloadTask, WorkspaceMember } from "@/domain";
+import type { AssetRates, EntityId, SizeScale, Team, TeamMember, User, WorkloadHistoryTask, WorkloadPart, WorkloadPerson, WorkloadTask, WorkspaceMember } from "@/domain";
 import { effortHours, hoursPerUnit, spanHours, weeklyWorkHours } from "@/domain";
 import { NO_TEAM, type DashboardFacts } from "@/features/dashboard/analytics";
 
@@ -15,13 +15,9 @@ import { NO_TEAM, type DashboardFacts } from "@/features/dashboard/analytics";
  *   3. otherwise none, and the task is listed as having no estimate.
  */
 export function workloadTasksFrom(facts: DashboardFacts, rates: AssetRates, scale: SizeScale): WorkloadTask[] {
-  const linesByTask = new Map<string, Array<{ type: string; units: number; done: boolean }>>();
-  for (const asset of facts.assets) {
-    const list = linesByTask.get(asset.taskId) ?? [];
-    list.push({ type: asset.type, units: asset.units, done: asset.done });
-    linesByTask.set(asset.taskId, list);
-  }
+  const linesByTask = linesOf(facts);
   const rateByName = new Map(Object.entries(rates).map(([name, rate]) => [name.trim().toLowerCase(), hoursPerUnit(rate)]));
+  const rateOf = (type: string) => rateByName.get(type.trim().toLowerCase()) ?? 0;
   const out: WorkloadTask[] = [];
   for (const task of facts.tasks) {
     if (task.isDone || task.isIntake || task.archived) continue;
@@ -29,21 +25,29 @@ export function workloadTasksFrom(facts: DashboardFacts, rates: AssetRates, scal
     const open = lines.filter((l) => !l.done);
     // Rated by what is left to do; with nothing left, by what was there. Open
     // lines of only unrated types say nothing about the hours, so the Size does.
-    const rated = (open.length > 0 ? open : lines).some((l) => (rateByName.get(l.type.trim().toLowerCase()) ?? 0) > 0);
+    const rated = (open.length > 0 ? open : lines).some((l) => rateOf(l.type) > 0);
     let hours: number | null = null;
     let source: WorkloadTask["source"] = { kind: "none" };
+    let parts: WorkloadPart[];
+    const whole = (label: string, h: number | null): WorkloadPart[] => [{ label, hours: h, dueDate: task.dueDate, owners: task.owners, units: open.reduce((sum, l) => sum + l.units, 0) }];
     if (rated) {
+      // Each open line on its own: its hours, its own due date and its own
+      // people (the task's, where the line has none).
+      parts = open
+        .filter((l) => rateOf(l.type) > 0)
+        .map((l) => ({ label: l.name, hours: l.units * rateOf(l.type), dueDate: l.dueDate ?? task.dueDate, owners: l.assignees.length > 0 ? l.assignees : task.owners, units: l.units, type: l.type, rate: rateOf(l.type) }));
       // Grouped by type so "6 posters × 1.5 h" reads as one line.
       const byType = new Map<string, number>();
       for (const line of open) byType.set(line.type, (byType.get(line.type) ?? 0) + line.units);
-      const shown = [...byType].map(([type, units]) => ({ type, units, rate: rateByName.get(type.trim().toLowerCase()) ?? 0 }));
+      const shown = [...byType].map(([type, units]) => ({ type, units, rate: rateOf(type) }));
       hours = effortHours(shown, rates);
       source = { kind: "assets", lines: shown };
     } else if (task.size && scale[task.size]) {
       const span = spanHours(scale[task.size].span);
       hours = span.from === null ? span.to : (span.from + span.to) / 2;
       source = { kind: "size", size: task.size, fromHours: span.from, toHours: span.to };
-    }
+      parts = whole(`Size ${task.size}`, hours);
+    } else parts = whole("No estimate", null);
     out.push({
       id: task.id,
       name: task.name,
@@ -59,32 +63,43 @@ export function workloadTasksFrom(facts: DashboardFacts, rates: AssetRates, scal
       openLines: open.length,
       hours,
       source,
+      parts,
     });
   }
   return out;
 }
 
+/** Each task's asset lines, as the dashboard reads them. */
+function linesOf(facts: DashboardFacts): Map<string, Array<{ name: string; type: string; units: number; done: boolean; dueDate: string | null; assignees: readonly string[] }>> {
+  const byTask = new Map<string, Array<{ name: string; type: string; units: number; done: boolean; dueDate: string | null; assignees: readonly string[] }>>();
+  for (const asset of facts.assets) {
+    const list = byTask.get(asset.taskId) ?? [];
+    list.push({ name: asset.name, type: asset.type, units: asset.units, done: asset.done, dueDate: asset.dueDate, assignees: asset.assignees });
+    byTask.set(asset.taskId, list);
+  }
+  return byTask;
+}
+
 /**
- * Every task for the history, done or not (archived work happened too), with
- * all of its hours: every deliverable weighed by its rate, else its Size.
+ * Every task for the history, done or not (archived work happened too), each
+ * asset line with all of its hours by its own date and people, else the task
+ * sized from its Size as one piece.
  */
 export function workloadHistoryTasksFrom(facts: DashboardFacts, rates: AssetRates, scale: SizeScale): WorkloadHistoryTask[] {
-  const linesByTask = new Map<string, Array<{ type: string; units: number }>>();
-  for (const asset of facts.assets) {
-    const list = linesByTask.get(asset.taskId) ?? [];
-    list.push({ type: asset.type, units: asset.units });
-    linesByTask.set(asset.taskId, list);
-  }
+  const linesByTask = linesOf(facts);
+  const rateByName = new Map(Object.entries(rates).map(([name, rate]) => [name.trim().toLowerCase(), hoursPerUnit(rate)]));
+  const rateOf = (type: string) => rateByName.get(type.trim().toLowerCase()) ?? 0;
   const out: WorkloadHistoryTask[] = [];
   for (const task of facts.tasks) {
-    if (task.isIntake || !task.dueDate) continue;
-    const fromAssets = effortHours(linesByTask.get(task.id) ?? [], rates);
-    let hours: number | null = fromAssets > 0 ? fromAssets : null;
-    if (hours === null && task.size && scale[task.size]) {
+    if (task.isIntake) continue;
+    const lines = (linesByTask.get(task.id) ?? []).filter((l) => rateOf(l.type) > 0 && l.units > 0);
+    let parts: WorkloadHistoryTask["parts"] = lines.map((l) => ({ hours: l.units * rateOf(l.type), dueDate: l.dueDate ?? task.dueDate, owners: l.assignees.length > 0 ? l.assignees : task.owners }));
+    if (parts.length === 0 && task.size && scale[task.size]) {
       const span = spanHours(scale[task.size].span);
-      hours = span.from === null ? span.to : (span.from + span.to) / 2;
+      parts = [{ hours: span.from === null ? span.to : (span.from + span.to) / 2, dueDate: task.dueDate, owners: task.owners }];
     }
-    out.push({ id: task.id, teamId: task.team.id === NO_TEAM ? null : task.team.id, owners: task.owners, startDate: task.startDate, dueDate: task.dueDate, hours });
+    if (parts.length === 0) continue;
+    out.push({ id: task.id, teamId: task.team.id === NO_TEAM ? null : task.team.id, startDate: task.startDate, parts });
   }
   return out;
 }

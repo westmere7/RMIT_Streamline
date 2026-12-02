@@ -50,7 +50,7 @@ test.describe("current workload", () => {
     const card = page.getByTestId("profile-workload");
     await expect(card).toBeVisible({ timeout: 60_000 });
     const fill = (await card.getByTestId("workload-fill").innerText()).trim();
-    expect(fill).toMatch(/^\d+% of capacity$/);
+    expect(fill).toMatch(/^\d+% capacity$/);
     // The six tiles the gauge replaced are gone; the two that ask for action stay.
     await expect(page.getByTestId("profile-figure")).toHaveCount(2);
 

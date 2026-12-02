@@ -13,7 +13,7 @@ const kinds = normaliseWorkTypes({
   assets: { "Static Designs": "d", "GIF / Motion": ["d", "v"], Articles: ["w", "gone"] },
 });
 
-const line = (over: Partial<AssetFact>): AssetFact => ({ id: Math.random().toString(36), taskId: "t1", team: { id: "x", name: "X", color: "gray" }, boardId: "b", type: "Static Designs", units: 1, done: false, completedAt: null, dueDate: null, createdAt: "2026-01-01", taskDueDate: null, assignees: [], ...over });
+const line = (over: Partial<AssetFact>): AssetFact => ({ id: Math.random().toString(36), name: "Line", taskId: "t1", team: { id: "x", name: "X", color: "gray" }, boardId: "b", type: "Static Designs", units: 1, done: false, completedAt: null, dueDate: null, createdAt: "2026-01-01", taskDueDate: null, assignees: [], ...over });
 
 describe("work types", () => {
   it("reads one id or several, drops unknown ones, and matches types without regard to case", () => {

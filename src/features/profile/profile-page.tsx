@@ -22,7 +22,7 @@ import { EditProfileDialog } from "@/features/profile/edit-profile-dialog";
 import { useProfile, useProfileRealtime, useProfileWork } from "@/features/profile/hooks";
 import { historyFor, useHistoryKind, usePersonWorkload } from "@/features/workload/hooks";
 import { HistoryKindToggle } from "@/features/workload/workload-history-line";
-import { WorkloadGaugeCard } from "@/features/workload/workload-gauge-view";
+import { WorkloadGaugeCard, WorkloadGaugeSkeleton } from "@/features/workload/workload-gauge-view";
 import { useWorkspaceList } from "@/features/workspace/list-hooks";
 import { useMentionLinks } from "@/features/workspace/mention-link";
 import { useWorkspace } from "@/features/workspace/workspace-context";
@@ -412,12 +412,12 @@ export function ProfilePage({ userId }: { userId: string }) {
 
 /** Their current workload, from a read of their own tasks. */
 function ProfileWorkload({ userId }: { userId: string }) {
-  const { gauge, inputs, failed } = usePersonWorkload(userId);
+  const { gauge, inputs, failed, freshness } = usePersonWorkload(userId, { live: true });
   const [kind, setKind] = useHistoryKind();
   const points = React.useMemo(() => (inputs ? historyFor(inputs, { kind: "person", userId }, kind) : []), [inputs, userId, kind]);
   if (failed) return <div className="rounded-xl border border-border/70 bg-card shadow-xs"><Muted>Their workload could not be worked out.</Muted></div>;
-  if (!gauge) return <Skeleton className="h-96 rounded-2xl" data-testid="profile-workload-loading" />;
-  return <WorkloadGaugeCard gauge={gauge} history={{ points, kind, control: <HistoryKindToggle kind={kind} onChange={setKind} /> }} wide testId="profile-workload" />;
+  if (!gauge) return <WorkloadGaugeSkeleton wide testId="profile-workload-loading" />;
+  return <WorkloadGaugeCard gauge={gauge} history={{ points, kind, control: <HistoryKindToggle kind={kind} onChange={setKind} /> }} wide live={freshness} testId="profile-workload" />;
 }
 
 /** One figure in the strip: what it counts, the number, and a line under it. */

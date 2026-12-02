@@ -68,7 +68,8 @@ export function AssetBlockDialog({
   initialName?: string;
   assetTypes: readonly TagOption[];
   users: User[];
-  onSubmit: (block: AssetBlockForm) => void;
+  /** False (or a promise of it) keeps the dialog open: the save was called off, as when a date question was answered Keep. */
+  onSubmit: (block: AssetBlockForm) => void | boolean | Promise<void | boolean>;
 }) {
   const editing = !!block;
   const [name, setName] = React.useState(block?.name ?? initialName);
@@ -91,15 +92,15 @@ export function AssetBlockDialog({
   const ready = name.trim() !== "" && named.length > 0;
   const assignees = assigneeIds.map((id) => users.find((u) => u.id === id)).filter((u): u is User => !!u);
 
-  const submit = () => {
+  const submit = async () => {
     if (!ready) return;
-    onSubmit({
+    const done = await onSubmit({
       name: name.trim(),
       assigneeIds,
       links: cleanDraftLinks(links),
       lines: named.map((l) => ({ id: l.id, name: l.name.trim(), assetType: l.assetType, quantity: l.quantity, dueDate: l.dueDate })),
     });
-    onOpenChange(false);
+    if (done !== false) onOpenChange(false);
   };
 
   return (
@@ -200,7 +201,7 @@ export function AssetBlockDialog({
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button type="button" onClick={submit} disabled={!ready} data-testid="asset-block-create">
+          <Button type="button" onClick={() => void submit()} disabled={!ready} data-testid="asset-block-create">
             {editing ? "Save" : "Add asset block"}
           </Button>
         </DialogFooter>

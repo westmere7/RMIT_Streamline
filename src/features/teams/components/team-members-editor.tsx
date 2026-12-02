@@ -2,7 +2,6 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, UserMinus, X } from "lucide-react";
-import Link from "next/link";
 import * as React from "react";
 import { toast } from "sonner";
 import { UserAvatar } from "@/components/shared/user-avatar";
@@ -12,10 +11,10 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { Team } from "@/domain";
 import { useServices } from "@/features/data/data-context";
+import { PersonName } from "@/features/members/person-chip";
 import { useWorkspace } from "@/features/workspace/workspace-context";
 import { canManageTeam } from "@/lib/permissions/permissions";
 import { queryKeys } from "@/lib/query/keys";
-import { routes } from "@/lib/routes";
 
 /**
  * A team's people, to add and take off: on the team's page, and in Edit team.
@@ -89,9 +88,7 @@ export function TeamMembersEditor({ team, heading }: { team: Team; heading?: (ad
             <UserAvatar user={user} size="md" />
             <span className="min-w-0 flex-1">
               {user ? (
-                <Link href={routes.person(ws.slug, user.id)} className="block truncate font-medium hover:underline max-md:flex max-md:min-h-11 max-md:items-center">
-                  {user.displayName}
-                </Link>
+                <PersonName user={user} className="block w-fit max-w-full truncate font-medium max-md:flex max-md:min-h-11 max-md:items-center" />
               ) : (
                 <span className="block truncate font-medium">Unknown</span>
               )}

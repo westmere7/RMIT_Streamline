@@ -73,10 +73,11 @@ export class SupabaseItemAssetRepository implements ItemAssetRepository {
 
   async listByItems(itemIds: string[]): Promise<ItemAsset[]> {
     if (itemIds.length === 0) return [];
+    // Paged: tasks with sheets run to hundreds of lines each, past a request's thousand rows.
     const pages = await Promise.all(
-      chunk(itemIds).map(async (part) =>
-        unwrapList<ItemAssetRow>(
-          await db().from("item_assets").select(ASSET).in("item_id", part).order("position", { ascending: true }).order("created_at", { ascending: true }),
+      chunk(itemIds).map((part) =>
+        unwrapAll<ItemAssetRow>(
+          (from, to) => db().from("item_assets").select(ASSET).in("item_id", part).order("position", { ascending: true }).order("created_at", { ascending: true }).order("id", { ascending: true }).range(from, to),
           "item_assets.listByItems",
         ),
       ),
@@ -85,8 +86,12 @@ export class SupabaseItemAssetRepository implements ItemAssetRepository {
   }
 
   async listByBoard(boardId: string): Promise<ItemAsset[]> {
-    const result = await db().from("item_assets").select(ASSET).eq("board_id", boardId).order("position", { ascending: true }).order("created_at", { ascending: true });
-    return unwrapList<ItemAssetRow>(result, "item_assets.listByBoard").map(toItemAsset);
+    // Paged, like listByItems: a board's lines can pass a request's thousand rows.
+    const rows = await unwrapAll<ItemAssetRow>(
+      (from, to) => db().from("item_assets").select(ASSET).eq("board_id", boardId).order("position", { ascending: true }).order("created_at", { ascending: true }).order("id", { ascending: true }).range(from, to),
+      "item_assets.listByBoard",
+    );
+    return rows.map(toItemAsset);
   }
 
   /** `assignee_ids @> {id}`, which the GIN index on assignee_ids answers. Paged, in the order listByBoard reads. */
