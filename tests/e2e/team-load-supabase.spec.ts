@@ -106,7 +106,7 @@ test("sixteen people: the board, one shared sheet with merges and formulas, one 
   const mapping = { name: "c-name", type: { columnId: null, value: null }, quantity: { columnId: "c-qty", value: null }, pic: { columnId: null, value: null }, due: { columnId: null, value: null }, done: { columnId: null, values: [] }, spec: ["c-size"], links: [] };
   const tracker = (await db.from("trackers").insert({ workspace_id: workspace.id, team_id: board.team_id, name: `${TAG} tracker`, created_by: admin }).select("id").single()).data!;
   const sheet = (await db.from("tracker_sheets").insert({ tracker_id: tracker.id, name: "Deliverables", position: 0, columns, rows, frozen_columns: 0, item_id: task.id, asset_mapping: mapping }).select("id").single()).data!;
-  const sheetUrl = `/workspace/rmit/trackers/${tracker.id}?sheet=${sheet.id}`;
+  const sheetUrl = `/workspace/rmit/spreadsheets/${tracker.id}?sheet=${sheet.id}`;
   const readSheet = async () => (await db.from("tracker_sheets").select("rows").eq("id", sheet.id).single()).data!.rows as Array<{ id: string; cells: Record<string, unknown>; spans?: Record<string, { col: string; row?: string }> }>;
   const lines = async () => (await db.from("item_assets").select("name, quantity, notes").eq("item_id", task.id)).data ?? [];
 

@@ -102,14 +102,14 @@ export function TrackerPage() {
         kind="tracker"
         refId={params.trackerId}
         icon={FileSpreadsheet}
-        missing={{ title: "Tracker not found", description: "It may have been deleted." }}
-        back={{ href: routes.trackers(ws.slug), label: "Back to trackers" }}
+        missing={{ title: "Spreadsheet not found", description: "It may have been deleted." }}
+        back={{ href: routes.trackers(ws.slug), label: "Back to spreadsheets" }}
       />
     );
   }
   // Read anyway (the local store, or an admin viewing as someone) but closed to this person.
   if (!canSeeTeamId(ws.permissions, tracker.data.teamId)) {
-    return <NoAccessState kind="tracker" back={{ href: routes.trackers(ws.slug), label: "Back to trackers" }} />;
+    return <NoAccessState kind="tracker" back={{ href: routes.trackers(ws.slug), label: "Back to spreadsheets" }} />;
   }
   const t = tracker.data;
   const team = ws.teamById(t.teamId);
@@ -128,9 +128,9 @@ export function TrackerPage() {
       <div className="flex h-full min-h-0 flex-col" data-testid="tracker-page">
         <header className="border-b px-6 pt-4 pb-3 max-md:px-4">
           <div className="flex items-start gap-3.5 max-md:flex-wrap">
-            <SimpleTooltip label="Back to trackers">
+            <SimpleTooltip label="Back to spreadsheets">
               <Button variant="ghost" size="icon-sm" asChild className="mt-0.5 text-muted-foreground">
-                <Link href={routes.trackers(ws.slug)} aria-label="Back to trackers">
+                <Link href={routes.trackers(ws.slug)} aria-label="Back to spreadsheets">
                   <ArrowLeft />
                 </Link>
               </Button>
@@ -146,7 +146,7 @@ export function TrackerPage() {
                   onEditingChange={setRenaming}
                   onSubmit={(name) => mutations.update.mutate({ trackerId: t.id, patch: { name } })}
                   disabled={!canEdit}
-                  ariaLabel="Tracker name"
+                  ariaLabel="Spreadsheet name"
                   className={cn("rounded px-1 -mx-1", canEdit && "hover:bg-accent")}
                   inputClassName="h-8 w-96 max-w-full text-xl font-semibold"
                 />
@@ -167,7 +167,7 @@ export function TrackerPage() {
                   onSubmit={(description) => mutations.update.mutate({ trackerId: t.id, patch: { description } })}
                   disabled={!canEdit}
                   placeholder="Add a description"
-                  ariaLabel="Tracker description"
+                  ariaLabel="Spreadsheet description"
                   className={cn("min-w-0 rounded px-1 -mx-1", canEdit && "hover:bg-accent", !t.description && "italic text-muted-foreground/70")}
                   inputClassName="h-7 w-[480px] max-w-full"
                 >
@@ -223,13 +223,13 @@ export function TrackerPage() {
               {canEdit && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon-sm" aria-label="Tracker options">
+                    <Button variant="ghost" size="icon-sm" aria-label="Spreadsheet options">
                       <MoreHorizontal />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-56" onCloseAutoFocus={(e) => e.preventDefault()}>
                     <DropdownMenuItem onSelect={() => setRenaming(true)}>
-                      <Pencil /> Rename tracker
+                      <Pencil /> Rename spreadsheet
                     </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => setEditingDescription(true)}>
                       <Pencil /> Edit description
@@ -256,11 +256,11 @@ export function TrackerPage() {
                         })
                       }
                     >
-                      <CopyPlus /> Duplicate tracker
+                      <CopyPlus /> Duplicate spreadsheet
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem variant="destructive" onSelect={() => setDeleteOpen(true)}>
-                      <Trash2 /> Delete tracker
+                      <Trash2 /> Delete spreadsheet
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>

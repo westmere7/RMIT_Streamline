@@ -162,7 +162,7 @@ export function CommandPalette() {
               <Inbox /> Inbox
             </CommandItem>
             <CommandItem onSelect={() => go(routes.trackers(ws.slug))}>
-              <FileSpreadsheet /> Trackers
+              <FileSpreadsheet /> Spreadsheets
             </CommandItem>
             <CommandItem onSelect={() => go(routes.docs(ws.slug))}>
               <FileText /> Docs

@@ -65,14 +65,14 @@ export function UseTrackerSheetButton({ item, disabled, onLinked }: { item: Item
   if (linked.isLoading || linked.data) return null;
   return (
     <>
-      <SimpleTooltip label="Keep this task's assets in a tracker sheet">
+      <SimpleTooltip label="Keep this task's assets in a spreadsheet">
         <Button
           type="button"
           variant="outline"
           className="h-auto shrink-0 self-stretch rounded-xl px-2.5 shadow-xs"
           onClick={() => setPicking(true)}
           disabled={disabled}
-          aria-label="Use a tracker sheet"
+          aria-label="Use a spreadsheet"
           data-testid="use-tracker-sheet"
         >
           <FileSpreadsheet />
@@ -147,7 +147,7 @@ function MoveIntoSheetDialog({ item, sheet, lines, onClose }: { item: Item; shee
         <DialogHeader>
           <DialogTitle>Move assets into the sheet</DialogTitle>
           <DialogDescription>
-            The ones you tick become rows of {tracker.data?.name ?? "the tracker"} › {sheet.name}, edited there.
+            The ones you tick become rows of {tracker.data?.name ?? "the spreadsheet"} › {sheet.name}, edited there.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-1.5">
@@ -264,7 +264,7 @@ function SheetSection({ item, sheet, lines, canEdit, onSettings }: { item: Item;
         </Button>
         <FileSpreadsheet className="size-4 shrink-0 text-emerald-700 dark:text-emerald-400" aria-hidden />
         <span className="shrink-0 rounded bg-emerald-600/15 px-1.5 py-px text-2xs font-semibold text-emerald-800 uppercase dark:bg-emerald-400/15 dark:text-emerald-300">Sheet</span>
-        <span className="min-w-0 truncate font-medium">{sheet ? `${tracker.data?.name ?? "Tracker"} › ${sheet.name}` : "From a linked task's tracker sheet"}</span>
+        <span className="min-w-0 truncate font-medium">{sheet ? `${tracker.data?.name ?? "Spreadsheet"} › ${sheet.name}` : "From a linked task's spreadsheet"}</span>
         <span className="text-muted-foreground tabular">
           · {done}/{lines.length} done · {units} {units === 1 ? "unit" : "units"}
         </span>
@@ -593,7 +593,7 @@ function PickSheetDialog({ item, open, onOpenChange, onPick, onLinked }: { item:
           ws.currentUser.id,
         ),
       `“${name}” now holds this task's assets`,
-      "Could not make the tracker",
+      "Could not make the spreadsheet",
     );
   };
   // A sheet laid out for assets, added to a tracker that is already there.
@@ -612,7 +612,7 @@ function PickSheetDialog({ item, open, onOpenChange, onPick, onLinked }: { item:
           setNewSheet(null);
           setNewName(item.name.trim() || "Assets");
         }} className="self-start" data-testid="pick-sheet-new-tracker">
-        <Plus /> New tracker for this task
+        <Plus /> New spreadsheet for this task
       </Button>
     ) : (
       <form
@@ -624,7 +624,7 @@ function PickSheetDialog({ item, open, onOpenChange, onPick, onLinked }: { item:
         data-testid="pick-sheet-new-tracker-form"
       >
         <div className="flex w-full items-center gap-2">
-          <Input value={newName} onChange={(e) => setNewName(e.target.value)} aria-label="New tracker name" placeholder="Tracker name" maxLength={120} autoFocus className="h-8 min-w-0 flex-1" data-testid="pick-sheet-new-tracker-name" />
+          <Input value={newName} onChange={(e) => setNewName(e.target.value)} aria-label="New spreadsheet name" placeholder="Spreadsheet name" maxLength={120} autoFocus className="h-8 min-w-0 flex-1" data-testid="pick-sheet-new-tracker-name" />
           <Button type="button" variant="ghost" size="sm" onClick={() => setNewName(null)} disabled={creating}>
             Cancel
           </Button>
@@ -653,7 +653,7 @@ function PickSheetDialog({ item, open, onOpenChange, onPick, onLinked }: { item:
   // A tracker with no free sheet still shows while a new sheet can be made in it.
   const offered = (data.data?.trackers ?? []).filter(({ sheets }) => sheets.length > 0 || canMake);
   const free = offered.filter(({ tracker }) => !narrowed || tracker.teamId === teamId);
-  const emptyText = narrowed && offered.length > 0 ? `No free sheets in ${teamName ?? "this team"}'s trackers.` : data.data?.any ? "Every sheet already holds a task's assets." : "No trackers in this workspace yet.";
+  const emptyText = narrowed && offered.length > 0 ? `No free sheets in ${teamName ?? "this team"}'s spreadsheets.` : data.data?.any ? "Every sheet already holds a task's assets." : "No spreadsheets in this workspace yet.";
   return (
     <Dialog
       open={open}
@@ -667,15 +667,15 @@ function PickSheetDialog({ item, open, onOpenChange, onPick, onLinked }: { item:
     >
       <DialogContent size="md" data-testid="pick-sheet-dialog">
         <DialogHeader>
-          <DialogTitle>Use a tracker sheet</DialogTitle>
+          <DialogTitle>Use a spreadsheet</DialogTitle>
           <DialogDescription>The sheet&rsquo;s rows become this task&rsquo;s assets. A sheet holds one task&rsquo;s assets at a time.</DialogDescription>
         </DialogHeader>
         {teamId && (
           <label className="flex items-center justify-between gap-3 text-[13px]" data-testid="pick-sheet-team-only">
             <span>
-              Team trackers only{teamName && <span className="text-muted-foreground"> · {teamName}</span>}
+              Team spreadsheets only{teamName && <span className="text-muted-foreground"> · {teamName}</span>}
             </span>
-            <Switch checked={teamOnly} onCheckedChange={setTeamOnly} aria-label="Team trackers only" data-testid="pick-sheet-team-only-switch" />
+            <Switch checked={teamOnly} onCheckedChange={setTeamOnly} aria-label="Team spreadsheets only" data-testid="pick-sheet-team-only-switch" />
           </label>
         )}
         {data.isLoading ? (

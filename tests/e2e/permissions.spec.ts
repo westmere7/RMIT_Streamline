@@ -76,8 +76,8 @@ test.describe("permissions", () => {
     await page.goto("/workspace/rmit");
     // The whole "Add new" affordance is gone for a guest.
     await expect(page.getByTestId("sidebar-add-new")).toHaveCount(0);
-    await page.goto("/workspace/rmit/trackers");
-    await expect(page.getByRole("button", { name: /new tracker/i })).toHaveCount(0);
+    await page.goto("/workspace/rmit/spreadsheets");
+    await expect(page.getByRole("button", { name: /new spreadsheet/i })).toHaveCount(0);
   });
 
   test("a guest cannot open a workspace-visible board they are not a member of", async ({ page }) => {

@@ -14,7 +14,7 @@ import { clickRowButton, row } from "./helpers";
 const PROVIDER = process.env.E2E_PROVIDER ?? "local";
 const BOARD = "/workspace/rmit/boards/rmitinerary-2026";
 const TASK = "RMITinerary Pragmatist";
-const TRACKER = "/workspace/rmit/trackers/0000000d-0000-4000-8000-000000000001";
+const TRACKER = "/workspace/rmit/spreadsheets/0000000d-0000-4000-8000-000000000001";
 const RUN = Date.now().toString(36);
 
 test.skip(PROVIDER !== "supabase", "Supabase run; set E2E_PROVIDER=supabase against a disposable project");

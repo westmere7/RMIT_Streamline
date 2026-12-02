@@ -536,7 +536,7 @@ function LaneColumn({ lane, itemIds, laneBy, detail, width, canEdit, tint, sorta
   };
   const items = itemIds.map((id) => model.itemById.get(id)).filter((i): i is Item => !!i);
   const narrow = width === "narrow";
-  const shell = cn("shrink-0 rounded-xl border border-border/70 bg-surface/80 transition-[border-color,box-shadow] dark:border-white/[0.06] dark:bg-card", isDragging && "relative z-10 shadow-xl");
+  const shell = cn("shrink-0 rounded-xl border border-border/70 bg-surface-strong/55 transition-[border-color,box-shadow] dark:border-white/[0.06] dark:bg-card", isDragging && "relative z-10 shadow-xl");
 
   if (collapsed) {
     return (
@@ -650,7 +650,7 @@ function LaneHead({ lane, width, canEdit, tint, sortable, collapsed, overdue, on
   const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: LANE_SORT + lane.id, disabled: !sortable || renaming });
   const colors = lane.color ? colorClasses(lane.color) : null;
   const style: React.CSSProperties = { ...(tint && colors ? tintStyle(tint, colors.hex) : {}), transform: CSS.Translate.toString(transform), transition };
-  const shell = cn("shrink-0 rounded-xl border border-border/70 bg-surface/80 dark:border-white/[0.06] dark:bg-card", isDragging && "relative z-10 shadow-xl");
+  const shell = cn("shrink-0 rounded-xl border border-border/70 bg-surface-strong/55 dark:border-white/[0.06] dark:bg-card", isDragging && "relative z-10 shadow-xl");
   if (collapsed) {
     return (
       <div ref={setNodeRef} style={style} className={cn(shell, "flex w-10")} data-testid={`lane-${lane.name}`}>
@@ -695,7 +695,7 @@ function SwimCell({ id, lane, row, itemIds, laneBy, detail, width, canEdit, tint
   // What a card added here starts with: the lane's value and the row's, in the
   // group whichever of the two is a group says.
   const initial = lane.initial && row.initial ? { groupId: laneBy === "group" ? lane.initial.groupId : row.initial.groupId, values: [...lane.initial.values, ...row.initial.values] } : null;
-  const shell = "shrink-0 rounded-xl border border-border/70 bg-surface/80 transition-[border-color,box-shadow] dark:border-white/[0.06] dark:bg-card";
+  const shell = "shrink-0 rounded-xl border border-border/70 bg-surface-strong/55 transition-[border-color,box-shadow] dark:border-white/[0.06] dark:bg-card";
   if (collapsed) {
     return (
       <div ref={setNodeRef} style={style} data-drop-target={target || undefined} className={cn(shell, "flex w-10 justify-center py-2")} title={`${lane.name} · ${row.name}`}>
@@ -830,11 +830,11 @@ function CardBody({ item, laneBy, detail, narrow, draggable, overlay }: CardProp
           onClick={overlay ? undefined : open}
           onKeyDown={overlay ? undefined : (e) => e.key === "Enter" && open()}
           className={cn(
-            // A card stands off its lane mostly by its fill (a step lighter in
-            // the dark themes, where the lane sits on --card and the card on
-            // --surface), with only a faint edge: the lane is already a box, and
-            // a firm outline on every card inside it reads as clutter.
-            "group/card relative cursor-pointer overflow-hidden rounded-lg border border-border/40 bg-card transition-colors hover:bg-accent/60 dark:border-white/[0.04] dark:bg-surface dark:hover:bg-surface-strong",
+            // A card stands off its lane by its fill (white on a shaded lane in
+            // the light theme; a step lighter in the dark ones, where the lane
+            // sits on --card and the card on --surface), a clear but quiet
+            // edge, and a soft shadow that lifts it a little more on hover.
+            "group/card relative cursor-pointer overflow-hidden rounded-lg border border-border/90 bg-card shadow-[0_1px_2px_rgb(20_24_60/0.06),0_1px_1px_rgb(20_24_60/0.03)] transition-[background-color,box-shadow] hover:bg-accent/40 hover:shadow-[0_2px_8px_-2px_rgb(20_24_60/0.14)] dark:border-white/[0.07] dark:bg-surface dark:shadow-[0_1px_2px_rgb(0_0_0/0.4)] dark:hover:bg-surface-strong",
             moving && "row-moving pointer-events-none",
             compact || narrow ? "px-2.5 py-2" : "p-3",
             overlay && "rotate-1 shadow-xl",

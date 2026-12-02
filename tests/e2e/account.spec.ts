@@ -30,7 +30,7 @@ test.describe("signing in and out", () => {
 
   test("protected routes redirect when signed out", async ({ page }) => {
     await resetLocalData(page);
-    for (const path of ["/workspace/rmit", "/workspace/rmit/my-work", "/workspace/rmit/inbox", "/workspace/rmit/members", "/workspace/rmit/settings", "/workspace/rmit/trackers"]) {
+    for (const path of ["/workspace/rmit", "/workspace/rmit/my-work", "/workspace/rmit/inbox", "/workspace/rmit/members", "/workspace/rmit/settings", "/workspace/rmit/spreadsheets"]) {
       await page.goto(path);
       await expect(page, `expected ${path} to redirect to login`).toHaveURL(/\/login$/, { timeout: 10000 });
     }

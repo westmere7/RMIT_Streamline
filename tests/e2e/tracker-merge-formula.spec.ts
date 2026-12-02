@@ -6,7 +6,7 @@ import { resetLocalData, signInAs } from "./helpers";
  * grid itself, and a merge on a sheet holding a task's assets read back from
  * the task's Assets tab.
  */
-const TRACKER = "/workspace/rmit/trackers/0000000d-0000-4000-8000-000000000001";
+const TRACKER = "/workspace/rmit/spreadsheets/0000000d-0000-4000-8000-000000000001";
 const cell = (page: Page, row: number, col: number) => page.locator(`tbody tr[data-r="${row}"] td[data-c="${col}"]`);
 const editor = (page: Page) => page.getByTestId("cell-editor");
 const letter = (col: number) => String.fromCharCode(65 + col);

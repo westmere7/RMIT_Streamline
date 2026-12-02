@@ -31,7 +31,7 @@ export class LocalTrackerRepository implements TrackerRepository {
   async update(id: string, patch: Partial<Omit<Tracker, "id" | "workspaceId" | "createdAt">>): Promise<Tracker> {
     const db = await this.conn.getDb();
     const existing = await db.get("trackers", id);
-    if (!existing) throw new NotFoundError("Tracker", id);
+    if (!existing) throw new NotFoundError("Spreadsheet", id);
     const updated: Tracker = { ...existing, ...patch, id, updatedAt: nowIso() };
     await db.put("trackers", updated);
     return updated;
@@ -95,7 +95,7 @@ export class LocalTrackerRepository implements TrackerRepository {
   async updateSheet(id: string, patch: Partial<Omit<TrackerSheet, "id" | "trackerId" | "createdAt">>): Promise<TrackerSheet> {
     const db = await this.conn.getDb();
     const existing = await db.get("trackerSheets", id);
-    if (!existing) throw new NotFoundError("TrackerSheet", id);
+    if (!existing) throw new NotFoundError("Sheet", id);
     const now = nowIso();
     const updated: TrackerSheet = { ...existing, ...patch, id, updatedAt: laterThan(existing.updatedAt) };
     await db.put("trackerSheets", updated);

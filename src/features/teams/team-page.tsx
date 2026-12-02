@@ -146,15 +146,15 @@ export function TeamPage() {
                 action={
                   canEditTrackers(ws.permissions) && (
                     <Button variant="ghost" size="sm" onClick={() => setCreateTrackerOpen(true)} data-testid="team-new-tracker">
-                      <Plus /> New tracker
+                      <Plus /> New spreadsheet
                     </Button>
                   )
                 }
               >
-                Trackers
+                Spreadsheets
               </SectionHeading>
               {teamTrackers.length === 0 ? (
-                <EmptyLine testId="team-trackers-empty">No trackers yet</EmptyLine>
+                <EmptyLine testId="team-trackers-empty">No spreadsheets yet</EmptyLine>
               ) : (
                 <ul className="divide-y divide-border/60 rounded-xl border border-border/70 bg-card shadow-xs">
                   {teamTrackers.map((tracker) => (
@@ -165,7 +165,7 @@ export function TeamPage() {
                           <span className="block truncate font-medium">{tracker.name}</span>
                           {tracker.description && <span className="block truncate text-2xs text-muted-foreground">{tracker.description}</span>}
                         </span>
-                        <Badge variant="muted">tracker</Badge>
+                        <Badge variant="muted">spreadsheet</Badge>
                       </Link>
                     </li>
                   ))}

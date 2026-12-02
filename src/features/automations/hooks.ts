@@ -46,7 +46,12 @@ export function useAutomationsInUse(boardId: EntityId): boolean {
     queryFn: () => services.automations.listByBoard(boardId),
     staleTime: 60_000,
   });
-  return (rules.data ?? []).some((rule) => rule.enabled);
+  return runsByItself(rules.data ?? []);
+}
+
+/** Whether any of these rules runs by itself: switched on and not a quick run, which only runs when somebody fires it. */
+export function runsByItself(rules: ReadonlyArray<Pick<AutomationRule, "enabled" | "trigger">>): boolean {
+  return rules.some((rule) => rule.enabled && rule.trigger.kind !== "manual");
 }
 
 /** What the rules did, newest first. Read on demand: the log is a second screen, not the first. */

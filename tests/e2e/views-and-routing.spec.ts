@@ -95,7 +95,7 @@ test.describe("views, routing and error states", () => {
       "/workspace/rmit/messages",
       "/workspace/rmit/members",
       "/workspace/rmit/settings",
-      "/workspace/rmit/trackers",
+      "/workspace/rmit/spreadsheets",
       "/workspace/rmit/boards/rmitinerary-2026",
       "/workspace/rmit/people/00000001-0000-4000-8000-000000000001",
     ];
@@ -126,12 +126,19 @@ test.describe("views, routing and error states", () => {
     await expect(page.getByRole("heading", { name: "My Work" })).toBeVisible();
   });
 
+  test("old /trackers addresses redirect to /spreadsheets, keeping the query", async ({ page }) => {
+    await page.goto("/workspace/rmit/trackers");
+    await expect(page).toHaveURL(/\/workspace\/rmit\/spreadsheets$/, { timeout: 20000 });
+    await page.goto("/workspace/rmit/trackers/0000000d-0000-4000-8000-000000000001?sheet=abc&x=1");
+    await expect(page).toHaveURL(/\/workspace\/rmit\/spreadsheets\/0000000d-0000-4000-8000-000000000001\?sheet=abc&x=1$/, { timeout: 20000 });
+  });
+
   test("invalid ids show a state, never a blank screen", async ({ page }) => {
     const cases: Array<[string, RegExp]> = [
       ["/workspace/rmit/boards/nope", /board not found/i],
       ["/workspace/rmit/teams/00000000-0000-4000-8000-000000000000", /team not found/i],
       ["/workspace/rmit/people/00000000-0000-4000-8000-000000000000", /person not found/i],
-      ["/workspace/rmit/trackers/00000000-0000-4000-8000-000000000000", /not found/i],
+      ["/workspace/rmit/spreadsheets/00000000-0000-4000-8000-000000000000", /not found/i],
     ];
     for (const [route, message] of cases) {
       await page.goto(route);

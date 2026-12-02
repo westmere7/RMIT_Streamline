@@ -140,7 +140,7 @@ function AccessSection({ team }: { team: Team }) {
         idPrefix="team-access"
         onChange={(next) => update.mutate({ boardVisibility: next.see === "TEAM" ? "TEAM" : "WORKSPACE", boardEdit: next.edit })}
       />
-      {see === "TEAM" && <p className="text-2xs text-muted-foreground">Hidden from everyone else, with its trackers and docs.</p>}
+      {see === "TEAM" && <p className="text-2xs text-muted-foreground">Hidden from everyone else, with its spreadsheets and docs.</p>}
       {!allowed && <p className="text-2xs text-muted-foreground">Set by workspace admins.</p>}
       <AccessGrid see={see} edit={edit} teamName={team.name} />
     </div>

@@ -74,8 +74,8 @@ function CreateTrackerForm({ defaultTeamId, onClose }: { defaultTeamId?: string 
   return (
     <form onSubmit={(e) => void submit(e)} className="space-y-4">
       <DialogHeader>
-        <DialogTitle>New tracker</DialogTitle>
-        <DialogDescription>A spreadsheet that lives in the team — start from the campaign asset layout, a blank grid, or an existing workbook.</DialogDescription>
+        <DialogTitle>New spreadsheet</DialogTitle>
+        <DialogDescription>Kept in the team. Start from the campaign asset layout, a blank grid, or an existing workbook.</DialogDescription>
       </DialogHeader>
       <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_200px]">
         <div className="space-y-1.5">
@@ -153,7 +153,7 @@ function CreateTrackerForm({ defaultTeamId, onClose }: { defaultTeamId?: string 
           Cancel
         </Button>
         <Button type="submit" disabled={busy || !teamId || (!name.trim() && !file) || (layout === "import" && !file)} data-testid="create-tracker-submit">
-          {busy ? "Creating…" : "Create tracker"}
+          {busy ? "Creating…" : "Create spreadsheet"}
         </Button>
       </DialogFooter>
     </form>

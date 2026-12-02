@@ -313,7 +313,7 @@ describe("a linked sheet keeps the task's assets", () => {
     const again = (await services.trackers.getSheet(sheet.id))!.rows.find((r) => r.id === "r1")!;
     expect([again.cells["c-format"], again.cells["c-link"]]).toEqual(["A3", "https://x.test/b"]);
     expect((await sheetLines())[0]!.notes).toBe("Format: A3");
-    await expect(services.assets.remove(line!.id, itemId, line!.boardId, SEED_USER_IDS.jun)).rejects.toThrow(/tracker sheet/);
+    await expect(services.assets.remove(line!.id, itemId, line!.boardId, SEED_USER_IDS.jun)).rejects.toThrow(/comes from a spreadsheet/);
   });
 
   it("makes a column for a part the sheet has none for, named so it does not clash", async () => {

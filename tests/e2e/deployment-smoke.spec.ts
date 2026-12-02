@@ -194,7 +194,7 @@ test.describe("deployed build", () => {
       ["/workspace/rmit/inbox", /Inbox/],
       ["/workspace/rmit/members", /Members/],
       ["/workspace/rmit/messages", /Messages/],
-      ["/workspace/rmit/trackers", /Trackers/],
+      ["/workspace/rmit/spreadsheets", /Spreadsheets/],
       ["/workspace/rmit/settings", /Settings|Workspace/],
     ] as const) {
       await page.goto(route);

@@ -43,7 +43,7 @@ export const TAG_KIND_LABELS: Record<TagKind, { one: string; many: string }> = {
   task: { one: "Task", many: "Tasks" },
   board: { one: "Board", many: "Boards" },
   team: { one: "Team", many: "Teams" },
-  tracker: { one: "Tracker", many: "Trackers" },
+  tracker: { one: "Spreadsheet", many: "Spreadsheets" },
   sheet: { one: "Sheet", many: "Sheets" },
 };
 

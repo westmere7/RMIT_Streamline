@@ -55,8 +55,8 @@ export function DeleteTrackerDialog({ tracker, onOpenChange, onDeleted }: { trac
         onOpenChange(open);
       }}
       title={`Delete “${tracker?.name ?? ""}”?`}
-      description="This permanently deletes the tracker and every sheet in it. Export it first if you want a copy."
-      confirmLabel="Delete tracker"
+      description="This permanently deletes the spreadsheet and every sheet in it. Export it first if you want a copy."
+      confirmLabel="Delete spreadsheet"
       destructive
       confirmDisabled={sheets.isLoading}
       onConfirm={async () => {

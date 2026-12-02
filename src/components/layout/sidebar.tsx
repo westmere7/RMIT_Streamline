@@ -158,7 +158,7 @@ function SidebarBody({ variant, onNavigate }: { variant?: "drawer"; onNavigate?:
   React.useEffect(() => {
     if (favouriteOpen !== null && favouriteOpen !== activeBoardSlug) setFavouriteOpen(null);
   }, [favouriteOpen, activeBoardSlug, setFavouriteOpen]);
-  const activeTrackerId = pathname.includes("/trackers/") ? pathname.split("/trackers/")[1]?.split("/")[0] : null;
+  const activeTrackerId = pathname.includes("/spreadsheets/") ? pathname.split("/spreadsheets/")[1]?.split("/")[0] : null;
   const activeDocId = pathname.includes("/docs/") ? pathname.split("/docs/")[1]?.split("/")[0] : null;
   const trackersForTeam = trackersForTeamOf;
   const activeTeamId = pathname.includes("/teams/") ? pathname.split("/teams/")[1]?.split("/")[0] : null;
@@ -171,6 +171,7 @@ function SidebarBody({ variant, onNavigate }: { variant?: "drawer"; onNavigate?:
 
   const portalActive = isActivePath(routes.book(ws.slug));
 
+  const canAddNew = canCreateTeam(ws.permissions) || canCreateBoard(ws.permissions) || canEditTrackers(ws.permissions) || canEditDocs(ws.permissions);
   return (
     <>
     {/* The sidebar rounds its corners and clips to them, so the edge you grab
@@ -280,6 +281,8 @@ function SidebarBody({ variant, onNavigate }: { variant?: "drawer"; onNavigate?:
           </li>
           )}
         </ul>
+        {/* A hairline under the main menu: the workspace's own pages above, its teams and boards below. */}
+        <div aria-hidden className={cn("my-2 h-px bg-sidebar-border/80", collapsed ? "mx-2" : "mx-2.5")} data-testid="sidebar-main-rule" />
 
         {adminTeam && (adminBoards.length > 0 || adminTrackers.length > 0 || adminDocs.length > 0) && (
           <AdminNode
@@ -321,7 +324,24 @@ function SidebarBody({ variant, onNavigate }: { variant?: "drawer"; onNavigate?:
         </Section>
 
         <div className="mt-3">
-          {!collapsed && <p className="label-quiet px-2.5 pt-2 pb-1">Teams</p>}
+          {!collapsed && (
+            // The same Add new menu as at the foot of the list, a + on the heading while it is hovered.
+            <div className="group/teams flex items-center justify-between pt-2 pr-1 pb-1 pl-2.5">
+              <p className="label-quiet">Teams</p>
+              {canAddNew && (
+                <AddNewMenu sidebar={sidebar}>
+                  <button
+                    type="button"
+                    aria-label="Add new"
+                    className="flex size-6 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity group-hover/teams:opacity-100 hover:bg-sidebar-accent hover:text-foreground focus-visible:opacity-100 data-[state=open]:opacity-100"
+                    data-testid="sidebar-teams-add"
+                  >
+                    <Plus className="size-3.5" />
+                  </button>
+                </AddNewMenu>
+              )}
+            </div>
+          )}
           <ul className={collapsed ? "space-y-1" : "space-y-1.5"}>
             {teams.map((team) => (
               <TeamNode
@@ -351,44 +371,14 @@ function SidebarBody({ variant, onNavigate }: { variant?: "drawer"; onNavigate?:
               </ul>
             </div>
           )}
-          {!collapsed && (canCreateTeam(ws.permissions) || canCreateBoard(ws.permissions) || canEditTrackers(ws.permissions) || canEditDocs(ws.permissions)) && (
+          {!collapsed && canAddNew && (
             <div className="mt-2">
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button type="button" className={subtleButtonClasses} data-testid="sidebar-add-new">
-                    <Plus className="size-3.5" /> Add new
-                    <ChevronRight className="ml-auto size-3.5" />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" side="right" className="w-44">
-                  {canCreateTeam(ws.permissions) && (
-                    <DropdownMenuItem onSelect={() => sidebar.newTeam()} data-testid="sidebar-add-team">
-                      <Users /> Team
-                    </DropdownMenuItem>
-                  )}
-                  {canCreateBoard(ws.permissions) && (
-                    <DropdownMenuItem onSelect={() => sidebar.newBoard()} data-testid="sidebar-add-board">
-                      <SquareKanban /> Board
-                    </DropdownMenuItem>
-                  )}
-                  {canEditTrackers(ws.permissions) && (
-                    <DropdownMenuItem
-                      onSelect={() => sidebar.newTrackerInTeam(null)}
-                      data-testid="sidebar-add-tracker"
-                    >
-                      <FileSpreadsheet /> Tracker
-                    </DropdownMenuItem>
-                  )}
-                  {canEditDocs(ws.permissions) && (
-                    <DropdownMenuItem
-                      onSelect={() => sidebar.newDocInTeam(null)}
-                      data-testid="sidebar-add-doc"
-                    >
-                      <FileText /> Doc
-                    </DropdownMenuItem>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <AddNewMenu sidebar={sidebar}>
+                <button type="button" className={subtleButtonClasses} data-testid="sidebar-add-new">
+                  <Plus className="size-3.5" /> Add new
+                  <ChevronRight className="ml-auto size-3.5" />
+                </button>
+              </AddNewMenu>
             </div>
           )}
         </div>
@@ -597,7 +587,7 @@ export function useTeamMenuActions(team: Team, extra: MenuAction[] = []): MenuAc
             icon: <Plus />,
             items: [
               ...(canCreateBoard(ws.permissions) ? [{ type: "item", label: "Board", icon: <SquareKanban />, onSelect: () => sidebar.newBoardInTeam(team.id) } satisfies MenuAction] : []),
-              ...(canEditTrackers(ws.permissions) ? [{ type: "item", label: "Tracker", icon: <FileSpreadsheet />, onSelect: () => sidebar.newTrackerInTeam(team.id) } satisfies MenuAction] : []),
+              ...(canEditTrackers(ws.permissions) ? [{ type: "item", label: "Spreadsheet", icon: <FileSpreadsheet />, onSelect: () => sidebar.newTrackerInTeam(team.id) } satisfies MenuAction] : []),
               ...(canEditDocs(ws.permissions) ? [{ type: "item", label: "Doc", icon: <FileText />, onSelect: () => sidebar.newDocInTeam(team.id) } satisfies MenuAction] : []),
             ],
           } satisfies MenuAction,
@@ -1052,13 +1042,13 @@ function TeamNode({
 }
 
 /**
- * The Admin team, set apart.
+ * The Admin team, above the teams.
  *
  * The app made it, it holds the intake (Task Allocation) and anything else only
- * admins should see, and it is not a team the work is divided between. Listed
- * with the rest it read as one more of them; here it is a panel of its own,
- * tinted in the team's own colour and wearing its own icon, with its boards
- * always open, since there are only ever a few and they are the ones an admin
+ * admins should see, and it is not a team the work is divided between, so it
+ * sits above the Teams list, under the main menu. It is drawn as a team is, so
+ * the two line up, with its icon on a solid tile and an outlined "Admins" tag
+ * to set it apart; it starts open, since its few boards are the ones an admin
  * checks first.
  */
 function AdminNode({
@@ -1091,6 +1081,9 @@ function AdminNode({
   // still tints the header's hover and active states, through --team.
   const panelStyle = { "--team": colors.hex } as React.CSSProperties;
   const shown = useTeamSidebarItems(team.id, trackers, docs, activeTrackerId, activeDocId);
+  // The teams' remembered list of unfolded ids, read the other way round here: Admin starts open, and listed means folded.
+  const foldedIds = useUiStore((s) => s.expandedTeamIds);
+  const toggleFolded = useUiStore((s) => s.toggleTeam);
   const quick = useTeamQuickActions(team);
   const actions: MenuAction[] = [
     { type: "item", label: "Open team", icon: <Users />, onSelect: () => router.push(routes.team(ws.slug, team.id)) },
@@ -1103,7 +1096,7 @@ function AdminNode({
             icon: <Plus />,
             items: [
               ...(canCreateBoard(ws.permissions) ? [{ type: "item", label: "Board", icon: <SquareKanban />, onSelect: () => sidebar.newBoardInTeam(team.id) } satisfies MenuAction] : []),
-              ...(canEditTrackers(ws.permissions) ? [{ type: "item", label: "Tracker", icon: <FileSpreadsheet />, onSelect: () => sidebar.newTrackerInTeam(team.id) } satisfies MenuAction] : []),
+              ...(canEditTrackers(ws.permissions) ? [{ type: "item", label: "Spreadsheet", icon: <FileSpreadsheet />, onSelect: () => sidebar.newTrackerInTeam(team.id) } satisfies MenuAction] : []),
               ...(canEditDocs(ws.permissions) ? [{ type: "item", label: "Doc", icon: <FileText />, onSelect: () => sidebar.newDocInTeam(team.id) } satisfies MenuAction] : []),
             ],
           } satisfies MenuAction,
@@ -1117,7 +1110,7 @@ function AdminNode({
 
   if (collapsed) {
     return (
-      <div className="mt-3 space-y-0.5" style={panelStyle} data-testid="sidebar-admin">
+      <div className="space-y-0.5" style={panelStyle} data-testid="sidebar-admin">
         <SimpleTooltip label={team.name} side="right">
           <Link href={routes.team(ws.slug, team.id)} aria-label={team.name} aria-current={activeTeam ? "page" : undefined} className={cn(navItemClasses(activeTeam), "justify-center px-0")}>
             <span className={cn("flex size-6 items-center justify-center rounded-md", colors.solid)}>
@@ -1134,35 +1127,54 @@ function AdminNode({
     );
   }
 
+  // Drawn as a team is (row, chevron, its list on the same indented line) so it
+  // lines up with the teams below; an outlined "Admins" tag says who it is for.
+  // Open unless folded: its few boards are the ones an admin checks first.
+  const expanded = !foldedIds.includes(team.id);
   return (
-    <section className="mt-3" style={panelStyle} aria-label={team.name} data-testid="sidebar-admin">
+    <section style={panelStyle} aria-label={team.name} data-testid="sidebar-admin">
       <RowMenu label={`Options for ${team.name}`} actions={actions}>
-        <Link
-          href={routes.team(ws.slug, team.id)}
-          aria-current={activeTeam ? "page" : undefined}
-          className={cn(
-            "flex h-9 items-center gap-2.5 rounded-lg pr-8 pl-2.5 text-[13px] font-semibold transition-colors",
-            activeTeam ? "bg-[color-mix(in_oklab,var(--team)_16%,transparent)]" : "hover:bg-[color-mix(in_oklab,var(--team)_14%,transparent)]",
-          )}
-        >
-          <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-md shadow-xs", colors.solid)}>
-            <DynamicIcon name={team.icon} className="size-3.5" />
+        <div className={cn("flex h-9 items-center rounded-xl pr-1 pl-2.5 transition-colors", activeTeam ? "bg-sidebar-accent" : "hover:bg-sidebar-accent/70")}>
+          <Link href={routes.team(ws.slug, team.id)} aria-current={activeTeam ? "page" : undefined} className="flex min-w-0 items-center gap-2.5 text-[13px] font-semibold">
+            <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-[7px]", colors.solid)}>
+              <DynamicIcon name={team.icon} className="size-3.5" />
+            </span>
+            <span className="truncate">{team.name}</span>
+          </Link>
+          <button
+            type="button"
+            onClick={() => toggleFolded(team.id)}
+            aria-expanded={expanded}
+            aria-label={`${expanded ? "Collapse" : "Expand"} ${team.name}`}
+            className="ml-0.5 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
+            data-testid="sidebar-admin-toggle"
+          >
+            {expanded ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+          </button>
+          <span className="flex-1" />
+          {/* The "…" takes its place on hover. */}
+          <span
+            className={cn("shrink-0 rounded-full border px-1.5 text-[10px] leading-4 font-semibold transition-opacity group-hover/menu:opacity-0", colors.text)}
+            style={{ borderColor: `color-mix(in oklab, ${colors.hex} 45%, transparent)` }}
+            data-testid="sidebar-admin-tag"
+          >
+            Admins
           </span>
-          <span className="truncate">{team.name}</span>
-          <span className={cn("ml-auto rounded-full px-1.5 py-px text-[10px] font-semibold tracking-wide uppercase transition-opacity group-hover/menu:opacity-0", colors.soft)}>Admins</span>
-        </Link>
+        </div>
       </RowMenu>
-      <ul className="mt-0.5 space-y-0.5">
-        {boards.map((board) => (
-          <BoardLink key={board.id} board={board} href={ws.boardPath(board)} active={activeBoardSlug === board.slug} collapsed={false} />
-        ))}
-        {shown.trackers.map((tracker) => (
-          <TrackerLink key={tracker.id} tracker={tracker} active={activeTrackerId === tracker.id} />
-        ))}
-        {shown.docs.map((doc) => (
-          <DocLink key={doc.id} doc={doc} active={activeDocId === doc.id} />
-        ))}
-      </ul>
+      {expanded && (
+        <ul className="mt-1 ml-[21px] space-y-1 border-l pl-2" style={{ borderColor: `color-mix(in oklab, ${colors.hex} 55%, transparent)` }}>
+          {boards.map((board) => (
+            <BoardLink key={board.id} board={board} href={ws.boardPath(board)} active={activeBoardSlug === board.slug} collapsed={false} nested />
+          ))}
+          {shown.trackers.map((tracker) => (
+            <TrackerLink key={tracker.id} tracker={tracker} active={activeTrackerId === tracker.id} />
+          ))}
+          {shown.docs.map((doc) => (
+            <DocLink key={doc.id} doc={doc} active={activeDocId === doc.id} />
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
@@ -1246,7 +1258,7 @@ function useTeamSidebarItems(teamId: string, trackers: Tracker[], docs: DocSumma
     type: "sub",
     label: "Show in sidebar",
     icon: <Eye />,
-    items: [{ type: "item", label: "Boards", icon: <Check />, disabled: true, onSelect: () => {} }, tick("trackers", "Trackers"), tick("docs", "Docs")],
+    items: [{ type: "item", label: "Boards", icon: <Check />, disabled: true, onSelect: () => {} }, tick("trackers", "Spreadsheets"), tick("docs", "Docs")],
   };
   return { trackers: shownTrackers, docs: shownDocs, menu };
 }
@@ -1281,7 +1293,7 @@ function TrackerLink({ tracker, active }: { tracker: Tracker; active: boolean })
   const href = routes.tracker(ws.slug, tracker.id);
   const actions: MenuAction[] = [
     { type: "item", label: "Open", icon: <FileSpreadsheet />, onSelect: () => router.push(href) },
-    ...(canEditTrackers(ws.permissions) ? [{ type: "separator" } satisfies MenuAction, { type: "item", label: "Delete tracker", icon: <Trash2 />, destructive: true, onSelect: () => sidebar.requestDeleteTracker(tracker) } satisfies MenuAction] : []),
+    ...(canEditTrackers(ws.permissions) ? [{ type: "separator" } satisfies MenuAction, { type: "item", label: "Delete spreadsheet", icon: <Trash2 />, destructive: true, onSelect: () => sidebar.requestDeleteTracker(tracker) } satisfies MenuAction] : []),
   ];
   return (
     <li>
@@ -1370,5 +1382,43 @@ function SidebarResizeHandle({ collapsed, onResizing }: { collapsed: boolean; on
       {/* The strip is wide enough to hit; only a hairline of it shows. */}
       <span aria-hidden className="h-full w-1 rounded-full transition-colors group-hover/edge:bg-ring/50 group-active/edge:bg-ring" />
     </div>
+  );
+}
+
+/** What can be added from the sidebar: a team, a board, a spreadsheet or a doc, as this person may. Opened from the list's foot and the Teams heading. */
+function AddNewMenu({ sidebar, children }: { sidebar: SidebarActions; children: React.ReactElement }) {
+  const ws = useWorkspace();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
+      <DropdownMenuContent align="start" side="right" className="w-44">
+        {canCreateTeam(ws.permissions) && (
+          <DropdownMenuItem onSelect={() => sidebar.newTeam()} data-testid="sidebar-add-team">
+            <Users /> Team
+          </DropdownMenuItem>
+        )}
+        {canCreateBoard(ws.permissions) && (
+          <DropdownMenuItem onSelect={() => sidebar.newBoard()} data-testid="sidebar-add-board">
+            <SquareKanban /> Board
+          </DropdownMenuItem>
+        )}
+        {canEditTrackers(ws.permissions) && (
+          <DropdownMenuItem
+            onSelect={() => sidebar.newTrackerInTeam(null)}
+            data-testid="sidebar-add-tracker"
+          >
+            <FileSpreadsheet /> Spreadsheet
+          </DropdownMenuItem>
+        )}
+        {canEditDocs(ws.permissions) && (
+          <DropdownMenuItem
+            onSelect={() => sidebar.newDocInTeam(null)}
+            data-testid="sidebar-add-doc"
+          >
+            <FileText /> Doc
+          </DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

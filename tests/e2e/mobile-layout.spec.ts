@@ -142,7 +142,7 @@ test.describe("phone layout", () => {
       "/workspace/rmit/more",
       "/workspace/rmit/inbox",
       "/workspace/rmit/members",
-      "/workspace/rmit/trackers",
+      "/workspace/rmit/spreadsheets",
       "/workspace/rmit/dashboard",
       "/workspace/rmit/book",
       "/workspace/rmit/settings",

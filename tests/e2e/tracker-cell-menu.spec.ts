@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { resetLocalData, signInAs } from "./helpers";
 
 /** Right-clicking a sheet cell: what it offers, and that each entry does what it says. */
-const TRACKER = "/workspace/rmit/trackers/0000000d-0000-4000-8000-000000000001";
+const TRACKER = "/workspace/rmit/spreadsheets/0000000d-0000-4000-8000-000000000001";
 const cell = (page: Page, row: number, col: number) => page.locator(`tbody tr[data-r="${row}"] td[data-c="${col}"]`);
 const menu = (page: Page) => page.getByTestId("cell-context-menu");
 

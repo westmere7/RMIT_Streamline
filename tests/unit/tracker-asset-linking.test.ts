@@ -866,7 +866,7 @@ describe("a linked sheet, through real saves", () => {
     it("refuses to delete a sheet line on the task, and leaves both the line and the row", async () => {
       await link();
       const line = await lineFor("r1");
-      await expect(services.assets.remove(line.id, item.id, item.boardId, JUN)).rejects.toThrow("This line comes from a tracker sheet. Change it in the sheet.");
+      await expect(services.assets.remove(line.id, item.id, item.boardId, JUN)).rejects.toThrow("This line comes from a spreadsheet. Change it in the sheet.");
       expect(await repos.itemAssets.getById(line.id)).not.toBeNull();
       expect((await row("r1")).cells["c-name"]).toBe("Tile 1");
     });
@@ -874,9 +874,9 @@ describe("a linked sheet, through real saves", () => {
     it("refuses block edits on a band from the sheet", async () => {
       await link();
       const blockId = asUuid("b1");
-      await expect(services.assets.updateBlock(item.id, blockId, { name: "X" }, JUN)).rejects.toThrow(/tracker sheet/);
-      await expect(services.assets.saveBlock(item.id, blockId, { name: "X", assigneeIds: [], links: [], lines: [] }, JUN)).rejects.toThrow(/tracker sheet/);
-      await expect(services.assets.removeBlock(item.id, blockId, JUN)).rejects.toThrow(/tracker sheet/);
+      await expect(services.assets.updateBlock(item.id, blockId, { name: "X" }, JUN)).rejects.toThrow(/comes from a spreadsheet/);
+      await expect(services.assets.saveBlock(item.id, blockId, { name: "X", assigneeIds: [], links: [], lines: [] }, JUN)).rejects.toThrow(/comes from a spreadsheet/);
+      await expect(services.assets.removeBlock(item.id, blockId, JUN)).rejects.toThrow(/comes from a spreadsheet/);
       expect(await sheetLines()).toHaveLength(3);
     });
 
@@ -921,7 +921,7 @@ describe("a linked sheet, through real saves", () => {
     it("refuses a sheet line edit when no tracker service is listening", async () => {
       await link();
       const bare = new ItemAssetService(repos);
-      await expect(bare.update((await lineFor("r1")).id, { name: "X" }, JUN)).rejects.toThrow(/tracker sheet/);
+      await expect(bare.update((await lineFor("r1")).id, { name: "X" }, JUN)).rejects.toThrow(/comes from a spreadsheet/);
     });
   });
 
@@ -1073,7 +1073,7 @@ describe("a linked sheet, through real saves", () => {
 
   it("deleting a linked sheet with keepAssets keeps the lines; without, they go; the last sheet cannot go", async () => {
     await link();
-    await expect(services.trackers.deleteSheet(sheet.id, JUN, { keepAssets: true })).rejects.toThrow("A tracker needs at least one sheet");
+    await expect(services.trackers.deleteSheet(sheet.id, JUN, { keepAssets: true })).rejects.toThrow("A spreadsheet needs at least one sheet");
     expect((await current()).itemId).toBe(item.id);
     expect(await sheetLines()).toHaveLength(3);
 

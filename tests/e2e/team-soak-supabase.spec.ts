@@ -137,7 +137,7 @@ test("sixteen people working for minutes: sheet and board, every last edit kept,
     sheetPages.push(...pages.slice(0, SHEET_PEOPLE.length));
     boardPages.push(...pages.slice(SHEET_PEOPLE.length));
     await Promise.all(sheetPages.map((page) => timed("open the sheet", async () => {
-      await page.goto(`/workspace/rmit/trackers/${tracker.id}?sheet=${sheet.id}`);
+      await page.goto(`/workspace/rmit/spreadsheets/${tracker.id}?sheet=${sheet.id}`);
       await expect(cell(page, sheetRows.length - 1, 0)).toContainText(TAG, { timeout: 90_000 });
       await expect(page.getByRole("button", { name: "Insert row" })).toBeVisible({ timeout: 90_000 });
     })));
@@ -255,7 +255,7 @@ test("sixteen people working for minutes: sheet and board, every last edit kept,
     })));
 
     // Finally all sixteen type into the same cell at once: one value wins, and every sheet screen shows it.
-    await Promise.all(boardPages.map((page) => page.goto(`/workspace/rmit/trackers/${tracker.id}?sheet=${sheet.id}`)));
+    await Promise.all(boardPages.map((page) => page.goto(`/workspace/rmit/spreadsheets/${tracker.id}?sheet=${sheet.id}`)));
     await Promise.all(boardPages.map((page) => expect(page.getByRole("button", { name: "Insert row" })).toBeVisible({ timeout: 90_000 })));
     const everyone = [...sheetPages, ...boardPages];
     await Promise.all(everyone.map((page, i) => timed("same cell, all at once", async () => {

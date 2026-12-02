@@ -10,7 +10,7 @@ import type { AccessKind } from "@/data/repositories";
 import { useServices } from "@/features/data/data-context";
 import { useWorkspace } from "@/features/workspace/workspace-context";
 
-const NOUN: Record<AccessKind, string> = { team: "team", board: "board", tracker: "tracker", doc: "doc" };
+const NOUN: Record<AccessKind, string> = { team: "team", board: "board", tracker: "spreadsheet", doc: "doc" };
 
 const ASK: Record<AccessKind, string> = {
   team: "Only its members can see it. Ask a workspace admin to add you.",

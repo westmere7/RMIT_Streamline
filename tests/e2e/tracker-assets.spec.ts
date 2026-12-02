@@ -7,7 +7,7 @@ import { resetLocalData, signInAs } from "./helpers";
  * task and find it ticked in the sheet, then link from the task's side, and
  * use a People column.
  */
-const TRACKER = "/workspace/rmit/trackers/0000000d-0000-4000-8000-000000000001";
+const TRACKER = "/workspace/rmit/spreadsheets/0000000d-0000-4000-8000-000000000001";
 
 async function openTracker(page: Page) {
   await page.goto(TRACKER);

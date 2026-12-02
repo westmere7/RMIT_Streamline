@@ -94,24 +94,24 @@ export function useTrackerMutations() {
 
   const create = useMutation({
     mutationFn: (input: Omit<CreateTrackerInput, "workspaceId">) => services.trackers.create({ ...input, workspaceId: ws.workspace.id }, user.id),
-    onError: fail("Could not create the tracker"),
+    onError: fail("Could not create the spreadsheet"),
     onSettled: settle,
   });
   const update = useMutation({
     mutationFn: ({ trackerId, patch }: { trackerId: string; patch: Partial<Pick<Tracker, "name" | "description" | "teamId">> }) => services.trackers.update(trackerId, patch),
-    onError: fail("Could not update the tracker"),
+    onError: fail("Could not update the spreadsheet"),
     onSettled: settle,
   });
   const remove = useMutation({
     mutationFn: ({ trackerId, keepAssets }: { trackerId: string; keepAssets?: boolean }) => services.trackers.delete(trackerId, user.id, { keepAssets }),
-    onSuccess: () => toast.success("Tracker deleted"),
-    onError: fail("Could not delete the tracker"),
+    onSuccess: () => toast.success("Spreadsheet deleted"),
+    onError: fail("Could not delete the spreadsheet"),
     onSettled: settle,
   });
   const duplicate = useMutation({
     mutationFn: (trackerId: string) => services.trackers.duplicate(trackerId, user.id),
-    onSuccess: () => toast.success("Tracker duplicated"),
-    onError: fail("Could not duplicate the tracker"),
+    onSuccess: () => toast.success("Spreadsheet duplicated"),
+    onError: fail("Could not duplicate the spreadsheet"),
     onSettled: settle,
   });
   const moveSheet = useMutation({
@@ -252,7 +252,7 @@ export async function exportSheetToCsv(tracker: Tracker, sheet: TrackerSheet): P
 }
 
 function safeFilename(name: string): string {
-  return name.replace(/[\\/:*?"<>|]+/g, "-").trim() || "tracker";
+  return name.replace(/[\\/:*?"<>|]+/g, "-").trim() || "spreadsheet";
 }
 
 function downloadBlob(blob: Blob, filename: string): void {

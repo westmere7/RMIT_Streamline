@@ -14,7 +14,7 @@ import { callApi } from "@/data/supabase/api-call";
 import { formatTicket } from "@/domain";
 import { useWorkspace } from "@/features/workspace/workspace-context";
 
-const GOES = ["Every board, with its groups and columns", "Every task and subitem, and what is in them", "Deliverables, updates, comments and links", "Board shares and automations", "Every tracker and its sheets", "The activity and notifications about them"];
+const GOES = ["Every board, with its groups and columns", "Every task and subitem, and what is in them", "Deliverables, updates, comments and links", "Board shares and automations", "Every spreadsheet and its sheets", "The activity and notifications about them"];
 const STAYS = ["Settings, lists and departments", "Teams, members and roles", "The booking form and portals", "Messages and snapshots", "Task Allocation, emptied"];
 
 /**
@@ -98,7 +98,7 @@ function WipeDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
             <DialogTitle className="flex items-center gap-2">
               <TriangleAlert className="size-5 text-destructive" /> Wipe all board data?
             </DialogTitle>
-            <DialogDescription>Every board, task and tracker goes, for everyone. Settings, lists and people stay.</DialogDescription>
+            <DialogDescription>Every board, task and spreadsheet goes, for everyone. Settings, lists and people stay.</DialogDescription>
           </DialogHeader>
           <form
             id="danger-wipe-form"
@@ -129,7 +129,7 @@ function WipeDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
         <BlockingScreen
           title="Wiping board data"
           detail="Saving a snapshot, then removing every board and task. Keep this tab open."
-          done={done ? { title: "Board data wiped", detail: `${done.boards} boards, ${done.tasks.toLocaleString()} tasks and ${done.trackers} trackers removed.${done.ticketsReset ? ` Tickets start again from ${firstTicket}.` : ""} Reloading…` } : null}
+          done={done ? { title: "Board data wiped", detail: `${done.boards} boards, ${done.tasks.toLocaleString()} tasks and ${done.trackers} spreadsheets removed.${done.ticketsReset ? ` Tickets start again from ${firstTicket}.` : ""} Reloading…` } : null}
         />
       )}
     </>

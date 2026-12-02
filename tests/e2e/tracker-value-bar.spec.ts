@@ -6,7 +6,7 @@ import { resetLocalData, signInAs } from "./helpers";
  * column is (a field, the dropdown's chips, a calendar), and a band's name.
  * Each change is read back from the cell, and the first after a reload.
  */
-const TRACKER = "/workspace/rmit/trackers/0000000d-0000-4000-8000-000000000001";
+const TRACKER = "/workspace/rmit/spreadsheets/0000000d-0000-4000-8000-000000000001";
 
 const cell = (page: Page, row: number, col: number) => page.locator(`tbody tr[data-r="${row}"] td[data-c="${col}"]`);
 const bar = (page: Page) => page.getByTestId("cell-value-bar");

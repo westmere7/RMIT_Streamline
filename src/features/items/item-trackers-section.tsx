@@ -28,7 +28,7 @@ export function ItemTrackersSection({ item }: { item: Item }) {
   return (
     <section data-testid="item-trackers">
       <h3 className="mb-1.5 flex items-center justify-between label-quiet">
-        Trackers <span className="tabular">{sheets.length}</span>
+        Linked spreadsheets <span className="tabular">{sheets.length}</span>
       </h3>
       <ul className="divide-y divide-border/60 rounded-xl border border-border/70 bg-card shadow-xs">
         {sheets.map((s) => (
@@ -41,7 +41,7 @@ export function ItemTrackersSection({ item }: { item: Item }) {
               <FileSpreadsheet className="size-4 shrink-0 text-emerald-700 dark:text-emerald-400" aria-hidden />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium" data-testid="item-tracker-name">
-                  {tracker.data?.name ?? "Tracker"}
+                  {tracker.data?.name ?? "Spreadsheet"}
                   <span className="font-normal text-muted-foreground"> › {s.name}</span>
                 </span>
                 <span className="block truncate text-2xs text-muted-foreground" data-testid="item-tracker-info">

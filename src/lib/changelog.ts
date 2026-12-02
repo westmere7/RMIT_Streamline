@@ -18,6 +18,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.193.0",
+    date: "2026-12-02",
+    title: "Spreadsheets, and a tidier sidebar",
+    changes: [
+      "Trackers are now called Spreadsheets everywhere in the app, at /spreadsheets. Old /trackers links still open. The tabs inside one are still Sheets, and a task's list is Linked spreadsheets.",
+      "The sidebar has a thin line under the main menu. Admin is laid out like the teams, with an Admins tag and Task Allocation underneath, and folds like a team.",
+      "Hover the Teams heading for a + that adds a team, board, spreadsheet or doc.",
+      "A board shows its automation icon only when it has an automation that runs by itself; quick runs alone don't count. Automations is always in the board's menu.",
+      "Kanban cards stand out more: lanes have a light shade, and cards have a clear edge and a soft shadow.",
+    ],
+  },
+  {
     version: "0.192.0",
     date: "2026-12-02",
     title: "Sheet rows, @ picker, online outline",

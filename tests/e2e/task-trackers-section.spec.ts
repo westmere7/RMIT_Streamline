@@ -7,7 +7,7 @@ import { resetLocalData, signInAs } from "./helpers";
  * tracker and sheet, the assets and how many are done, and a way there. The
  * same in the side panel, the wide panel and the pop-up.
  */
-const TRACKER = "/workspace/rmit/trackers/0000000d-0000-4000-8000-000000000001";
+const TRACKER = "/workspace/rmit/spreadsheets/0000000d-0000-4000-8000-000000000001";
 
 /** Links the demo sheet to the first task found; its address. */
 async function linkTask(page: Page): Promise<string> {
@@ -51,8 +51,9 @@ test.describe("a task's trackers in its overview", () => {
     await panel.getByRole("tab", { name: "Overview" }).click();
     const section = panel.getByTestId("item-trackers");
     await expect(section).toBeVisible({ timeout: 15_000 });
-    // No Trackers tab: the overview says it.
-    await expect(panel.getByRole("tab", { name: /Trackers/ })).toHaveCount(0);
+    await expect(section.getByRole("heading", { name: /^Linked spreadsheets/ })).toBeVisible();
+    // No Spreadsheets tab: the overview says it.
+    await expect(panel.getByRole("tab", { name: /Spreadsheets/ })).toHaveCount(0);
     await expect(section.getByTestId("item-tracker-line")).toHaveCount(1);
     await expect(section.getByTestId("item-tracker-name")).toContainText("Domestic Campaigns");
     await expect(section.getByTestId("item-tracker-name")).toContainText("› Sem 1 2027");
@@ -80,7 +81,7 @@ test.describe("a task's trackers in its overview", () => {
 
     // The line opens the sheet.
     await side.getByTestId("item-tracker-line").click();
-    await expect(page).toHaveURL(/\/trackers\/0000000d-0000-4000-8000-000000000001\?sheet=/, { timeout: 15_000 });
+    await expect(page).toHaveURL(/\/spreadsheets\/0000000d-0000-4000-8000-000000000001\?sheet=/, { timeout: 15_000 });
     await expect(page.getByTestId("tracker-grid")).toBeVisible({ timeout: 20_000 });
   });
 

@@ -34,12 +34,12 @@ export function TrackersPage() {
     <div className="flex h-full flex-col">
       <div className="mx-auto w-full max-w-6xl">
         <PageHeader
-          title="Trackers"
-          description="Every team's spreadsheets in one place — asset trackers, production logs, anything that used to live in Excel."
+          title="Spreadsheets"
+          description="Every team's spreadsheets in one place — asset lists, production logs, anything that used to live in Excel."
           actions={
             canEdit && (
               <Button onClick={() => setCreateOpen(true)} data-testid="new-tracker">
-                <Plus /> New tracker
+                <Plus /> New spreadsheet
               </Button>
             )
           }
@@ -56,9 +56,9 @@ export function TrackersPage() {
           ) : (trackers.data ?? []).length === 0 ? (
             <EmptyState
               icon={FileSpreadsheet}
-              title="No trackers yet"
+              title="No spreadsheets yet"
               description="Create one from the campaign asset layout, start blank, or import an existing .xlsx workbook."
-              action={canEdit && <Button onClick={() => setCreateOpen(true)}>New tracker</Button>}
+              action={canEdit && <Button onClick={() => setCreateOpen(true)}>New spreadsheet</Button>}
             />
           ) : (
             <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -66,7 +66,7 @@ export function TrackersPage() {
                 const team = ws.teamById(tracker.teamId);
                 const actions: MenuAction[] = [
                   { type: "item", label: "Open", icon: <FileSpreadsheet />, onSelect: () => router.push(routes.tracker(ws.slug, tracker.id)) },
-                  ...(canEdit ? ([{ type: "separator" }, { type: "item", label: "Delete tracker", icon: <Trash2 />, destructive: true, onSelect: () => setDeleting(tracker) }] as MenuAction[]) : []),
+                  ...(canEdit ? ([{ type: "separator" }, { type: "item", label: "Delete spreadsheet", icon: <Trash2 />, destructive: true, onSelect: () => setDeleting(tracker) }] as MenuAction[]) : []),
                 ];
                 return (
                   <li key={tracker.id}>

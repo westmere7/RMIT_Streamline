@@ -124,7 +124,7 @@ export class ItemAssetService {
 
   /** Refuses an edit to a sheet's line: those are changed in the sheet. */
   private guardSheetLine(line: ItemAsset | null | undefined): void {
-    if (line?.trackerSheetId) throw new Error("This line comes from a tracker sheet. Change it in the sheet.");
+    if (line?.trackerSheetId) throw new Error("This line comes from a spreadsheet. Change it in the sheet.");
   }
 
   /**

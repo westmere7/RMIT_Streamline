@@ -199,9 +199,9 @@ export function createMemoryRepositories(
     trackers: {
       listByWorkspace: async () => [],
       getById: async () => null,
-      create: readOnly("creating a tracker"),
-      update: readOnly("editing a tracker"),
-      delete: readOnly("deleting a tracker"),
+      create: readOnly("creating a spreadsheet"),
+      update: readOnly("editing a spreadsheet"),
+      delete: readOnly("deleting a spreadsheet"),
       listSheets: async () => [],
       getSheet: async () => null,
       createSheet: readOnly("adding a sheet"),

@@ -12,7 +12,7 @@ import { BOARD_URL, clickRowButton, openBoard, resetLocalData, row, signInAs } f
  * read), linking, editing a sheet line from the task (written into the sheet),
  * the sheet card (numbered, folds away); then two tabs kept in step.
  */
-const TRACKER = "/workspace/rmit/trackers/0000000d-0000-4000-8000-000000000001";
+const TRACKER = "/workspace/rmit/spreadsheets/0000000d-0000-4000-8000-000000000001";
 const TASK = "RMITinerary Pragmatist";
 
 function panel(page: Page) {

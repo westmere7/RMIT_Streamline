@@ -90,7 +90,7 @@ const STACK: Layer[] = [
     title: "Files and exports",
     icon: FileStack,
     parts: [
-      { name: "ExcelJS", version: "4", role: "Tracker sheets in and out of Excel" },
+      { name: "ExcelJS", version: "4", role: "Spreadsheets in and out of Excel" },
       { name: "jsPDF", version: "4", role: "Dashboard reports and booking receipts" },
       { name: "JSZip", version: "3", role: "Rich text out to Word" },
       { name: "Mammoth", role: "Word documents into docs" },

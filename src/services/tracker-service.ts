@@ -69,13 +69,13 @@ export class TrackerService {
 
   async get(trackerId: EntityId): Promise<Tracker> {
     const tracker = await this.repos.trackers.getById(trackerId);
-    if (!tracker) throw new NotFoundError("Tracker", trackerId);
+    if (!tracker) throw new NotFoundError("Spreadsheet", trackerId);
     return tracker;
   }
 
   async create(input: CreateTrackerInput, actorId: EntityId): Promise<{ tracker: Tracker; sheets: TrackerSheet[] }> {
     const name = input.name.trim();
-    if (!name) throw new Error("Tracker name cannot be empty");
+    if (!name) throw new Error("Spreadsheet name cannot be empty");
     const tracker = await this.repos.trackers.create({
       workspaceId: input.workspaceId,
       teamId: input.teamId,
@@ -90,7 +90,7 @@ export class TrackerService {
   }
 
   async update(trackerId: EntityId, patch: Partial<Pick<Tracker, "name" | "description" | "teamId">>): Promise<Tracker> {
-    if (patch.name !== undefined && !patch.name.trim()) throw new Error("Tracker name cannot be empty");
+    if (patch.name !== undefined && !patch.name.trim()) throw new Error("Spreadsheet name cannot be empty");
     return this.repos.trackers.update(trackerId, patch.name !== undefined ? { ...patch, name: patch.name.trim() } : patch);
   }
 
@@ -181,7 +181,7 @@ export class TrackerService {
 
   async getSheet(sheetId: EntityId): Promise<TrackerSheet> {
     const sheet = await this.repos.trackers.getSheet(sheetId);
-    if (!sheet) throw new NotFoundError("TrackerSheet", sheetId);
+    if (!sheet) throw new NotFoundError("Sheet", sheetId);
     return sheet;
   }
 
@@ -216,7 +216,7 @@ export class TrackerService {
   async deleteSheet(sheetId: EntityId, actorId?: EntityId, options: { keepAssets?: boolean } = {}): Promise<void> {
     const sheet = await this.getSheet(sheetId);
     const siblings = await this.repos.trackers.listSheets(sheet.trackerId);
-    if (siblings.length <= 1) throw new Error("A tracker needs at least one sheet");
+    if (siblings.length <= 1) throw new Error("A spreadsheet needs at least one sheet");
     if (sheet.itemId && actorId) await this.releaseSheet(sheetId, actorId, options.keepAssets === true);
     await this.repos.trackers.deleteSheet(sheetId);
   }

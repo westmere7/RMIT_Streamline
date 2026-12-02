@@ -7,7 +7,7 @@ import { resetLocalData, signInAs } from "./helpers";
  * drag whole columns and rows by their headers, and bold / italic / size /
  * link. Each one is read back after a reload, so the save is checked too.
  */
-const TRACKER = "/workspace/rmit/trackers/0000000d-0000-4000-8000-000000000001";
+const TRACKER = "/workspace/rmit/spreadsheets/0000000d-0000-4000-8000-000000000001";
 
 async function openTracker(page: Page) {
   await page.goto(TRACKER);

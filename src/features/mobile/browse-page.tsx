@@ -63,7 +63,7 @@ function BrowseBody() {
   // The sidebar's New menu, which a phone has no sidebar for.
   const newActions: MenuAction[] = [
     ...(canCreateBoard(ws.permissions) ? [{ type: "item", label: "Board", icon: <SquareKanban />, onSelect: () => sidebar.newBoard(), testId: "browse-new-board-item" } satisfies MenuAction] : []),
-    ...(canEditTrackers(ws.permissions) ? [{ type: "item", label: "Tracker", icon: <FileSpreadsheet />, onSelect: () => sidebar.newTrackerInTeam(null), testId: "browse-new-tracker" } satisfies MenuAction] : []),
+    ...(canEditTrackers(ws.permissions) ? [{ type: "item", label: "Spreadsheet", icon: <FileSpreadsheet />, onSelect: () => sidebar.newTrackerInTeam(null), testId: "browse-new-tracker" } satisfies MenuAction] : []),
     ...(canEditDocs(ws.permissions) ? [{ type: "item", label: "Doc", icon: <FileText />, onSelect: () => sidebar.newDocInTeam(null), testId: "browse-new-doc" } satisfies MenuAction] : []),
     ...(canCreateTeam(ws.permissions) ? [{ type: "item", label: "Team", icon: <Users />, onSelect: () => sidebar.newTeam(), testId: "browse-new-team" } satisfies MenuAction] : []),
   ];
@@ -77,11 +77,11 @@ function BrowseBody() {
         <div className="mb-4 flex items-center gap-2">
           <label className="relative flex min-w-0 flex-1 items-center">
             <Search aria-hidden className="pointer-events-none absolute left-3 size-4 text-muted-foreground" />
-            <span className="sr-only">Filter boards, teams and trackers</span>
+            <span className="sr-only">Filter boards, teams and spreadsheets</span>
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filter boards, teams, trackers"
+              placeholder="Filter boards, teams, spreadsheets"
               className="h-11 pl-9 text-base"
               data-testid="browse-filter"
             />
@@ -135,7 +135,7 @@ function BrowseBody() {
         )}
 
         {visibleTrackers.length > 0 && (
-          <Section title="Trackers" icon={FileSpreadsheet} action={{ href: routes.trackers(ws.slug), label: "All trackers" }}>
+          <Section title="Spreadsheets" icon={FileSpreadsheet} action={{ href: routes.trackers(ws.slug), label: "All spreadsheets" }}>
             {visibleTrackers.map((tracker) => (
               <Row key={tracker.id} href={routes.tracker(ws.slug, tracker.id)} title={tracker.name} meta={tracker.description ?? undefined}>
                 <FileSpreadsheet className="size-4 text-muted-foreground" />

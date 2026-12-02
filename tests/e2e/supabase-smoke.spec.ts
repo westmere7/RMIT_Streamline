@@ -331,7 +331,7 @@ test.describe("supabase provider", () => {
     for (const [path, heading] of [
       ["/workspace/rmit/my-work", "My Work"],
       ["/workspace/rmit/inbox", "Inbox"],
-      ["/workspace/rmit/trackers", "Trackers"],
+      ["/workspace/rmit/spreadsheets", "Spreadsheets"],
       ["/workspace/rmit/members", "Members"],
       ["/workspace/rmit/settings", "Settings"],
     ] as const) {
@@ -346,7 +346,7 @@ test.describe("supabase provider", () => {
 
   test("opens a tracker sheet", async ({ page }) => {
     const errors = watchForErrors(page);
-    await page.goto("/workspace/rmit/trackers");
+    await page.goto("/workspace/rmit/spreadsheets");
     await page.getByRole("link").filter({ hasText: "Asset Tracker" }).first().click();
     await expect(page.getByTestId("tracker-grid")).toBeVisible({ timeout: 30_000 });
     expect(errors).toEqual([]);

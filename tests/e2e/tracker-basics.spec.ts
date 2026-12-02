@@ -7,7 +7,7 @@ import { resetLocalData, signInAs } from "./helpers";
  * type, adding and removing sheets and columns, and undo. Each one is checked
  * after a reload too, so "it looked right" is never mistaken for "it saved".
  */
-const TRACKER = "/workspace/rmit/trackers/0000000d-0000-4000-8000-000000000001";
+const TRACKER = "/workspace/rmit/spreadsheets/0000000d-0000-4000-8000-000000000001";
 
 async function openTracker(page: Page) {
   await page.goto(TRACKER);
@@ -29,17 +29,17 @@ test.describe("tracker basics", () => {
   });
 
   test("the tracker renames from its menu and from its title", async ({ page }) => {
-    await page.getByRole("button", { name: "Tracker options" }).click();
-    await page.getByRole("menuitem", { name: "Rename tracker" }).click();
-    const input = page.getByRole("textbox", { name: "Tracker name" });
+    await page.getByRole("button", { name: "Spreadsheet options" }).click();
+    await page.getByRole("menuitem", { name: "Rename spreadsheet" }).click();
+    const input = page.getByRole("textbox", { name: "Spreadsheet name" });
     await expect(input).toBeFocused();
     await input.fill("Campaign assets 2027");
     await input.press("Enter");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Campaign assets 2027");
 
     await page.getByRole("heading", { level: 1 }).getByText("Campaign assets 2027").click();
-    await page.getByRole("textbox", { name: "Tracker name" }).fill("Campaign assets");
-    await page.getByRole("textbox", { name: "Tracker name" }).press("Enter");
+    await page.getByRole("textbox", { name: "Spreadsheet name" }).fill("Campaign assets");
+    await page.getByRole("textbox", { name: "Spreadsheet name" }).press("Enter");
     await page.reload();
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Campaign assets", { timeout: 20_000 });
   });
@@ -158,8 +158,8 @@ test.describe("tracker basics", () => {
 
   test("the description edits and stays", async ({ page }) => {
     await page.getByText(/Creative asset production/).click();
-    await page.getByRole("textbox", { name: "Tracker description" }).fill("Every asset for the semester");
-    await page.getByRole("textbox", { name: "Tracker description" }).press("Enter");
+    await page.getByRole("textbox", { name: "Spreadsheet description" }).fill("Every asset for the semester");
+    await page.getByRole("textbox", { name: "Spreadsheet description" }).press("Enter");
     await page.reload();
     await expect(page.getByText("Every asset for the semester")).toBeVisible({ timeout: 20_000 });
   });

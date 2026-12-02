@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { resetLocalData, signInAs } from "./helpers";
 
 async function openDemoTracker(page: Page) {
-  await page.goto("/workspace/rmit/trackers");
+  await page.goto("/workspace/rmit/spreadsheets");
   await page.getByRole("link", { name: /Domestic Campaigns Asset Tracker/ }).click();
   await expect(page.getByTestId("tracker-grid")).toBeVisible({ timeout: 15000 });
 }

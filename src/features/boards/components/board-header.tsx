@@ -192,8 +192,11 @@ export function BoardHeader({ board }: { board: Board }) {
             </SimpleTooltip>
           )}
           {/* After Share, because both are about what the board does beyond the
-              people looking at it. Everyone who can see the board can read its
-              rules; the dialog is what decides who may change them. */}
+              people looking at it. Only on a board with an automation that runs
+              by itself (quick runs do not count), or one running now; otherwise
+              Automations is in the board's menu. Everyone who can see the board
+              can read its rules; the dialog is what decides who may change them. */}
+          {(automationsOn || automationsRunning) && (
           <SimpleTooltip label={automationsRunning ? "Automations running" : "Automations"}>
             <Button
               variant="ghost"
@@ -212,6 +215,7 @@ export function BoardHeader({ board }: { board: Board }) {
               {automationsRunning && <AutomationRing testId="board-automations-running" />}
             </Button>
           </SimpleTooltip>
+          )}
           {/* Who is on the board, and adding someone, as one soft group. */}
           <div className="hidden items-center rounded-lg bg-surface-strong/60 p-0.5 sm:flex" data-testid="board-members-group">
             <button type="button" onClick={() => setSettings("members")} aria-label={`${members.length} board members`} className="flex h-8 items-center rounded-md px-1.5 transition-colors hover:bg-accent/70">

@@ -292,7 +292,7 @@ test("a task put on me by someone else appears in My Work", async () => {
 test("a sheet cell typed by someone else changes in the open sheet", async () => {
   const db = service();
   const sheet = ok(await db.from("tracker_sheets").select("id, tracker_id, rows, columns").order("position").limit(1).single(), "sheet");
-  await emily.goto(`/workspace/rmit/trackers/${sheet.tracker_id}?sheet=${sheet.id}`);
+  await emily.goto(`/workspace/rmit/spreadsheets/${sheet.tracker_id}?sheet=${sheet.id}`);
   await expect(emily.getByTestId("tracker-grid")).toBeVisible({ timeout: 60_000 });
   const rows = sheet.rows as Array<{ id: string; kind: string; cells: Record<string, unknown> }>;
   const columns = sheet.columns as Array<{ id: string; type: string }>;

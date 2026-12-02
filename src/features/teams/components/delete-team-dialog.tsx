@@ -41,7 +41,7 @@ export function DeleteTeamDialog({ team, boardCount, trackerCount, busy, onOpenC
 function DeleteTeamBody({ team, boardCount, trackerCount, busy, onOpenChange, onConfirm }: DeleteTeamDialogProps & { team: Team }) {
   const [withBoards, setWithBoards] = React.useState(false);
   const [typed, setTyped] = React.useState("");
-  const contents = [boardCount > 0 ? pluralize(boardCount, "board") : null, trackerCount > 0 ? pluralize(trackerCount, "tracker") : null].filter(Boolean).join(" and ");
+  const contents = [boardCount > 0 ? pluralize(boardCount, "board") : null, trackerCount > 0 ? pluralize(trackerCount, "spreadsheet") : null].filter(Boolean).join(" and ");
   const confirmed = typed.trim() === team.name;
 
   return (
@@ -65,7 +65,7 @@ function DeleteTeamBody({ team, boardCount, trackerCount, busy, onOpenChange, on
             </span>
           </label>
         ) : (
-          <p className="text-[13px] text-muted-foreground">This team has no boards or trackers of its own.</p>
+          <p className="text-[13px] text-muted-foreground">This team has no boards or spreadsheets of its own.</p>
         )}
 
         {withBoards && (
