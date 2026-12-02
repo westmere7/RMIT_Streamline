@@ -158,6 +158,8 @@ export interface TaskFact {
   request: RequestFacts | null;
   /** True for items on the Task Allocation board: requests waiting to be placed, not delivery. */
   isIntake: boolean;
+  /** Archived: still counted as work that happened, never as work on someone's plate. */
+  archived: boolean;
   /** How the work moved through its statuses, read from the status history. */
   flow: TaskFlow;
 }
@@ -510,6 +512,7 @@ export function buildFacts(snapshot: DashboardSnapshot): DashboardFacts {
       doneAssetUnits: doneLineUnits,
       request,
       isIntake,
+      archived: item.archivedAt !== null,
       // Only the column the dashboard reads status from: a board with a second
       // status column (an approval, say) has its own history on that one.
       flow: taskFlow(

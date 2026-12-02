@@ -400,15 +400,18 @@ export class SupabaseItemRepository implements ItemRepository {
    * about, so only the cells that name the person leave the database. Paged:
    * someone on hundreds of tasks passes a thousand rows.
    */
-  async listValuesNamingUser(boardIds: string[], userId: string): Promise<ItemColumnValue[]> {
+  async listValuesNamingUser(boardIds: string[], userId: string, options?: { direct?: boolean }): Promise<ItemColumnValue[]> {
     if (boardIds.length === 0) return [];
     const pages = await Promise.all(
       chunk(boardIds).map((part) =>
         unwrapAll<ItemColumnValueRow>(
-          // values_naming_user (0160): the jsonb test first, then can_view_item on
+          options?.direct
+            ? // The service role: no RLS to pay for, and can_view_item has no one to check.
+              (from, to) => db().from("item_column_values").select(VALUE).in("board_id", part).contains("value_json", { userIds: [userId] }).order("id", { ascending: true }).range(from, to)
+            : // values_naming_user (0160): the jsonb test first, then can_view_item on
           // what is left. Through RLS the check ran on every value of those
           // boards first, 1.4 s a read on live.
-          (from, to) => db().rpc("values_naming_user", { p_board_ids: part, p_user_id: userId }).range(from, to),
+              (from, to) => db().rpc("values_naming_user", { p_board_ids: part, p_user_id: userId }).range(from, to),
           "item_column_values.listValuesNamingUser",
         ),
       ),

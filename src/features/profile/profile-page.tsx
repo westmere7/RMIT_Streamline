@@ -13,13 +13,16 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, UnderlineTabsList, UnderlineTabsTrigger } from "@/components/ui/tabs";
 import { ProfileLeave, useProfileLeave } from "@/features/calendar/profile-leave";
 import type { WorkspaceRole } from "@/domain";
-import { assetCount, formatWorkHours, isProgressLabel, isStuckLabel, priorityStrength } from "@/domain";
+import { assetCount, formatWorkHours, isProgressLabel } from "@/domain";
 import { describeActivity } from "@/features/activity/format-activity";
 import { Freshness } from "@/features/dashboard/dashboard-controls";
 import { useCurrentUser } from "@/features/auth/auth-context";
 import { assetTypeLabel } from "@/features/items/item-assets-recap";
 import { EditProfileDialog } from "@/features/profile/edit-profile-dialog";
 import { useProfile, useProfileRealtime, useProfileWork } from "@/features/profile/hooks";
+import { historyFor, useHistoryKind, usePersonWorkload } from "@/features/workload/hooks";
+import { HistoryKindToggle } from "@/features/workload/workload-history-line";
+import { WorkloadGaugeCard } from "@/features/workload/workload-gauge-view";
 import { useWorkspaceList } from "@/features/workspace/list-hooks";
 import { useMentionLinks } from "@/features/workspace/mention-link";
 import { useWorkspace } from "@/features/workspace/workspace-context";
@@ -110,7 +113,6 @@ export function ProfilePage({ userId }: { userId: string }) {
   const hours = formatWorkHours(user);
   const group = user.stakeholderGroup ?? null;
   const groupColor = groups.find((g) => g.name.toLowerCase() === (group ?? "").toLowerCase())?.color ?? (group ? tagColorFor(group) : "gray");
-  const assetsPercent = assets.total > 0 ? Math.round((assets.done / assets.total) * 100) : 0;
 
   const open = tasks.filter((t) => !t.isDone);
   const done = tasks.filter((t) => t.isDone);
@@ -125,7 +127,6 @@ export function ProfilePage({ userId }: { userId: string }) {
     done,
   };
   const listed = taskLists[taskFilter];
-  const inProgress = taskLists.progress.length;
   // The same tests the figures use, over every line: still to do, past due, due this week, done.
   const assetLists: Record<AssetFilter, typeof assets.lines> = {
     todo: assets.lines.filter((a) => !a.completedAt),
@@ -134,8 +135,6 @@ export function ProfilePage({ userId }: { userId: string }) {
     done: assets.lines.filter((a) => !!a.completedAt),
   };
   const assetsListed = assetLists[assetFilter];
-  const stuck = open.filter((t) => isStuckLabel(t.statusColumn, t.status?.id)).length;
-  const urgent = open.filter((t) => priorityStrength(t.priority?.id) >= 2).length;
 
   return (
     <div className="scrollbar-thin h-full overflow-y-auto">
@@ -227,15 +226,13 @@ export function ProfilePage({ userId }: { userId: string }) {
         ) : (
           <>
             {/* ---- What they are carrying, in figures: tasks, then deliverables ------ */}
-            <div className="mt-2 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border/70 bg-border/60 shadow-xs lg:grid-cols-4" data-testid="profile-figures">
-              <Figure label="Open tasks" value={open.length} hint={`${done.length} done of ${tasks.length}`} onOpen={() => showTasks("open")} />
-              <Figure label="Overdue tasks" value={buckets.overdue} urgent={buckets.overdue > 0} hint={`${buckets.today} due today`} onOpen={() => showTasks("overdue")} />
-              <Figure label="Due this week" value={buckets.today + buckets.thisWeek} hint={`${buckets.later} later · ${buckets.noDate} no date`} onOpen={() => showTasks("week")} />
-              <Figure label="In progress" value={inProgress} hint={`${stuck} stuck · ${urgent} high priority`} onOpen={() => showTasks("progress")} />
-              <Figure label="Assets done" value={`${assets.done}/${assets.total}`} hint={`${assetsPercent}%${assets.units === assets.total ? "" : ` · ${assets.units} units`}`} progress={assets.total > 0 ? assets.done / assets.total : undefined} onOpen={() => showAssets("done")} />
-              <Figure label="Assets overdue" value={assets.overdue} urgent={assets.overdue > 0} hint="past their due date" onOpen={() => showAssets("overdue")} />
-              <Figure label="Assets due this week" value={assets.dueThisWeek} hint={`${assets.total - assets.done - assets.overdue - assets.dueThisWeek} later or undated`} onOpen={() => showAssets("week")} />
-              <Figure label="Units to make" value={assets.openUnits} hint={`of ${assets.units} in total`} onOpen={() => showAssets("todo")} />
+            {/* The gauge says how full they are; beside it, the two figures that ask for action. */}
+            <div className="mt-2 grid gap-3 lg:grid-cols-[minmax(0,1fr)_15rem]">
+              {member && member.role !== "GUEST" ? <ProfileWorkload userId={userId} /> : <div className="hidden lg:block" />}
+              <div className="grid grid-cols-2 gap-px self-start overflow-hidden rounded-xl border border-border/70 bg-border/60 shadow-xs lg:grid-cols-1" data-testid="profile-figures">
+                <Figure label="Overdue tasks" value={buckets.overdue} urgent={buckets.overdue > 0} hint={`${buckets.today} due today · ${open.length} open`} onOpen={() => showTasks("overdue")} />
+                <Figure label="Assets overdue" value={assets.overdue} urgent={assets.overdue > 0} hint={`${assets.total - assets.done} to do`} onOpen={() => showAssets("overdue")} />
+              </div>
             </div>
 
             {/* ---- The lists, one at a time ------------------------------------------ */}
@@ -411,6 +408,16 @@ export function ProfilePage({ userId }: { userId: string }) {
       <EditProfileDialog user={user} open={editing} onOpenChange={setEditing} canChangeEmail={canChangeEmail(ws.permissions, { userId, isOwner: isOwnerProfile })} />
     </div>
   );
+}
+
+/** Their current workload, from a read of their own tasks. */
+function ProfileWorkload({ userId }: { userId: string }) {
+  const { gauge, inputs, failed } = usePersonWorkload(userId);
+  const [kind, setKind] = useHistoryKind();
+  const points = React.useMemo(() => (inputs ? historyFor(inputs, { kind: "person", userId }, kind) : []), [inputs, userId, kind]);
+  if (failed) return <div className="rounded-xl border border-border/70 bg-card shadow-xs"><Muted>Their workload could not be worked out.</Muted></div>;
+  if (!gauge) return <Skeleton className="h-96 rounded-2xl" data-testid="profile-workload-loading" />;
+  return <WorkloadGaugeCard gauge={gauge} history={{ points, kind, control: <HistoryKindToggle kind={kind} onChange={setKind} /> }} wide testId="profile-workload" />;
 }
 
 /** One figure in the strip: what it counts, the number, and a line under it. */

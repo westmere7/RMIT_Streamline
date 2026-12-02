@@ -18,6 +18,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.194.0",
+    date: "2026-12-02",
+    title: "Current workload",
+    changes: [
+      "A workload gauge for every team and every member: how full the next 10 working days are against the hours people have, as a level (Idle, Light, Steady, Busy, Stretched, Overloaded) and a percentage.",
+      "Dashboard: a new Workload tab with a card per team or per member, fullest first, each with what makes it up and a history line by week or month.",
+      "Every figure opens the tasks and people behind it. Hours come from the assets left to do at the workspace's rates, else the task's Size.",
+      "Profiles show the person's gauge beside its breakdown; hovering a person shows a small one.",
+      "Settings → Workload: where each level starts, for teams and for people, by dragging the bar or typing, and how many working days count.",
+    ],
+  },
+  {
     version: "0.193.5",
     date: "2026-12-02",
     title: "Profile: Live beside the figures",

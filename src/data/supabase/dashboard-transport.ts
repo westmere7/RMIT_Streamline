@@ -19,8 +19,9 @@ export class HttpDashboardTransport implements PublicDashboardTransport {
   }
 
   /** The workspace's own dashboard, every board counted, for the signed-in member. */
-  async loadWorkspace(workspaceSlug: string): Promise<DashboardSnapshot> {
-    return callApi<DashboardSnapshot>(`/api/workspace-dashboard/${encodeURIComponent(workspaceSlug)}`, { method: "GET" }, { auth: "required" });
+  async loadWorkspace(workspaceSlug: string, person: string | null = null): Promise<DashboardSnapshot> {
+    const query = person ? `?person=${encodeURIComponent(person)}` : "";
+    return callApi<DashboardSnapshot>(`/api/workspace-dashboard/${encodeURIComponent(workspaceSlug)}${query}`, { method: "GET" }, { auth: "required" });
   }
 }
 

@@ -13,6 +13,7 @@ import { ExportDashboardButton } from "@/features/dashboard/export-button";
 import type { ExportMeta } from "@/features/dashboard/export-pdf";
 import { useDashboardPrefs } from "@/features/dashboard/prefs";
 import { DashboardBody } from "@/features/dashboard/views/overview";
+import { CurrentWorkloadPanel } from "@/features/workload/workload-panel";
 import { DrillProvider, type DrillRequest } from "@/features/dashboard/drill/drill";
 import { DashboardTaskListDialog } from "@/features/dashboard/drill/task-list-dialog";
 import type { DashboardViewProps } from "@/features/dashboard/views/types";
@@ -48,6 +49,13 @@ export interface DashboardScreenProps {
  * public visitor gets no task callbacks, so nothing on the page leads anywhere
  * they cannot go.
  */
+type DashboardTab = "overview" | "workload";
+const DASHBOARD_TABS: Array<{ key: DashboardTab; label: string }> = [
+  { key: "overview", label: "Overview" },
+  { key: "workload", label: "Workload" },
+];
+const TAB_KEY = "streamline.dashboard.tab";
+
 export function DashboardScreen({ snapshot, viewerId, onOpenTask, onOpenBoard, links, toolbarExtras, freshness, className }: DashboardScreenProps) {
   const today = useToday();
   const facts = React.useMemo(() => buildFacts(snapshot), [snapshot]);
@@ -113,6 +121,24 @@ export function DashboardScreen({ snapshot, viewerId, onOpenTask, onOpenBoard, l
   // public link has no way to open a task, so it gets no list either.
   const [drill, setDrill] = React.useState<DrillRequest | null>(null);
   const openDrill = React.useCallback((request: DrillRequest) => setDrill(request), []);
+  // Overview, or the current workload gauges on a tab of their own. Signed-in
+  // only: the public link has no members, calendar or settings to read.
+  const [tab, setTab] = React.useState<DashboardTab>(() => {
+    try {
+      return window.localStorage.getItem(TAB_KEY) === "workload" ? "workload" : "overview";
+    } catch {
+      return "overview";
+    }
+  });
+  const chooseTab = (next: DashboardTab) => {
+    setTab(next);
+    try {
+      window.localStorage.setItem(TAB_KEY, next);
+    } catch {
+      /* remembered only as a convenience */
+    }
+  };
+  const showing: DashboardTab = links ? tab : "overview";
   const shared: DashboardViewProps = { facts, report, monthly, monthlyTasks, monthlyAssets, monthlyEffort, rates, workTypes, ops, gaps, prefs, set, today, measure, valueOf, onOpenTask, onOpenBoard, links };
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col", className)} data-testid="dashboard-screen">
@@ -130,7 +156,18 @@ export function DashboardScreen({ snapshot, viewerId, onOpenTask, onOpenBoard, l
         </div>
       </header>
 
-      <div className="flex flex-wrap items-center gap-2 border-b border-border/60 px-4 py-2.5 sm:px-6">
+      {links && (
+        <div className="flex gap-1 border-b border-border/60 px-4 pt-2 sm:px-6" role="tablist" aria-label="Dashboard">
+          {DASHBOARD_TABS.map((t) => (
+            <button key={t.key} type="button" role="tab" aria-selected={showing === t.key} onClick={() => chooseTab(t.key)} className={cn("-mb-px border-b-2 px-2.5 py-1.5 text-[13px]", showing === t.key ? "border-foreground font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")} data-testid={`dashboard-tab-${t.key}`}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* The period, filters and measure are the overview's; the workload looks ahead from today. */}
+      <div className={cn("flex flex-wrap items-center gap-2 border-b border-border/60 px-4 py-2.5 sm:px-6", showing === "workload" && "hidden")}>
         <ScopeToolbar
           prefs={prefs}
           set={set}
@@ -149,7 +186,7 @@ export function DashboardScreen({ snapshot, viewerId, onOpenTask, onOpenBoard, l
         <div className="mx-auto w-full max-w-[1600px] p-3 sm:p-5">
           <DashboardReveal ready={hydrated}>
             <DrillProvider value={onOpenTask ? openDrill : null}>
-              <DashboardBody {...shared} />
+              {showing === "workload" ? <CurrentWorkloadPanel facts={facts} teamIds={null} /> : <DashboardBody {...shared} />}
             </DrillProvider>
           </DashboardReveal>
           {onOpenTask && <DashboardTaskListDialog request={drill} users={facts.users} onOpenChange={(open) => !open && setDrill(null)} onOpenTask={onOpenTask} />}

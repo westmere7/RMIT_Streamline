@@ -24,8 +24,12 @@ export interface PublicDashboardTransport {
   gate(token: string): Promise<DashboardShareGate>;
   /** `revision` is the one the page already holds; the answer may then be "unchanged". */
   load(token: string, password: string | null, revision: string | null): Promise<PublicDashboardResponse>;
-  /** The workspace's own dashboard for the signed-in reader, counted over every board (src/server/workspace-dashboard.ts). */
-  loadWorkspace(workspaceSlug: string): Promise<DashboardSnapshot>;
+  /**
+   * The workspace's own dashboard for the signed-in reader, counted over every
+   * board (src/server/workspace-dashboard.ts); with `person`, only that
+   * person's tasks (the workload gauge on a profile).
+   */
+  loadWorkspace(workspaceSlug: string, person?: EntityId | null): Promise<DashboardSnapshot>;
 }
 
 /**
@@ -54,9 +58,9 @@ export class DashboardService {
    * viewerDashboardSnapshot). With Supabase the reader's session cannot see
    * those boards, so the server reads them with the service role.
    */
-  async loadForViewer(input: { workspaceId: EntityId; workspaceSlug: string; viewer: PermissionContext }): Promise<DashboardSnapshot> {
-    if (this.transport) return this.transport.loadWorkspace(input.workspaceSlug);
-    return loadViewerDashboard(this.repos, input.workspaceId, input.viewer);
+  async loadForViewer(input: { workspaceId: EntityId; workspaceSlug: string; viewer: PermissionContext; person?: EntityId | null }): Promise<DashboardSnapshot> {
+    if (this.transport) return this.transport.loadWorkspace(input.workspaceSlug, input.person ?? null);
+    return loadViewerDashboard(this.repos, input.workspaceId, input.viewer, input.person ?? null);
   }
 
   /** The workspace's link, or null when it has never been shared. */
@@ -132,9 +136,9 @@ export class DashboardService {
 }
 
 /** Every board read, then trimmed for the reader. Where the server does the same, it passes a context built from the database. */
-export async function loadViewerDashboard(repos: Repositories, workspaceId: EntityId, viewer: PermissionContext): Promise<DashboardSnapshot> {
+export async function loadViewerDashboard(repos: Repositories, workspaceId: EntityId, viewer: PermissionContext, person: EntityId | null = null): Promise<DashboardSnapshot> {
   const boards = await repos.boards.listByWorkspace(workspaceId);
-  const snapshot = await loadDashboardSnapshot(repos, workspaceId, boards);
+  const snapshot = person ? await loadPersonDashboardSnapshot(repos, workspaceId, boards, person) : await loadDashboardSnapshot(repos, workspaceId, boards);
   return viewerDashboardSnapshot(snapshot, new Set(snapshot.boards.filter((board) => canViewBoard(viewer, board)).map((board) => board.id)));
 }
 
@@ -192,6 +196,49 @@ export async function loadDashboardSnapshot(repos: Repositories, workspaceId: En
     links,
     statusChanges,
     users: peopleInSnapshot(users, { boards: active, items, values: perBoard.flatMap((b) => b.values), assets: perBoard.flatMap((b) => b.assets) }),
+    generatedAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * The snapshot cut down to one person's tasks: the items any person cell names
+ * them on, with those items' cells and deliverables and the boards' columns.
+ * Read the same way as the whole one and fed to the same analytics, so the
+ * profile's and the hover card's workload gauge match the dashboard's for that
+ * person, at a fraction of the read (the whole workspace runs to megabytes).
+ * Status history and departments are left out: the gauge reads neither.
+ */
+export async function loadPersonDashboardSnapshot(repos: Repositories, workspaceId: EntityId, boards: Board[], userId: EntityId): Promise<DashboardSnapshot> {
+  const active = boards.filter((b) => b.workspaceId === workspaceId && b.archivedAt === null && b.system !== "APP_DEVELOPMENT");
+  const [workspace, teams, named] = await Promise.all([
+    repos.workspaces.getById(workspaceId),
+    repos.teams.listByWorkspace(workspaceId),
+    active.length ? repos.items.listValuesNamingUser(active.map((b) => b.id), userId, { direct: true }) : Promise.resolve([]),
+  ]);
+  if (!workspace) throw new NotFoundError("Workspace", workspaceId);
+  const itemIds = [...new Set(named.map((v) => v.itemId))];
+  const [items, values, assets] = itemIds.length
+    ? await Promise.all([repos.items.listByIds(itemIds), repos.items.listValuesByItems(itemIds), repos.itemAssets.listByItems(itemIds)])
+    : [[], [], []];
+  const onBoards = new Set(active.map((b) => b.id));
+  const mine = items.filter((i) => onBoards.has(i.boardId));
+  const touched = active.filter((b) => mine.some((i) => i.boardId === b.id));
+  const perBoard = await Promise.all(touched.map(async (board) => ({ groups: await repos.boards.listGroups(board.id), columns: await repos.boards.listColumns(board.id) })));
+  const ids = new Set(mine.map((i) => i.id));
+  const links = mine.length ? (await repos.links.listByWorkspace(workspaceId)).filter((l) => ids.has(l.itemAId) && ids.has(l.itemBId)) : [];
+  return {
+    workspace: { id: workspace.id, name: workspace.name, slug: workspace.slug, assetRates: workspace.assetRates ?? null, workTypes: workspace.workTypes ?? null },
+    teams: teams.filter((t) => t.archivedAt === null),
+    departments: [],
+    boards: touched,
+    groups: perBoard.flatMap((b) => b.groups),
+    columns: perBoard.flatMap((b) => b.columns),
+    items: mine,
+    values: values.filter((v) => ids.has(v.itemId)),
+    assets: assets.filter((a) => ids.has(a.itemId)),
+    links,
+    statusChanges: [],
+    users: [],
     generatedAt: new Date().toISOString(),
   };
 }

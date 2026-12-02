@@ -1,3 +1,4 @@
+import type { WorkloadSettings } from "@/domain/workload/workload-gauge";
 import type { BookingFormTemplate } from "@/domain/booking/booking-template";
 import type { AssetRates } from "@/domain/workspace/asset-rate";
 import type { WorkTypes } from "@/domain/workspace/work-type";
@@ -58,6 +59,12 @@ export interface Workspace extends Timestamps {
   description?: string | null;
   /** What each T-shirt size means in working time. Absent means the defaults. See `@/domain/workspace/size-scale`. */
   sizeScale?: SizeScale | null;
+  /**
+   * Where each workload level starts, for teams and for people, and how many
+   * working days count as "current". Absent means the defaults; read through
+   * normaliseWorkloadSettings. See `@/domain/workload/workload-gauge`.
+   */
+  workloadLevels?: WorkloadSettings | null;
   /**
    * What this workspace stamps on its tickets: "CP" gives CP_001, CP_002.
    *

@@ -6,9 +6,13 @@ import * as React from "react";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { Badge } from "@/components/ui/badge";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { User } from "@/domain";
 import { useWorkspace } from "@/features/workspace/workspace-context";
+import { usePersonWorkload } from "@/features/workload/hooks";
+import { fillWords, levelLabel, levelTextClass, MiniGauge } from "@/features/workload/workload-gauge-view";
 import { routes } from "@/lib/routes";
+import { cn } from "@/lib/utils";
 
 /** "4:12 pm", in their timezone; null when it cannot be read. */
 function localTime(timezone: string, now: Date): string | null {
@@ -53,6 +57,31 @@ export function PersonCard({ userId, children }: { userId: string; children: Rea
         {open && <PersonCardBody user={user} onClose={() => setOpen(false)} />}
       </HoverCardContent>
     </HoverCard>
+  );
+}
+
+/** A hint of how full they are: a small gauge, the level and the fill. Read only once the card is open. */
+function PersonCardWorkload({ userId }: { userId: string }) {
+  const { gauge, failed } = usePersonWorkload(userId);
+  if (failed) return null;
+  return (
+    <div className="flex h-[3.25rem] items-center gap-2.5 border-t border-border/60 px-3" data-testid="person-card-workload">
+      {gauge ? (
+        <>
+          <MiniGauge gauge={gauge} size={48} />
+          <div className="min-w-0 text-xs">
+            <p className={cn("font-semibold", levelTextClass(gauge.level))} data-testid="person-card-workload-level">
+              {levelLabel(gauge.level)}
+            </p>
+            <p className="text-muted-foreground tabular-nums">
+              {fillWords(gauge)} · {gauge.taskCount} {gauge.taskCount === 1 ? "task" : "tasks"}
+            </p>
+          </div>
+        </>
+      ) : (
+        <Skeleton className="h-8 w-40" />
+      )}
+    </div>
   );
 }
 
@@ -112,6 +141,7 @@ function PersonCardBody({ user, onClose }: { user: User; onClose: () => void }) 
           </Row>
         )}
       </dl>
+      {member?.status === "ACTIVE" && member.role !== "GUEST" && !user.deactivatedAt && <PersonCardWorkload userId={user.id} />}
       <div className="flex items-center gap-1 border-t border-border/60 p-1.5">
         <Link href={routes.person(ws.slug, user.id)} onClick={onClose} className="flex-1 rounded-md px-1.5 py-1 text-xs font-medium transition-colors hover:bg-accent/70" data-testid="person-card-profile">
           View profile

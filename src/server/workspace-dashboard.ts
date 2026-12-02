@@ -38,5 +38,8 @@ export async function loadWorkspaceDashboard(request: Request, slug: string): Pr
   ]);
   const viewer = buildPermissionContext({ userId: data.user.id, workspaceMembers: members, teamMembers, boardMembers, teams });
   if (viewer.workspaceRole === null) throw new HttpError(403, "Only members of this workspace can see its dashboard.");
-  return loadViewerDashboard(repos, workspace.id, viewer);
+  // ?person=<id>: only that person's tasks, for the workload gauge on a profile.
+  const person = new URL(request.url).searchParams.get("person");
+  if (person !== null && !/^[0-9a-f-]{36}$/i.test(person)) throw new HttpError(400, "That person id is not valid.");
+  return loadViewerDashboard(repos, workspace.id, viewer, person);
 }

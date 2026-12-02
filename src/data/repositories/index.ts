@@ -363,8 +363,13 @@ export interface ItemRepository {
    * `userIds` holds them. Asked by the database, so a person's tasks are found
    * without reading every cell of every board. Which column a value sits in is
    * not checked here; the caller holds the columns and decides which count.
+   *
+   * `direct` reads the table itself rather than through the database's check
+   * of what the signed-in person may see: for the server's service-role read,
+   * where there is no one signed in, the check finds nothing, and the caller
+   * trims by viewer afterwards.
    */
-  listValuesNamingUser(boardIds: EntityId[], userId: EntityId): Promise<ItemColumnValue[]>;
+  listValuesNamingUser(boardIds: EntityId[], userId: EntityId, options?: { direct?: boolean }): Promise<ItemColumnValue[]>;
   setValue(itemId: EntityId, columnId: EntityId, value: ColumnValue): Promise<ItemColumnValue>;
   setValues(values: Array<{ itemId: EntityId; columnId: EntityId; value: ColumnValue }>): Promise<ItemColumnValue[]>;
   /**
