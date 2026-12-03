@@ -18,6 +18,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.199.3",
+    date: "2026-12-03",
+    title: "Profiles awaiting approval",
+    changes: [
+      "Someone waiting for approval shows Awaiting approval on their profile instead of a role, and their profile leaves out the work figures and lists until they're let in.",
+      "A profile shows one Live badge, on its workload card.",
+    ],
+  },
+  {
     version: "0.199.2",
     date: "2026-12-03",
     title: "Asset lines: links on hover",

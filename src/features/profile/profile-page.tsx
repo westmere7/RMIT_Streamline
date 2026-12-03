@@ -15,7 +15,6 @@ import { ProfileLeave, useProfileLeave } from "@/features/calendar/profile-leave
 import type { WorkspaceRole } from "@/domain";
 import { assetCount, formatWorkHours, isProgressLabel } from "@/domain";
 import { describeActivity } from "@/features/activity/format-activity";
-import { Freshness } from "@/features/dashboard/dashboard-controls";
 import { useCurrentUser } from "@/features/auth/auth-context";
 import { assetTypeLabel } from "@/features/items/item-assets-recap";
 import { EditProfileDialog } from "@/features/profile/edit-profile-dialog";
@@ -151,7 +150,13 @@ export function ProfilePage({ userId }: { userId: string }) {
               <h2 className="truncate text-lg font-semibold" data-testid="profile-name">
                 {user.displayName}
               </h2>
-              {member && <Badge variant="muted">{ROLE_LABEL[member.role]}</Badge>}
+              {/* Not let in yet: no role to speak of. */}
+              {member && member.status !== "AWAITING_APPROVAL" && <Badge variant="muted">{ROLE_LABEL[member.role]}</Badge>}
+              {member?.status === "AWAITING_APPROVAL" && (
+                <Badge variant="warning" data-testid="profile-awaiting-approval">
+                  Awaiting approval
+                </Badge>
+              )}
               {member?.status === "INVITED" && <Badge variant="warning">Pending onboarding</Badge>}
               {user.deactivatedAt && <Badge variant="outline">Deactivated</Badge>}
               {group && (
@@ -202,11 +207,16 @@ export function ProfilePage({ userId }: { userId: string }) {
           </div>
         </section>
 
-        {/* The figures' own heading, with how fresh they are: live like the dashboard,
-            amber while it reads again, "Not updating" when a refresh failed. */}
-        <div className="mt-5 flex items-center justify-between gap-3 px-1">
+        {/* Someone not yet let in has no work here to show. */}
+        {member?.status === "AWAITING_APPROVAL" ? (
+          <div className="mt-5 rounded-xl border border-border/70 bg-card px-5 py-4 text-[13px] text-muted-foreground shadow-xs" data-testid="profile-awaiting-note">
+            Waiting for an admin to approve them.
+          </div>
+        ) : (
+        <>
+        {/* The figures' own heading. Their freshness is the workload card's Live badge: one is enough. */}
+        <div className="mt-5 px-1">
           <p className="label-quiet">Work</p>
-          <Freshness refreshing={work.isFetching && !work.isLoading} failed={work.isError && !!work.data} testId="profile-live" upToDate="Up to date with the boards." />
         </div>
         {!work.data ? (
           work.isError ? (
@@ -402,6 +412,8 @@ export function ProfilePage({ userId }: { userId: string }) {
               </TabsContent>
             </Tabs>
           </>
+        )}
+        </>
         )}
       </div>
 
