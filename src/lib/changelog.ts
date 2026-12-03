@@ -18,6 +18,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.199.2",
+    date: "2026-12-03",
+    title: "Asset lines: links on hover",
+    changes: [
+      "Hovering an asset line with links shows its first two links in place of its type, people and date. A link opens in a new tab; beside it, Open and Copy, which ticks once copied.",
+      "Clicking anywhere on an asset line opens it, not just its name.",
+      "Done asset lines are faded, no longer struck through.",
+    ],
+  },
+  {
     version: "0.199.1",
     date: "2026-12-03",
     title: "Hours left on the workload card",

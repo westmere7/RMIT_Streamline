@@ -13,7 +13,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import type { AssetLink, TagOption, User } from "@/domain";
 import { ASSET_TYPE_OPTIONS, assetCount, groupAssetBlocks } from "@/domain";
 import { AssetBlockDialog, type AssetBlockForm } from "@/features/assets/asset-block-dialog";
-import { cleanDraftLinks, LinksEditor, linkMenuActions, sameLinks } from "@/features/assets/asset-links";
+import { AssetLinksPeek, cleanDraftLinks, LinksEditor, linkMenuActions, sameLinks } from "@/features/assets/asset-links";
 import { DatePicker } from "@/features/boards/components/pickers/date-picker";
 import { PersonPicker } from "@/features/boards/components/pickers/person-picker";
 import { assetTypeLabel } from "@/features/items/item-assets-recap";
@@ -524,6 +524,8 @@ function AssetRowCard({
   // line, where it is not competing with the type or the date, but always one
   // tap away rather than one hover.
   const linkActions = fields.links ? linkMenuActions(row.links) : [];
+  // The line's own links first, then its block's: what the hover shows.
+  const peekLinks = fields.links ? [...row.links, ...row.blockLinks].slice(0, 2) : [];
   const menuActions: MenuAction[] = [
     ...linkActions,
     ...(canEdit
@@ -568,7 +570,7 @@ function AssetRowCard({
 
       <div
         className={cn(
-          "min-w-0 flex-1 rounded-xl border border-border/70 bg-card shadow-xs transition-colors",
+          "group/line min-w-0 flex-1 rounded-xl border border-border/70 bg-card shadow-xs transition-colors",
           !open && "hover:bg-accent/40",
           done && "bg-card/60",
           open && "border-border ring-1 ring-border/60",
@@ -576,7 +578,17 @@ function AssetRowCard({
       >
         {/* ---- The row you read -------------------------------------------- */}
         <ContextActions actions={menuActions} disabled={renaming} className="w-56" onCloseAutoFocus={menuFocus.onCloseAutoFocus}>
-        <div className="flex items-center gap-2 px-2.5 py-2">
+        {/* A click anywhere on the row opens it, but not on its own controls (the tick, the menu, a link). */}
+        <div
+          className={cn("flex items-center gap-2 px-2.5 py-2", !renaming && "cursor-pointer")}
+          onClick={(e) => {
+            const target = e.target as HTMLElement;
+            if (target.closest('a, input, textarea, [role="checkbox"], [role="menuitem"]')) return;
+            const control = target.closest("button");
+            if (control && control.dataset.testid !== "asset-name") return;
+            click();
+          }}
+        >
           {fields.done && (
             <button
               type="button"
@@ -597,7 +609,7 @@ function AssetRowCard({
           )}
 
           {/* Name and summary together: one target, so a click anywhere along the row opens it. */}
-          <div className="flex min-w-0 flex-1 items-center gap-2 select-none" onClick={click} onDoubleClick={rename}>
+          <div className="flex min-w-0 flex-1 items-center gap-2 select-none" onDoubleClick={rename}>
             {renaming && canEdit ? (
               <TextField
                 value={row.name}
@@ -618,7 +630,7 @@ function AssetRowCard({
                 className="min-w-[3.5rem] flex-1 truncate rounded-md py-1 text-left text-[13px] font-medium"
                 data-testid="asset-name"
               >
-                <span className={cn(done && "text-muted-foreground line-through")}>{row.name}</span>
+                <span className={cn(done && "text-muted-foreground")}>{row.name}</span>
               </button>
             )}
 
@@ -639,8 +651,9 @@ function AssetRowCard({
               by. */}
           {!open && !renaming && detailed && shown.dueDate && <DueText dueDate={shown.dueDate} done={done} overdue={overdue} />}
 
+          {/* While the pointer is on a line with links, its first two links stand in for the details. */}
           {!open && !renaming && !detailed && (showPeople || showDue) && (
-            <div className="flex shrink-0 items-center gap-1.5 text-2xs text-muted-foreground @max-[28rem]/assets:hidden @min-[32rem]/assets:hidden" data-testid="asset-meta">
+            <div className={cn("flex shrink-0 items-center gap-1.5 text-2xs text-muted-foreground @max-[28rem]/assets:hidden @min-[32rem]/assets:hidden", peekLinks.length > 0 && "group-hover/line:!hidden")} data-testid="asset-meta">
               {showPeople && (
                 <span className="flex -space-x-1">
                   {assignees.slice(0, 3).map((u) => (
@@ -661,7 +674,7 @@ function AssetRowCard({
               same width on every row, so the list reads down as a table. A
               detail a line does not have leaves its column empty. */}
           {!open && !renaming && !detailed && (
-            <div className="hidden shrink-0 items-center gap-2.5 text-2xs text-muted-foreground @min-[32rem]/assets:grid" style={{ gridTemplateColumns: columnTemplate }} data-testid="asset-columns">
+            <div className={cn("hidden shrink-0 items-center gap-2.5 text-2xs text-muted-foreground @min-[32rem]/assets:grid", peekLinks.length > 0 && "group-hover/line:!hidden")} style={{ gridTemplateColumns: columnTemplate }} data-testid="asset-columns">
               <span className="text-right tabular">{count > 1 ? `×${count}` : ""}</span>
               {fields.type && <span className="truncate" title={typeLabel?.name}>{typeLabel?.name ?? ""}</span>}
               {hasPeopleColumn && (
@@ -677,6 +690,7 @@ function AssetRowCard({
               )}
             </div>
           )}
+          {!open && !renaming && !detailed && peekLinks.length > 0 && <AssetLinksPeek links={peekLinks} className="hidden shrink-0 group-hover/line:flex @max-[28rem]/assets:!hidden" />}
 
           {/* Everything else behind a "…", links included. It sits on the row at
               rest: a control that only exists under a pointer is a control a
