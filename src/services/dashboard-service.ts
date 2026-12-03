@@ -1,4 +1,4 @@
-import type { Board, DashboardShare, DashboardShareGate, DashboardSnapshot, EntityId, ISODate, PublicDashboardPayload, PublicDashboardResponse, ShareRefusal, User } from "@/domain";
+import type { Board, DashboardShare, DashboardShareGate, DashboardSnapshot, EntityId, ISODate, PublicDashboardPayload, PublicDashboardResponse, ShareRefusal, User, WorkspaceDashboardResponse } from "@/domain";
 import { generateShareToken, isPlausibleShareToken, publicDashboardSnapshot, refuseDashboardShare, viewerDashboardSnapshot } from "@/domain";
 import type { Repositories } from "@/data/repositories";
 import { NotFoundError } from "@/data/repositories";
@@ -29,8 +29,10 @@ export interface PublicDashboardTransport {
    * The workspace's own dashboard for the signed-in reader, counted over every
    * board (src/server/workspace-dashboard.ts); with a focus, only that
    * person's or that team's tasks (the workload gauge on a profile or a team page).
+   * `known` is the tag of the snapshot the page holds; when nothing has changed
+   * since, the answer is "unchanged" and nothing is read.
    */
-  loadWorkspace(workspaceSlug: string, focus?: SnapshotFocus): Promise<DashboardSnapshot>;
+  loadWorkspace(workspaceSlug: string, focus?: SnapshotFocus, known?: string): Promise<WorkspaceDashboardResponse>;
 }
 
 /** A read cut down to one person's tasks or one team's, or null for the whole workspace. */
@@ -62,9 +64,14 @@ export class DashboardService {
    * viewerDashboardSnapshot). With Supabase the reader's session cannot see
    * those boards, so the server reads them with the service role.
    */
-  async loadForViewer(input: { workspaceId: EntityId; workspaceSlug: string; viewer: PermissionContext; focus?: SnapshotFocus }): Promise<DashboardSnapshot> {
-    if (this.transport) return this.transport.loadWorkspace(input.workspaceSlug, input.focus ?? null);
-    return loadViewerDashboard(this.repos, input.workspaceId, input.viewer, input.focus ?? null);
+  async loadForViewer(input: { workspaceId: EntityId; workspaceSlug: string; viewer: PermissionContext; focus?: SnapshotFocus; /** The snapshot this read already holds: handed back as it is when nothing has changed. */ previous?: DashboardSnapshot | null }): Promise<DashboardSnapshot> {
+    if (!this.transport) return loadViewerDashboard(this.repos, input.workspaceId, input.viewer, input.focus ?? null);
+    const previous = input.previous?.revision ? input.previous : null;
+    const response = await this.transport.loadWorkspace(input.workspaceSlug, input.focus ?? null, previous?.revision ?? "");
+    if (!("unchanged" in response)) return response;
+    // Only an answer to the tag we sent can be "unchanged"; anything else is the server's mistake.
+    if (!previous || response.revision !== previous.revision) throw new Error("The dashboard answered unchanged to a revision it was not given.");
+    return previous;
   }
 
   /** The workspace's link, or null when it has never been shared. */

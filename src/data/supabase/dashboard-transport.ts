@@ -1,4 +1,4 @@
-import type { DashboardShareGate, DashboardSnapshot, PublicDashboardResponse } from "@/domain";
+import type { DashboardShareGate, PublicDashboardResponse, WorkspaceDashboardResponse } from "@/domain";
 import { callApi } from "./api-call";
 import type { PublicDashboardTransport, SnapshotFocus } from "@/services/dashboard-service";
 import { ShareAccessError, type ShareFailure } from "@/services/board-share-service";
@@ -18,10 +18,16 @@ export class HttpDashboardTransport implements PublicDashboardTransport {
     return call<PublicDashboardResponse>(`/api/dashboard/${encodeURIComponent(token)}`, { method: "POST", body: JSON.stringify({ password, revision }) });
   }
 
-  /** The workspace's own dashboard, every board counted, for the signed-in member. */
-  async loadWorkspace(workspaceSlug: string, focus: SnapshotFocus = null): Promise<DashboardSnapshot> {
-    const query = !focus ? "" : "person" in focus ? `?person=${encodeURIComponent(focus.person)}` : `?team=${encodeURIComponent(focus.team)}`;
-    return callApi<DashboardSnapshot>(`/api/workspace-dashboard/${encodeURIComponent(workspaceSlug)}${query}`, { method: "GET" }, { auth: "required" });
+  /**
+   * The workspace's own dashboard, every board counted, for the signed-in
+   * member. `known` is the tag of the snapshot the page holds ("" for none):
+   * when nothing changed the answer is just `{ unchanged, revision }`.
+   */
+  async loadWorkspace(workspaceSlug: string, focus: SnapshotFocus = null, known = ""): Promise<WorkspaceDashboardResponse> {
+    const params = new URLSearchParams();
+    if (focus) params.set("person" in focus ? "person" : "team", "person" in focus ? focus.person : focus.team);
+    params.set("rev", known);
+    return callApi<WorkspaceDashboardResponse>(`/api/workspace-dashboard/${encodeURIComponent(workspaceSlug)}?${params}`, { method: "GET" }, { auth: "required" });
   }
 }
 

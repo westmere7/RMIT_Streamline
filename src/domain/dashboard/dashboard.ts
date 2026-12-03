@@ -57,7 +57,23 @@ export interface DashboardSnapshot {
    */
   statusChanges?: StatusChange[];
   generatedAt: ISODateTime;
+  /**
+   * For a signed-in read: the server's tag for what it read (the workspace's
+   * revision, the reader's access and the build). Sent back on the next read,
+   * it lets the server answer "unchanged" without reading anything. Absent
+   * from the local provider, which always reads.
+   */
+  revision?: string | null;
 }
+
+/** A signed-in read that already holds what the server would send. */
+export interface WorkspaceDashboardUnchanged {
+  unchanged: true;
+  revision: string;
+}
+
+/** What /api/workspace-dashboard answers a page that sends the tag it holds. */
+export type WorkspaceDashboardResponse = DashboardSnapshot | WorkspaceDashboardUnchanged;
 
 /**
  * The public link of a workspace's dashboard.

@@ -1,5 +1,6 @@
 "use client";
 
+import { clearKeptSnapshots } from "@/features/dashboard/snapshot-cache";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { AuthSession, User } from "@/domain";
@@ -64,6 +65,8 @@ export function AuthProviderContext({ children }: { children: React.ReactNode })
     await auth.signOut();
     setSession(null);
     queryClient.clear();
+    // The dashboard and workload copies kept in this browser go with the session.
+    void clearKeptSnapshots();
   }, [auth, queryClient]);
 
   const changePassword = useCallback((input: { currentPassword: string; newPassword: string }) => auth.changePassword(input), [auth]);

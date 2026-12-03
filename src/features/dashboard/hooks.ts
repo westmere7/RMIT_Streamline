@@ -10,6 +10,7 @@ import { queryKeys } from "@/lib/query/keys";
 import { useRealtime, type RealtimeBinding } from "@/lib/realtime/use-realtime";
 import type { DashboardShareSettings } from "@/services";
 import { useWorkspaceRowChecks } from "@/lib/realtime/in-workspace";
+import { readWithKeptCopy } from "./snapshot-cache";
 
 /**
  * A safety net under realtime: even a silent channel refreshes the figures this
@@ -60,11 +61,13 @@ const MIN_REFETCH_MS = 20_000;
  */
 export function useDashboardSnapshot(workspace: { id: string; slug: string }, viewer: PermissionContext, { live = true }: { live?: boolean } = {}) {
   const services = useServices();
+  const queryClient = useQueryClient();
   return useQuery({
     // By reader: "View as" reads another person's trimming. The workspace key
     // stays in front, so every invalidation of the dashboard still reaches it.
     queryKey: [...queryKeys.dashboard(workspace.id), viewer.userId],
-    queryFn: () => services.dashboard.loadForViewer({ workspaceId: workspace.id, workspaceSlug: workspace.slug, viewer }),
+    // Sends the copy it holds: unchanged, the server says so and nothing is read.
+    queryFn: ({ queryKey }) => readWithKeptCopy(queryClient, queryKey, `${viewer.userId}|${workspace.id}|all`, (previous) => services.dashboard.loadForViewer({ workspaceId: workspace.id, workspaceSlug: workspace.slug, viewer, previous })),
     staleTime: live ? 0 : BORROWED_STALE_MS,
     refetchInterval: live ? SNAPSHOT_REFRESH_MS : false,
     // Not in the background. A tab nobody is looking at has no figures to keep
@@ -84,7 +87,8 @@ export function useDashboardSnapshot(workspace: { id: string; slug: string }, vi
  * holds. In local mode the BroadcastChannel sync (src/features/data/local-realtime-sync.tsx)
  * invalidates the same key.
  */
-export function useDashboardRealtime(workspaceId: string | null): void {
+export function useDashboardRealtime(workspaceId: string | null): void {
+
   const checks = useWorkspaceRowChecks();
   const bindings = React.useMemo<RealtimeBinding[]>(() => {
     if (!workspaceId) return [];

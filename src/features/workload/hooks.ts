@@ -1,12 +1,13 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
 import type { EntityId, WorkingCalendar, WorkloadGauge, WorkloadHistoryPoint, WorkloadHistoryTask, WorkloadPeriodKind, WorkloadPerson, WorkloadScope, WorkloadSettings, WorkloadTask } from "@/domain";
 import { normaliseWorkloadSettings, workloadGauge, workloadHistory, workloadPeriods } from "@/domain";
 import { useServices } from "@/features/data/data-context";
 import { buildFacts, type DashboardFacts } from "@/features/dashboard/analytics";
 import { useToday } from "@/features/dashboard/hooks";
+import { readWithKeptCopy } from "@/features/dashboard/snapshot-cache";
 import { useAssetRates, useSizeScale } from "@/features/boards/size-fit";
 import { useHolidays, useLeave } from "@/features/calendar/hooks";
 import { useWorkspace } from "@/features/workspace/workspace-context";
@@ -111,11 +112,12 @@ const LIVE_QUERY = { staleTime: 0, refetchInterval: LIVE_REFRESH_MS, refetchInte
 export function usePersonWorkload(userId: EntityId, { enabled = true, live = false }: { enabled?: boolean; /** On a page of its own (the profile): kept current. The hover card reads once. */ live?: boolean } = {}): { gauge: WorkloadGauge | null; inputs: WorkloadInputs | null; loading: boolean; failed: boolean; freshness: WorkloadFreshness } {
   const ws = useWorkspace();
   const services = useServices();
+  const queryClient = useQueryClient();
   const viewer = ws.permissions;
   const snapshot = useQuery({
     // Under the dashboard's key, so whatever refreshes the dashboard refreshes this too.
     queryKey: [...queryKeys.dashboard(ws.workspace.id), "person", userId, viewer.userId],
-    queryFn: () => services.dashboard.loadForViewer({ workspaceId: ws.workspace.id, workspaceSlug: ws.workspace.slug, viewer, focus: { person: userId } }),
+    queryFn: ({ queryKey }) => readWithKeptCopy(queryClient, queryKey, `${viewer.userId}|${ws.workspace.id}|person:${userId}`, (previous) => services.dashboard.loadForViewer({ workspaceId: ws.workspace.id, workspaceSlug: ws.workspace.slug, viewer, focus: { person: userId }, previous })),
     ...(live ? LIVE_QUERY : { staleTime: PERSON_STALE_MS, refetchOnWindowFocus: false }),
     enabled,
   });
@@ -133,10 +135,11 @@ export function usePersonWorkload(userId: EntityId, { enabled = true, live = fal
 export function useTeamWorkload(teamId: EntityId): { gauge: WorkloadGauge | null; inputs: WorkloadInputs | null; loading: boolean; failed: boolean; freshness: WorkloadFreshness } {
   const ws = useWorkspace();
   const services = useServices();
+  const queryClient = useQueryClient();
   const viewer = ws.permissions;
   const snapshot = useQuery({
     queryKey: [...queryKeys.dashboard(ws.workspace.id), "team", teamId, viewer.userId],
-    queryFn: () => services.dashboard.loadForViewer({ workspaceId: ws.workspace.id, workspaceSlug: ws.workspace.slug, viewer, focus: { team: teamId } }),
+    queryFn: ({ queryKey }) => readWithKeptCopy(queryClient, queryKey, `${viewer.userId}|${ws.workspace.id}|team:${teamId}`, (previous) => services.dashboard.loadForViewer({ workspaceId: ws.workspace.id, workspaceSlug: ws.workspace.slug, viewer, focus: { team: teamId }, previous })),
     ...LIVE_QUERY,
   });
   const facts = React.useMemo(() => (snapshot.data ? buildFacts(snapshot.data) : null), [snapshot.data]);

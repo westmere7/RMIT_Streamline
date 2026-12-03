@@ -18,6 +18,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.199.0",
+    date: "2026-12-03",
+    title: "Workload and dashboard only read what changed",
+    changes: [
+      "The dashboard, team pages, profiles and hover cards check whether anything has changed before reading. When nothing has, they keep what they have: a few bytes instead of up to a few megabytes.",
+      "The last read is kept in this browser, so reopening or reloading a page shows its figures as soon as the check comes back. Signing out clears it.",
+    ],
+  },
+  {
     version: "0.198.3",
     date: "2026-12-02",
     title: "Guide: Workload",
