@@ -73,6 +73,22 @@ export function levelTextClass(level: GaugeLevel): string {
   return LEVEL_TEXT[level];
 }
 
+/** Hours left in the window against the hours available, in whole hours: "55/148 h", or "−20/148 h" when the load is over. */
+export function hoursLeftText(gauge: Pick<WorkloadGauge, "capacityHours" | "loadHours">): string {
+  const left = Math.round(gauge.capacityHours - gauge.loadHours);
+  return `${left < 0 ? "−" : ""}${Math.abs(left).toLocaleString()}/${Math.round(gauge.capacityHours).toLocaleString()} h`;
+}
+
+/** The same, red when the load is over the hours available. */
+export function HoursLeft({ gauge, className }: { gauge: Pick<WorkloadGauge, "capacityHours" | "loadHours">; className?: string }) {
+  const over = gauge.loadHours - gauge.capacityHours >= 0.5;
+  return (
+    <span className={cn("tabular-nums", over && "font-medium text-red-600 dark:text-red-400", className)} title={over ? `${formatHours(gauge.loadHours - gauge.capacityHours)} over the hours available` : `${formatHours(Math.max(0, gauge.capacityHours - gauge.loadHours))} left of ${formatHours(gauge.capacityHours)}`} data-testid="workload-hours-left">
+      {hoursLeftText(gauge)}
+    </span>
+  );
+}
+
 /** The arc runs to this much of capacity; anything over sits at its end. */
 const ARC_MAX = 1.5;
 const SWEEP = 90; // degrees either side of straight up: a half circle
@@ -173,7 +189,7 @@ export function WorkloadBreakdown({ gauge, onOpen }: { gauge: WorkloadGauge; onO
           <Row key={b.bucket} label={WORKLOAD_BUCKET_LABELS[b.bucket]} hours={b.counted ? formatHours(b.hours) : null} count={countOf(b.items, "item")} share={b.counted ? (b.hours / scale) * grow : 0} tone={b.bucket === "overdue" ? "bg-red-500" : LEVEL_BG[gauge.level]} onClick={() => onOpen({ kind: "tasks", bucket: b.bucket })} testId={`workload-row-${b.bucket}`} />
         ))}
         <div className="col-span-4 my-1.5 border-t border-border/60" />
-        <Row label="Hours available" hours={formatHours(gauge.capacityHours)} count={countOf(gauge.people.length, "person", "people")} share={(gauge.capacityHours / scale) * grow} tone="bg-foreground/40" onClick={() => onOpen({ kind: "people" })} testId="workload-row-capacity" />
+        <Row label="Hours available" hours={<HoursLeft gauge={gauge} />} count={countOf(gauge.people.length, "person", "people")} share={(gauge.capacityHours / scale) * grow} tone="bg-foreground/40" onClick={() => onOpen({ kind: "people" })} testId="workload-row-capacity" />
         {away > 0 && <Row label="Leave and closures" hours={`−${formatHours(away)}`} count={`${Math.round(daysAway * 10) / 10} d`} share={(away / scale) * grow} tone="bg-foreground/20" onClick={() => onOpen({ kind: "people" })} testId="workload-row-away" />}
       </div>
     </div>
@@ -183,7 +199,7 @@ export function WorkloadBreakdown({ gauge, onOpen }: { gauge: WorkloadGauge; onO
 const countOf = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** A row of the breakdown. No `hours`: shown, not counted (no date, or no estimate). */
-function Row({ label, hours, count, share, tone, onClick, testId }: { label: string; hours: string | null; count: string; share: number; tone: string; onClick: () => void; testId: string }) {
+function Row({ label, hours, count, share, tone, onClick, testId }: { label: string; hours: React.ReactNode | null; count: string; share: number; tone: string; onClick: () => void; testId: string }) {
   return (
     <button type="button" onClick={onClick} title={hours === null ? "Not counted in the load: no date or no estimate" : undefined} className="group col-span-4 -mx-1.5 grid grid-cols-subgrid items-center rounded-md px-1.5 py-1 text-left text-xs hover:bg-muted/60" data-testid={testId}>
       <span className="whitespace-nowrap text-muted-foreground group-hover:text-foreground">{label}</span>

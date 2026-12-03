@@ -4,7 +4,7 @@ import * as React from "react";
 import { DynamicIcon } from "@/components/shared/dynamic-icon";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { PersonName } from "@/features/members/person-chip";
-import { formatHours, type Team, type WorkloadGauge, type WorkloadHistoryPoint } from "@/domain";
+import type { Team, WorkloadGauge, WorkloadHistoryPoint } from "@/domain";
 import type { DashboardFacts } from "@/features/dashboard/analytics";
 import { Panel } from "@/features/dashboard/panels";
 import { useWorkspaceOptional } from "@/features/workspace/workspace-context";
@@ -13,7 +13,7 @@ import { formatShortDate } from "@/lib/dates/dates";
 import { cn } from "@/lib/utils";
 import { gaugeFor, historyFor, useHistoryKind, useWorkloadInputs } from "./hooks";
 import { workloadTeams } from "./workload-data";
-import { WorkloadGaugeCard, WorkloadGaugeSkeleton } from "./workload-gauge-view";
+import { HoursLeft, WorkloadGaugeCard, WorkloadGaugeSkeleton } from "./workload-gauge-view";
 import { HistoryKindToggle } from "./workload-history-line";
 
 type Mode = "teams" | "members";
@@ -52,19 +52,19 @@ function CurrentWorkload({ facts, teamIds }: { facts: DashboardFacts; teamIds: s
 
   const cards = React.useMemo(() => {
     if (!inputs) return [];
-    const out: Array<{ id: string; name: string; subtitle: string; gauge: WorkloadGauge; history: WorkloadHistoryPoint[]; avatar?: string; team?: Team }> = [];
+    const out: Array<{ id: string; name: string; subtitle: React.ReactNode; gauge: WorkloadGauge; history: WorkloadHistoryPoint[]; avatar?: string; team?: Team }> = [];
     const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
     if (mode === "teams") {
       for (const team of workloadTeams(ws.teams)) {
         if (teamIds && !teamIds.includes(team.id)) continue;
         const gauge = gaugeFor(inputs, { kind: "team", teamId: team.id });
-        out.push({ id: team.id, name: team.name, subtitle: `${plural(gauge.people.length, "member")} · ${formatHours(gauge.capacityHours)} available`, gauge, history: historyFor(inputs, { kind: "team", teamId: team.id }, historyKind), team });
+        out.push({ id: team.id, name: team.name, subtitle: <>{plural(gauge.people.length, "member")} · <HoursLeft gauge={gauge} /> available</>, gauge, history: historyFor(inputs, { kind: "team", teamId: team.id }, historyKind), team });
       }
     } else {
       for (const person of inputs.people) {
         if (teamIds && !person.teamIds.some((id) => teamIds.includes(id))) continue;
         const gauge = gaugeFor(inputs, { kind: "person", userId: person.id });
-        out.push({ id: person.id, name: person.name, subtitle: `${formatHours(gauge.capacityHours)} available`, gauge, history: historyFor(inputs, { kind: "person", userId: person.id }, historyKind), avatar: person.id });
+        out.push({ id: person.id, name: person.name, subtitle: <><HoursLeft gauge={gauge} /> available</>, gauge, history: historyFor(inputs, { kind: "person", userId: person.id }, historyKind), avatar: person.id });
       }
     }
     return out.sort((a, b) => (b.gauge.fill ?? -1) - (a.gauge.fill ?? -1) || a.name.localeCompare(b.name));

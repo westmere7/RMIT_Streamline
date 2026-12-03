@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.199.1",
+    date: "2026-12-03",
+    title: "Hours left on the workload card",
+    changes: [
+      "Workload cards show the hours left against the hours available, such as 55/148 h, and in red with a minus when the work is over.",
+    ],
+  },
+  {
     version: "0.199.0",
     date: "2026-12-03",
     title: "Workload and dashboard only read what changed",

@@ -2,12 +2,12 @@
 
 import * as React from "react";
 import { DynamicIcon } from "@/components/shared/dynamic-icon";
-import { formatHours, type Team } from "@/domain";
+import type { Team } from "@/domain";
 import { colorClasses } from "@/lib/colors";
 import { cn } from "@/lib/utils";
 import { historyFor, useHistoryKind, useTeamWorkload } from "./hooks";
 import { workloadTeams } from "./workload-data";
-import { WorkloadGaugeCard, WorkloadGaugeSkeleton } from "./workload-gauge-view";
+import { HoursLeft, WorkloadGaugeCard, WorkloadGaugeSkeleton } from "./workload-gauge-view";
 import { HistoryKindToggle } from "./workload-history-line";
 
 /**
@@ -31,7 +31,11 @@ function TeamWorkloadCard({ team, className }: { team: Team; className?: string 
     <WorkloadGaugeCard
       gauge={gauge}
       title="Current workload"
-      subtitle={`${members} ${members === 1 ? "member" : "members"} · ${formatHours(gauge.capacityHours)} available`}
+      subtitle={
+        <>
+          {members} {members === 1 ? "member" : "members"} · <HoursLeft gauge={gauge} /> available
+        </>
+      }
       icon={
         <span className={cn("grid size-7 shrink-0 place-items-center rounded-lg", colorClasses(team.color).soft)}>
           <DynamicIcon name={team.icon} className="size-4" />
