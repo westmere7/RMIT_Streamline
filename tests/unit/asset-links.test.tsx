@@ -43,10 +43,13 @@ function composer(rows: AssetComposerRow[] = [row()], props: Partial<React.Compo
 const open = async () => await userEvent.click(screen.getAllByTestId("asset-toggle")[0]!);
 
 describe("a deliverable's links, on the closed row", () => {
-  it("puts no link icons on the row", () => {
-    composer([row({ links: [preview, artwork] })]);
+  it("keeps its links off the row at rest: only the hover shows them, the first two", () => {
+    composer([row({ links: [preview, artwork, { ...preview, id: "l3", label: "Drive" }] })]);
     expect(screen.queryByTestId("asset-link-chips")).not.toBeInTheDocument();
-    expect(screen.getByTestId("asset-line")).not.toHaveTextContent("Preview");
+    // In the row, hidden until the pointer is on it (CSS), and no more than two.
+    const peek = screen.getByTestId("asset-links-peek");
+    expect(peek).toHaveClass("hidden");
+    expect(within(peek).getAllByTestId("asset-link-peek").map((c) => c.textContent)).toEqual(["Preview", "Final artwork"]);
   });
 
   it("lists every link in the menu, each to open or copy", async () => {

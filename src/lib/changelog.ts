@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.199.4",
+    date: "2026-12-04",
+    title: "Bookings are the booker's",
+    changes: [
+      "A task booked without signing in is recorded as the person on the form, not the workspace owner: their name is on the task, its activity (\"… booked …\") and the admins' alert. The owner stands in only when the form names nobody the workspace can record.",
+    ],
+  },
+  {
     version: "0.199.3",
     date: "2026-12-03",
     title: "Profiles awaiting approval",

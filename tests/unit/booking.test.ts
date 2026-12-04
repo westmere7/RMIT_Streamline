@@ -666,7 +666,12 @@ describe("booking a task", () => {
     const { board } = await services.workspace.ensureSystemEntities(SEED_WORKSPACE_ID, owner);
     const items = await services.repos.items.listByBoard(board.id);
     const item = items.find((i) => i.parentItemId === null && i.name === "Open Day wayfinding posters")!;
-    expect(item.createdBy).toBe(owner);
+    // Booked with no account behind it: recorded as the person the form names (added as pending), not the owner.
+    const booker = (await services.repos.users.list()).find((u) => u.email === request().requesterEmail.trim().toLowerCase())!;
+    expect(booker).toBeDefined();
+    expect(item.createdBy).toBe(booker.id);
+    const created = (await services.repos.activities.listByItem(item.id)).find((a) => a.eventType === "ITEM_CREATED")!;
+    expect(created.actorId).toBe(booker.id);
     // The asset lines are deliverables on the Assets tab, and nothing on the
     // board: a booking arrives as one task, not a task with a fold-out of rows
     // saying the same thing.
@@ -744,7 +749,9 @@ describe("booking a task", () => {
     const mine = await services.booking.submit({ workspaceSlug: "rmit", key: null, request: request({ assets: [] }), actorId: SEED_USER_IDS.jun });
     expect((await services.repos.items.getById(mine.itemId))!.createdBy).toBe(SEED_USER_IDS.jun);
     const stranger = await services.booking.submit({ workspaceSlug: "rmit", key: null, request: request({ assets: [] }), actorId: "00000000-0000-4000-8000-000000009999" });
-    expect((await services.repos.items.getById(stranger.itemId))!.createdBy).toBe(owner);
+    // A stranger's id counts for nothing: the booking is the form's person's.
+    const booker = (await services.repos.users.list()).find((u) => u.email === request().requesterEmail.trim().toLowerCase())!;
+    expect((await services.repos.items.getById(stranger.itemId))!.createdBy).toBe(booker.id);
   });
 
   it("rejects a stale key and a service the form has dropped", async () => {

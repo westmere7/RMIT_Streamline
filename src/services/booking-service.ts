@@ -408,9 +408,9 @@ export class BookingService {
    * Writes a booking onto its board: the chosen team's receiving board when it
    * has one, otherwise Task Allocation with the requested team noted. Each asset
    * line lands on the item's Assets tab and nowhere else. The item is recorded as
-   * the signed-in member when one booked it, else as the workspace owner (a
-   * public booking has no account behind it); the requester is in the columns and
-   * the description regardless.
+   * the signed-in member when one booked it, else as the person on the form (the
+   * pending member a public booking makes of them), else as the workspace owner;
+   * the requester is in the columns and the description regardless.
    */
   /**
    * The workspace's department called `name`, as the list spells it. Refused
@@ -497,7 +497,8 @@ export class BookingService {
     const landedTeam = direct ? (teams.find((t) => t.id === board.teamId) ?? null) : null;
 
     const [columns, groups, members] = await Promise.all([this.repos.boards.listColumns(board.id), this.repos.boards.listGroups(board.id), this.repos.workspaces.listMembers(workspaceId)]);
-    const actorId = this.actorFor(members, board, memberId);
+    // Who adds a requester the workspace does not have yet: the signed-in member, else the owner.
+    const inviterId = this.actorFor(members, board, memberId);
     // Task Allocation's intake group wherever it sits; a team's board, the group
     // its rule names while that group is still on the board, else its first group.
     const chosenGroupId = direct && route.kind === "board" && route.boardId === board.id ? (route.groupId ?? null) : null;
@@ -519,11 +520,16 @@ export class BookingService {
     let requesterId: EntityId | null = signedIn && (!formEmail || formEmail === ownEmail) ? signedIn : null;
     if (!requesterId && formEmail) {
       try {
-        requesterId = await this.requesters.ensure(workspaceId, { name: request.requesterName, email: request.requesterEmail }, actorId);
+        requesterId = await this.requesters.ensure(workspaceId, { name: request.requesterName, email: request.requesterEmail }, inviterId);
       } catch (error) {
         console.error("Could not record the requester as a person", error);
       }
     }
+    // Who the booking is recorded as: the member signed in, else the person who
+    // booked it (found or just added), and only when there is nobody to name,
+    // the owner. The task, its first activity and the admins' alert then say who
+    // actually booked it rather than the owner.
+    const actorId = signedIn ?? requesterId ?? inviterId;
 
     const placement = mapBookingToColumns(request, columns, { team, template, stakeholder: department, requesterId, teamOwnsBoard: direct && !!team && board.teamId === team.id });
     const description = describeBooking(request, placement);

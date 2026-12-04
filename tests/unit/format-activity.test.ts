@@ -15,6 +15,13 @@ function activity(overrides: Partial<Activity>): Activity {
 }
 
 describe("describeActivityText", () => {
+  it("says a task that came in through the form or the portal was booked, and anything else created", () => {
+    expect(describeActivityText(activity({ metadata: { itemName: "Posters", via: "booking" } }), users)).toBe("Danh booked Posters");
+    expect(describeActivityText(activity({ metadata: { itemName: "Posters", via: "portal" } }), users)).toBe("Danh booked Posters");
+    expect(describeActivityText(activity({ metadata: { itemName: "Posters" } }), users)).toBe("Danh created Posters");
+    expect(renderToStaticMarkup(React.createElement(React.Fragment, null, describeActivity(activity({ metadata: { itemName: "Posters", via: "booking" } }), users)))).toContain("booked");
+  });
+
   it("turns a status change into a sentence", () => {
     expect(
       describeActivityText(activity({ eventType: "ITEM_COLUMN_VALUE_UPDATED", metadata: { columnName: "Status", columnType: "STATUS", from: "In Progress", to: "Done" } }), users),

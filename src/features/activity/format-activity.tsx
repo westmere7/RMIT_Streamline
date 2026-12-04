@@ -83,7 +83,8 @@ export function describeActivity(activity: Activity, users: readonly User[], inc
     case "ITEM_CREATED":
       return (
         <>
-          {who} created <Mention href={links?.board(activity.boardId, activity.itemId)}>{m.itemName}</Mention>
+          {/* A task that came in through the booking form or the portal was booked, not made. */}
+          {who} {m.via === "booking" || m.via === "portal" ? "booked" : "created"} <Mention href={links?.board(activity.boardId, activity.itemId)}>{m.itemName}</Mention>
           {m.groupName ? <> in <Mention href={links?.board(activity.boardId)} className={quiet}>{m.groupName}</Mention></> : null}
         </>
       );
@@ -359,7 +360,7 @@ export function describeActivityText(activity: Activity, users: readonly User[])
       return to ? `${actor} moved the item to ${to}` : `${actor} moved the item`;
     }
     case "ITEM_CREATED":
-      return `${actor} created ${m.itemName}`;
+      return `${actor} ${m.via === "booking" || m.via === "portal" ? "booked" : "created"} ${m.itemName}`;
     case "ITEM_LINKED":
       return `${actor} linked ${m.itemName} with ${m.linkedItemName}`;
     case "ITEM_UNLINKED":
