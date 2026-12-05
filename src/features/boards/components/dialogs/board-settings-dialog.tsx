@@ -8,6 +8,7 @@ import { SimpleTooltip } from "@/components/ui/tooltip";
 import { Archive, ArchiveRestore, Eye, EyeOff, Plus, Trash2, X } from "lucide-react";
 import * as React from "react";
 import { UserAvatar } from "@/components/shared/user-avatar";
+import { PendingPersonRow, RemovingSpinner, usePendingPeople } from "@/features/members/pending-people";
 import { PersonName } from "@/features/members/person-chip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -148,7 +149,8 @@ function MembersSection({ board, manage }: { board: Board; manage: boolean }) {
   // through the team, not added to it, so not removable here.
   const viaTeam = teamEditorsOf(ws, board);
   const team = ws.teamById(board.teamId);
-  const candidates = ws.activeUsers.filter((u) => !members.some((m) => m.userId === u.id) && !viaTeam.some((t) => t.id === u.id));
+  const pending = usePendingPeople(members.map((m) => m.userId));
+  const candidates = ws.activeUsers.filter((u) => !members.some((m) => m.userId === u.id) && !viaTeam.some((t) => t.id === u.id) && !pending.adding.includes(u.id));
   const total = members.length + viaTeam.length;
   return (
     <div className="space-y-3">
@@ -178,7 +180,8 @@ function MembersSection({ board, manage }: { board: Board; manage: boolean }) {
                         key={user.id}
                         value={`${user.displayName} ${user.email}`}
                         onSelect={() => {
-                          actions.setMember.mutate({ userId: user.id, role: "EDITOR" });
+                          pending.startAdd(user.id);
+                          actions.setMember.mutate({ userId: user.id, role: "EDITOR" }, { onError: () => pending.failed(user.id) });
                           setAddOpen(false);
                         }}
                       >
@@ -200,7 +203,7 @@ function MembersSection({ board, manage }: { board: Board; manage: boolean }) {
           // Your own seat is somebody else's to change.
           const editable = canEditBoardSeat(ws.permissions, board, member.userId);
           return (
-            <li key={member.id} className="flex h-11 items-center gap-2.5 px-3 text-[13px]">
+            <li key={member.id} className={cn("flex h-11 items-center gap-2.5 px-3 text-[13px] transition-opacity", pending.isRemoving(member.userId) && "opacity-50")}>
               <UserAvatar user={user} size="md" />
               <span className="min-w-0 flex-1">
                 <PersonName user={user} className="block w-fit max-w-full truncate font-medium">{user?.displayName ?? "Unknown"}</PersonName>
@@ -224,14 +227,27 @@ function MembersSection({ board, manage }: { board: Board; manage: boolean }) {
               ) : (
                 <Badge variant="muted">{member.role.toLowerCase()}</Badge>
               )}
-              {editable && (
-                <Button variant="ghost" size="icon-xs" aria-label={`Remove ${user?.displayName}`} onClick={() => actions.removeMember.mutate(member.userId)}>
+              {editable && pending.isRemoving(member.userId) ? (
+                <RemovingSpinner />
+              ) : editable && (
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={`Remove ${user?.displayName}`}
+                  onClick={() => {
+                    pending.startRemove(member.userId);
+                    actions.removeMember.mutate(member.userId, { onError: () => pending.failed(member.userId) });
+                  }}
+                >
                   <X />
                 </Button>
               )}
             </li>
           );
         })}
+        {pending.adding.map((id) => (
+          <PendingPersonRow key={`adding-${id}`} user={ws.userById(id)} />
+        ))}
         {viaTeam.map((user) => (
           <li key={`team-${user.id}`} className="flex h-11 items-center gap-2.5 px-3 text-[13px]" data-testid="board-member-via-team">
             <UserAvatar user={user} size="md" />

@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.199.6",
+    date: "2026-12-05",
+    title: "Adding people shows progress",
+    changes: [
+      "Adding someone to a team or a board shows them straight away with a spinner and \"Adding…\" until it is saved; removing someone fades them with a spinner. A save that fails says so.",
+    ],
+  },
+  {
     version: "0.199.5",
     date: "2026-12-05",
     title: "Switching view marks the Default view as changed",

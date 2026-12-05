@@ -9,7 +9,8 @@ import { useServices } from "@/features/data/data-context";
 import { useWorkspace } from "@/features/workspace/workspace-context";
 import { newId, nowIso } from "@/lib/ids";
 import { queryKeys } from "@/lib/query/keys";
-import { routes } from "@/lib/routes";
+import { routes } from "@/lib/routes";
+
 import { lastSave, quickSave } from "@/lib/query/quick-saves";
 
 /** Board-level actions (rename, favourite, archive, delete, duplicate, members). */
@@ -118,11 +119,13 @@ export function useBoardActions(board: Board) {
       await queryClient.invalidateQueries({ queryKey: queryKeys.boardMembersAll(ws.workspace.id) });
       toast.success(`${ws.userById(userId)?.firstName ?? "Member"} added`);
     },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not add them"),
   });
 
   const removeMember = useMutation({
     mutationFn: (userId: string) => services.boards.removeMember(board.id, userId, user.id, ws.userById(userId)?.displayName ?? "member"),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.boardMembersAll(ws.workspace.id) }),
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not remove them"),
   });
 
   return { updateBoard, toggleFavourite, archiveBoard, restoreBoard, deleteBoard, duplicateBoard, setMember, removeMember };
