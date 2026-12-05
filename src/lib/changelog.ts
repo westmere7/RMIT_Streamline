@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.199.5",
+    date: "2026-12-05",
+    title: "Switching view marks the Default view as changed",
+    changes: [
+      "On a board's Default view, switching away from Main Table now shows the changed dot like any other change. Discard goes back to Main Table.",
+    ],
+  },
+  {
     version: "0.199.4",
     date: "2026-12-04",
     title: "Bookings are the booker's",

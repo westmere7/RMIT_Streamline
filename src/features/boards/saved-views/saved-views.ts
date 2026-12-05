@@ -263,8 +263,9 @@ export function useSavedViewsController({
 
   /** The board with nothing chosen: what an unsaved Default view counts its edits from, and what Discard puts back. */
   const cleanBoard = React.useCallback(
-    (): SavedViewConfig => ({ view, search: "", filters: EMPTY_VIEW_FILTERS, sort: null, hiddenColumnIds: columns.filter((c) => c.hidden).map((c) => c.id), settings: {} }),
-    [view, columns],
+    // Main Table is where a board opens: another view is a change to the Default view like any other.
+    (): SavedViewConfig => ({ view: "table", search: "", filters: EMPTY_VIEW_FILTERS, sort: null, hiddenColumnIds: columns.filter((c) => c.hidden).map((c) => c.id), settings: {} }),
+    [columns],
   );
 
   // What a save in flight is writing. It counts as saved the moment Save is
@@ -362,6 +363,8 @@ export function useSavedViewsController({
       const settings: SavedViewConfig["settings"] = {};
       for (const kind of BOARD_VIEWS) if (defaults[kind]) settings[kind] = { ...defaults[kind] };
       useSavedViewStore.getState().activateDraft(board.id, { id: UNSAVED_DEFAULT_ID, settings, hiddenColumnIds: cleanBoard().hiddenColumnIds });
+      // And back to Main Table, where a clean board opens.
+      if (view !== "table") setView("table");
     }
   };
 
