@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.199.7",
+    date: "2026-12-06",
+    title: "Deactivated on the profile",
+    changes: [
+      "Someone deactivated in this workspace shows Deactivated on their profile instead of a role, even while they still use another workspace.",
+    ],
+  },
+  {
     version: "0.199.6",
     date: "2026-12-05",
     title: "Adding people shows progress",

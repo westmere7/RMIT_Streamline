@@ -151,14 +151,19 @@ export function ProfilePage({ userId }: { userId: string }) {
                 {user.displayName}
               </h2>
               {/* Not let in yet: no role to speak of. */}
-              {member && member.status !== "AWAITING_APPROVAL" && <Badge variant="muted">{ROLE_LABEL[member.role]}</Badge>}
+              {member && member.status !== "AWAITING_APPROVAL" && member.status !== "DEACTIVATED" && !user.deactivatedAt && <Badge variant="muted">{ROLE_LABEL[member.role]}</Badge>}
               {member?.status === "AWAITING_APPROVAL" && (
                 <Badge variant="warning" data-testid="profile-awaiting-approval">
                   Awaiting approval
                 </Badge>
               )}
               {member?.status === "INVITED" && <Badge variant="warning">Pending onboarding</Badge>}
-              {user.deactivatedAt && <Badge variant="outline">Deactivated</Badge>}
+              {/* No access here, whether this seat was turned off or the whole account: no role to speak of. */}
+              {(user.deactivatedAt || member?.status === "DEACTIVATED") && (
+                <Badge variant="outline" data-testid="profile-deactivated">
+                  Deactivated
+                </Badge>
+              )}
               {group && (
                 <span
                   className={cn("inline-flex items-center gap-1 rounded border border-border/60 py-px pr-1.5 pl-1 text-[10px] font-medium tracking-wide uppercase", colorClasses(groupColor).soft)}
