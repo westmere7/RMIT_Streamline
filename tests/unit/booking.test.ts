@@ -1193,6 +1193,33 @@ describe("shaping the booking form", () => {
     expect((await services.booking.listSavedBlocks(SEED_WORKSPACE_ID)).map((b) => b.name)).toEqual([]);
   });
 
+  it("duplicates a saved block under a name of its own, with ids of its own", async () => {
+    const block = { ...(newBookingBlock("single") as BookingChoiceBlock), label: "Has this been through brand?" };
+    const saved = await services.booking.saveBlock(SEED_WORKSPACE_ID, { name: "Brand history", block }, owner);
+    const copy = await services.booking.duplicateSavedBlock(SEED_WORKSPACE_ID, saved.id, owner);
+    expect(copy.id).not.toBe(saved.id);
+    expect(copy.name).toBe("Brand history (copy)");
+    expect(copy.block).toMatchObject({ kind: "single", label: "Has this been through brand?" });
+    expect(copy.block.id).not.toBe(saved.block.id);
+    // A second copy takes the next free name.
+    expect((await services.booking.duplicateSavedBlock(SEED_WORKSPACE_ID, saved.id, owner)).name).toBe("Brand history (copy 2)");
+    await expect(services.booking.duplicateSavedBlock(SEED_WORKSPACE_ID, "gone", owner)).rejects.toThrow(/no longer/);
+  });
+
+  it("edits a saved block in place: its name and its block, never onto another's name", async () => {
+    const saved = await services.booking.saveBlock(SEED_WORKSPACE_ID, { name: "Audience", block: { ...newBookingBlock("short"), label: "Who is it for?" } as BookingBlock }, owner);
+    await services.booking.saveBlock(SEED_WORKSPACE_ID, { name: "Deadline", block: newBookingBlock("short") }, owner);
+    const edited = await services.booking.updateSavedBlock(SEED_WORKSPACE_ID, saved.id, { name: " Who it's for ", block: { ...saved.block, label: "Who is the audience?", required: false } as BookingBlock });
+    expect(edited.id).toBe(saved.id);
+    expect(edited.name).toBe("Who it's for");
+    expect(edited.block).toMatchObject({ label: "Who is the audience?", required: false });
+    // Its own name in another case is fine; another block's name is not.
+    expect((await services.booking.updateSavedBlock(SEED_WORKSPACE_ID, saved.id, { name: "WHO IT'S FOR", block: edited.block })).name).toBe("WHO IT'S FOR");
+    await expect(services.booking.updateSavedBlock(SEED_WORKSPACE_ID, saved.id, { name: "deadline", block: edited.block })).rejects.toThrow(/already called/);
+    await expect(services.booking.updateSavedBlock(SEED_WORKSPACE_ID, saved.id, { name: "  ", block: edited.block })).rejects.toThrow(/name/);
+    expect((await services.booking.listSavedBlocks(SEED_WORKSPACE_ID)).map((b) => b.name).sort()).toEqual(["Deadline", "WHO IT'S FOR"]);
+  });
+
   it("stores nothing when the form published is the built-in one, so it keeps up with the app", async () => {
     await services.booking.publishForm(SEED_WORKSPACE_ID, defaultBookingFormTemplate());
     expect((await services.repos.workspaces.getById(SEED_WORKSPACE_ID))!.bookingForm ?? null).toBeNull();

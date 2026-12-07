@@ -23,7 +23,7 @@ import type {
   WorkspaceMember,
 } from "@/domain";
 import { DEFAULT_FORM_VERSION, activeSchedule, formForSubmission, overlappingSchedule, scheduleDatesProblem, scheduleToday, windowOpensAt, type BookingFormSchedule, type LiveBookingForm, type Workspace, landingGroupOf } from "@/domain";
-import { BOOKING_ASSET_TYPES, RefusedError, MAX_BOOKING_SAVED_BLOCK_NAME, MAX_BOOKING_TEMPLATE_DESCRIPTION, MAX_BOOKING_TEMPLATE_NAME, defaultBookingFormTemplate, flattenBlocks, intakeGroupOf, isEmptyValue, isQuestionBlock, routeBooking, serviceById, ticketPrefixOf, toTagOptions } from "@/domain";
+import { BOOKING_ASSET_TYPES, RefusedError, MAX_BOOKING_SAVED_BLOCK_NAME, MAX_BOOKING_TEMPLATE_DESCRIPTION, MAX_BOOKING_TEMPLATE_NAME, copyBlockWithNewIds, defaultBookingFormTemplate, flattenBlocks, intakeGroupOf, isEmptyValue, isQuestionBlock, routeBooking, serviceById, ticketPrefixOf, toTagOptions } from "@/domain";
 import type { Repositories } from "@/data/repositories";
 import { NotFoundError } from "@/data/repositories";
 import { newId } from "@/lib/ids";
@@ -882,6 +882,38 @@ export class BookingService {
     const existing = (await this.repos.bookingSavedBlocks.listByWorkspace(workspaceId)).find((b) => b.name.toLowerCase() === name.toLowerCase());
     if (existing) return this.repos.bookingSavedBlocks.update(existing.id, { name, block });
     return this.repos.bookingSavedBlocks.create({ workspaceId, name, block, createdBy: actorId });
+  }
+
+  /**
+   * Changes a saved block where it is: its name and its block. Its own name in
+   * another case is fine; another saved block's name is not (that would be two
+   * under one name, and saving by name could not tell them apart).
+   */
+  async updateSavedBlock(workspaceId: EntityId, id: EntityId, input: { name: string; block: BookingBlock }): Promise<BookingSavedBlock> {
+    const name = input.name.trim();
+    if (!name) throw new Error("Give the block a name.");
+    if (name.length > MAX_BOOKING_SAVED_BLOCK_NAME) throw new Error("Keep the block name under " + MAX_BOOKING_SAVED_BLOCK_NAME + " characters.");
+    const block = readBookingBlock(input.block);
+    const all = await this.repos.bookingSavedBlocks.listByWorkspace(workspaceId);
+    if (!all.some((b) => b.id === id)) throw new Error("That saved block is no longer there.");
+    const clash = all.find((b) => b.id !== id && b.name.toLowerCase() === name.toLowerCase());
+    if (clash) throw new Error(`A saved block is already called “${clash.name}”.`);
+    return this.repos.bookingSavedBlocks.update(id, { name, block });
+  }
+
+  /** A second saved block like this one, named "<name> (copy)" (or the next free "(copy N)"), with ids of its own. */
+  async duplicateSavedBlock(workspaceId: EntityId, id: EntityId, actorId: EntityId): Promise<BookingSavedBlock> {
+    const all = await this.repos.bookingSavedBlocks.listByWorkspace(workspaceId);
+    const source = all.find((b) => b.id === id);
+    if (!source) throw new Error("That saved block is no longer there.");
+    const taken = new Set(all.map((b) => b.name.toLowerCase()));
+    const named = (n: number) => {
+      const suffix = n === 1 ? " (copy)" : ` (copy ${n})`;
+      return source.name.slice(0, MAX_BOOKING_SAVED_BLOCK_NAME - suffix.length).trimEnd() + suffix;
+    };
+    let n = 1;
+    while (taken.has(named(n).toLowerCase())) n += 1;
+    return this.repos.bookingSavedBlocks.create({ workspaceId, name: named(n), block: copyBlockWithNewIds(readBookingBlock(source.block)), createdBy: actorId });
   }
 
   async deleteSavedBlock(id: EntityId): Promise<void> {

@@ -18,6 +18,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.202.0",
+    date: "2026-12-07",
+    title: "Saved blocks: duplicate and edit in place",
+    changes: [
+      "Each saved block in the editor's Saved blocks menu has Edit and Duplicate beside Delete.",
+      "Edit opens the block right there in the menu, with its name, kind, Required switch, question and choices, plus Save and Discard. The menu stays open until you pick one, so changes are never lost to a stray click.",
+      "Duplicate keeps a copy named \"<name> (copy)\". The menu now opens upward, and a block's full name shows beside its row instead of over its buttons.",
+    ],
+  },
+  {
     version: "0.201.0",
     date: "2026-12-07",
     title: "A date question for the booking form",

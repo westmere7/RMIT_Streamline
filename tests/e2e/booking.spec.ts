@@ -390,6 +390,43 @@ test.describe("task booking", () => {
     await expect(page.getByTestId("item-panel")).toContainText("14 Dec 2026, 9:00 am – 15 Dec 2026, 5:30 pm");
   });
 
+  test("saved blocks are duplicated and edited in the menu, with Save and Discard (v0.202)", async ({ page }) => {
+    await signInAs(page, "Danh");
+    await openBookPage(page);
+    await page.getByTestId("editor-tab-brief").click();
+    await page.locator('[data-testid^="editor-block-save-"]').first().click();
+    await page.getByTestId("save-block-name").fill("Audience");
+    await page.getByTestId("save-block-submit").click();
+    await expect(page.getByTestId("save-block-dialog")).toHaveCount(0);
+
+    const menu = page.getByTestId("brief-saved-blocks-menu");
+    await page.getByTestId("brief-saved-blocks").click();
+    await menu.getByRole("button", { name: "Duplicate saved block Audience" }).click();
+    await expect(menu.getByRole("button", { name: "Edit saved block Audience (copy)" })).toBeVisible();
+
+    // Edited where it sits; the menu holds open over unsaved changes, and Discard puts them back.
+    await menu.getByRole("button", { name: "Edit saved block Audience (copy)" }).click();
+    const editor = menu.locator('[data-testid^="saved-block-editor-"]').first();
+    const name = editor.getByRole("textbox", { name: "Name" });
+    await expect(name).toHaveValue("Audience (copy)");
+    await name.fill("Timing");
+    await page.getByRole("heading", { name: "Edit the booking form" }).click();
+    await expect(page.getByText("Save or discard the changes first")).toBeVisible();
+    await expect(editor).toBeVisible();
+    await editor.getByRole("button", { name: "Discard" }).click();
+    await expect(menu.getByRole("button", { name: "Edit saved block Audience (copy)" })).toBeVisible();
+
+    // Saved, under its new name and question.
+    await menu.getByRole("button", { name: "Edit saved block Audience (copy)" }).click();
+    await name.fill("Timing");
+    await editor.getByRole("textbox", { name: "Question" }).fill("When does it go out?");
+    await expect(editor.getByRole("button", { name: "Save" })).toBeEnabled();
+    await editor.getByRole("button", { name: "Save" }).click();
+    await expect(menu.getByTestId(/^saved-block-insert-/).filter({ hasText: "Timing" })).toContainText("When does it go out?");
+    await expect(menu.getByRole("button", { name: "Edit saved block Audience" })).toBeVisible();
+    await expect(page.getByTestId("brief-saved-blocks")).toContainText("2");
+  });
+
   test("an admin keeps forms as templates, with a word about what each is for", async ({ page }) => {
     await signInAs(page, "Danh");
     await openBookPage(page);

@@ -137,6 +137,8 @@ export interface BookingFormEditorProps {
   savedFormActions?: Omit<SavedFormsActions, "onLoad">;
   onSaveBlock: (input: { name: string; block: BookingBlock }) => Promise<void>;
   onDeleteSavedBlock: (saved: BookingSavedBlock) => Promise<void>;
+  onUpdateSavedBlock: (saved: BookingSavedBlock, input: { name: string; block: BookingBlock }) => Promise<void>;
+  onDuplicateSavedBlock: (saved: BookingSavedBlock) => Promise<BookingSavedBlock>;
   /** Where the editing controls go. Given one, they sit beside the form rather than above it. */
   panelContainer?: HTMLElement | null;
 }
@@ -170,6 +172,8 @@ export function BookingFormEditor({
   savedFormActions,
   onSaveBlock,
   onDeleteSavedBlock,
+  onUpdateSavedBlock,
+  onDuplicateSavedBlock,
   panelContainer,
 }: BookingFormEditorProps) {
   const ws = useWorkspace();
@@ -653,7 +657,7 @@ export function BookingFormEditor({
           )}
 
           {service ? (
-            <BriefBuilder service={service} onPatch={(patch) => patchService(service.id, patch)} savedBlocks={savedBlocks} onSaveBlock={onSaveBlock} onDeleteSavedBlock={onDeleteSavedBlock} />
+            <BriefBuilder service={service} onPatch={(patch) => patchService(service.id, patch)} savedBlocks={savedBlocks} onSaveBlock={onSaveBlock} onDeleteSavedBlock={onDeleteSavedBlock} onUpdateSavedBlock={onUpdateSavedBlock} onDuplicateSavedBlock={onDuplicateSavedBlock} />
           ) : (
             <p className="text-[13px] text-muted-foreground">Add a service first.</p>
           )}

@@ -177,6 +177,15 @@ export function BookTaskPage({ view = "links" }: { view?: "links" | "editor" }) 
     await services.booking.deleteSavedBlock(saved.id);
     await savedBlocksChanged();
   };
+  const updateSavedBlock = async (saved: BookingSavedBlock, input: { name: string; block: BookingBlock }) => {
+    await services.booking.updateSavedBlock(ws.workspace.id, saved.id, input);
+    await savedBlocksChanged();
+  };
+  const duplicateSavedBlock = async (saved: BookingSavedBlock) => {
+    const copy = await services.booking.duplicateSavedBlock(ws.workspace.id, saved.id, ws.currentUser.id);
+    await savedBlocksChanged();
+    return copy;
+  };
 
   // The default form: what Publish changes, and what comes back after a
   // scheduled one. The form above is whatever is served today.
@@ -279,6 +288,8 @@ export function BookTaskPage({ view = "links" }: { view?: "links" | "editor" }) 
                 savedFormActions={savedFormActions}
                 onSaveBlock={saveBlock}
                 onDeleteSavedBlock={deleteSavedBlock}
+                onUpdateSavedBlock={updateSavedBlock}
+                onDuplicateSavedBlock={duplicateSavedBlock}
                 panelContainer={isMobile ? null : editorPanel}
               />
             )}
