@@ -18,6 +18,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.200.0",
+    date: "2026-12-07",
+    title: "The booking form, for stakeholders to look at",
+    changes: [
+      "Download PDF in the form editor: the whole form on A4, every step, every service with its work types, and every question (with the ones a choice opens), headed with the RMIT and Streamline logos on the first and last pages.",
+      "A preview page stakeholders can open: /<workspace>/booking/preview. It looks exactly like the booking form and can be gone through to the end, but nothing is sent or saved. Open it or copy its link from the editor, beside Preview the form.",
+      "When the form in the editor isn't the published one, Preview, the preview page and the PDF ask which to show. Sharing the editor's form keeps it as the saved draft, which the link shows.",
+      "The booking link and the preview page load in the form's own frame, not the portal's.",
+    ],
+  },
+  {
     version: "0.199.7",
     date: "2026-12-06",
     title: "Deactivated on the profile",

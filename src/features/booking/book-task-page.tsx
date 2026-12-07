@@ -269,6 +269,10 @@ export function BookTaskPage({ view = "links" }: { view?: "links" | "editor" }) 
                 }}
                 teamName={ws.workspace.creativeTeamName?.trim() || ws.workspace.name}
                 onDiscardDraft={discardDraft}
+                onSaveDraft={async (template) => {
+                  await services.booking.saveDraft(ws.workspace.id, template);
+                  await draftChanged();
+                }}
                 onSaveTemplate={saveTemplate}
                 onDeleteTemplate={deleteTemplate}
                 schedules={schedules.data ?? []}

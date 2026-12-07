@@ -1,9 +1,12 @@
 import type { jsPDF as JsPdf } from "jspdf";
 import type { BookingFormTemplate, BookingReceipt, BookingRequest } from "@/domain";
 import { formatAssetLine, serviceById } from "@/domain";
-import { loadPng, pdfSafe } from "@/features/dashboard/export-pdf";
+import { loadPng } from "@/features/dashboard/export-pdf";
 import { parseRichText, plainLabel, type BlockNode, type InlineNode } from "@/lib/rich-text";
 import { composeBrief } from "@/services/booking";
+import { CONTENT_W, fetchFont, INK, MARGIN, MUTED, NAVY, PAGE_H, PAGE_W, PdfWriter, RED, registerFont, RULE, slugOf, type PdfImage, type Run } from "./pdf-writer";
+
+export type { PdfImage } from "./pdf-writer";
 
 /**
  * A booking as a PDF, for the person who made it: the ticket, what was asked
@@ -21,12 +24,6 @@ import { composeBrief } from "@/services/booking";
  * simply left out when it cannot be loaded.
  */
 
-/** A PNG as a data URL, and its height over its width. */
-export interface PdfImage {
-  data: string;
-  ratio: number;
-}
-
 /** What the document needs from outside: the font's bytes and the two logos. Either may come back empty. */
 export interface BookingPdfAssets {
   font: () => Promise<Uint8Array | null>;
@@ -38,25 +35,6 @@ export interface BookingPdfInput {
   request: BookingRequest;
   template: BookingFormTemplate;
   workspaceName: string;
-}
-
-const RED = "#e61e2a";
-const NAVY = "#000054";
-const INK = "#262630";
-const MUTED = "#686c7a";
-const RULE = "#dee0e8";
-
-const PAGE_W = 210;
-const PAGE_H = 297;
-const MARGIN = 18;
-const BOTTOM = PAGE_H - 20;
-const CONTENT_W = PAGE_W - MARGIN * 2;
-const PT = 0.3528; // mm per point
-
-interface Run {
-  text: string;
-  bold?: boolean;
-  href?: string;
 }
 
 export async function downloadBookingPdf(input: BookingPdfInput): Promise<void> {
@@ -82,33 +60,8 @@ export async function buildBookingPdf(input: BookingPdfInput, assets: BookingPdf
 
 /** CP_014-open-day-posters.pdf */
 export function fileName(receipt: Pick<BookingReceipt, "ticket" | "itemName">): string {
-  const slug = receipt.itemName
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/đ/gi, "d")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 60);
+  const slug = slugOf(receipt.itemName);
   return `${receipt.ticket || "booking"}${slug ? `-${slug}` : ""}.pdf`;
-}
-
-async function fetchFont(): Promise<Uint8Array | null> {
-  const response = await fetch("/fonts/Geist-Regular.ttf");
-  return response.ok ? new Uint8Array(await response.arrayBuffer()) : null;
-}
-
-function registerFont(doc: JsPdf, bytes: Uint8Array | null): boolean {
-  if (!bytes) return false;
-  try {
-    let binary = "";
-    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    doc.addFileToVFS("Geist-Regular.ttf", btoa(binary));
-    doc.addFont("Geist-Regular.ttf", "Geist", "normal");
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function runsOf(nodes: InlineNode[], bold = false): Run[] {
@@ -140,15 +93,15 @@ function runsOf(nodes: InlineNode[], bold = false): Run[] {
   return runs;
 }
 
-class BookingPdf {
-  private y = MARGIN;
-
+class BookingPdf extends PdfWriter {
   constructor(
-    private readonly doc: JsPdf,
-    private readonly unicode: boolean,
+    doc: JsPdf,
+    unicode: boolean,
     private readonly rmitLogo: PdfImage | null = null,
     private readonly appLogo: PdfImage | null = null,
-  ) {}
+  ) {
+    super(doc, unicode);
+  }
 
   draw({ receipt, request, template, workspaceName }: BookingPdfInput) {
     const service = serviceById(template, request.serviceTypeId);
@@ -249,149 +202,6 @@ class BookingPdf {
     }
   }
 
-  private listItem(marker: string, runs: Run[], indent: number) {
-    const size = 10;
-    this.ensure(lineHeight(size));
-    const x = MARGIN + indent;
-    const baseline = this.y + size * PT * 0.95;
-    if (marker === "box") {
-      this.doc.setDrawColor(MUTED);
-      this.doc.setLineWidth(0.25);
-      this.doc.rect(x + 0.6, baseline - 2.6, 2.8, 2.8);
-    } else {
-      this.text(marker, x, baseline, size, MUTED);
-    }
-    this.paragraph(runs, { x: x + 6, width: CONTENT_W - indent - 6, size });
-    this.y += 0.6;
-  }
-
-  private section(title: string) {
-    this.y += 5;
-    this.ensure(14);
-    this.text(title, MARGIN, this.y + 4, 11, RED, { bold: true });
-    this.y += 6.5;
-  }
-
-  private rule() {
-    this.doc.setDrawColor(RULE);
-    this.doc.setLineWidth(0.3);
-    this.doc.line(MARGIN, this.y, PAGE_W - MARGIN, this.y);
-    this.y += 3;
-  }
-
-  // ---- text ---------------------------------------------------------------
-
-  /** Runs laid out word by word across `width`, wrapping onto new lines and pages. */
-  private paragraph(runs: Run[], options: { x?: number; width?: number; size?: number; colour?: string; lineGap?: number } = {}) {
-    const x0 = options.x ?? MARGIN;
-    const width = options.width ?? CONTENT_W;
-    const size = options.size ?? 10;
-    const colour = options.colour ?? INK;
-    const height = lineHeight(size) * (options.lineGap ?? 1);
-    this.setFont(size);
-
-    // Words with the spaces after them, each keeping its run's style; a line break in the text ends the line.
-    const tokens: Array<Run & { width: number; newline?: boolean }> = [];
-    for (const run of runs) {
-      const text = this.safe(run.text);
-      for (const piece of text.split(/(\n)/)) {
-        if (piece === "\n") {
-          tokens.push({ text: "", width: 0, newline: true });
-          continue;
-        }
-        for (const word of piece.split(/(?<=\s)/)) if (word) tokens.push({ ...run, text: word, width: this.doc.getTextWidth(word) });
-      }
-    }
-
-    const lines: Array<typeof tokens> = [[]];
-    let used = 0;
-    for (const token of tokens) {
-      const line = lines[lines.length - 1]!;
-      if (token.newline) {
-        lines.push([]);
-        used = 0;
-        continue;
-      }
-      if (used + token.width > width && line.length && token.text.trim()) {
-        lines.push([]);
-        used = 0;
-      }
-      const current = lines[lines.length - 1]!;
-      if (!current.length && !token.text.trim()) continue;
-      // A single word wider than the line is cut to fit rather than run off the page.
-      if (token.width > width) {
-        let piece = "";
-        for (const ch of token.text) {
-          if (this.doc.getTextWidth(piece + ch) > width && piece) {
-            current.push({ ...token, text: piece, width: this.doc.getTextWidth(piece) });
-            lines.push([]);
-            piece = "";
-          }
-          piece += ch;
-        }
-        lines[lines.length - 1]!.push({ ...token, text: piece, width: this.doc.getTextWidth(piece) });
-        used = this.doc.getTextWidth(piece);
-        continue;
-      }
-      current.push(token);
-      used += token.width;
-    }
-
-    for (const line of lines) {
-      this.ensure(height);
-      const baseline = this.y + size * PT * 0.95;
-      let x = x0;
-      for (const token of line) {
-        const tint = token.href ? NAVY : colour;
-        this.put(token.text, x, baseline, size, tint, token.bold ?? false);
-        if (token.href) {
-          const w = this.doc.getTextWidth(token.text.trimEnd());
-          this.doc.setDrawColor(tint);
-          this.doc.setLineWidth(0.15);
-          this.doc.line(x, baseline + 0.6, x + w, baseline + 0.6);
-          this.doc.link(x, baseline - size * PT, w, size * PT * 1.2, { url: token.href });
-        }
-        x += token.width;
-      }
-      this.y += height;
-    }
-  }
-
-  private text(value: string, x: number, y: number, size: number, colour: string, options: { bold?: boolean; align?: "left" | "right" } = {}) {
-    this.setFont(size);
-    const text = this.safe(value);
-    const at = options.align === "right" ? x - this.doc.getTextWidth(text) : x;
-    this.put(text, at, y, size, colour, options.bold ?? false);
-  }
-
-  /** One piece of text; bold is the letters outlined in their own colour, as the font has no bold. */
-  private put(text: string, x: number, y: number, size: number, colour: string, bold: boolean) {
-    this.setFont(size);
-    this.doc.setTextColor(colour);
-    if (bold) {
-      this.doc.setDrawColor(colour);
-      this.doc.setLineWidth(size * 0.012);
-      this.doc.text(text, x, y, { renderingMode: "fillThenStroke" });
-    } else {
-      this.doc.text(text, x, y);
-    }
-  }
-
-  private setFont(size: number) {
-    this.doc.setFont(this.unicode ? "Geist" : "helvetica", "normal");
-    this.doc.setFontSize(size);
-  }
-
-  private safe(text: string): string {
-    return this.unicode ? text : pdfSafe(text);
-  }
-
-  private ensure(height: number) {
-    if (this.y + height <= BOTTOM) return;
-    this.doc.addPage();
-    this.y = MARGIN;
-  }
-
   private footers(workspaceName: string, receipt: BookingReceipt) {
     const pages = this.doc.getNumberOfPages();
     for (let page = 1; page <= pages; page++) {
@@ -403,10 +213,6 @@ class BookingPdf {
       this.text(`Page ${page} of ${pages}`, PAGE_W - MARGIN, PAGE_H - 9.5, 8, MUTED, { align: "right" });
     }
   }
-}
-
-function lineHeight(size: number): number {
-  return size * PT * 1.45;
 }
 
 /** "Wed 2 Dec 2026" */

@@ -50,5 +50,7 @@ export const PUT = handleRoute(async (request: Request, { params }: Context) => 
   const body = portalGrantSchema.parse(await readJson(request));
   const services = portalServices();
   const resolved = await admitPortal(services, decodeURIComponent(token), body, "booking");
-  return json(await services.booking.buildForm(resolved.workspaceId));
+  // ?form=draft: the form being edited, for the preview page (nothing is booked from it).
+  const draft = new URL(request.url).searchParams.get("form") === "draft";
+  return json(await services.booking.buildForm(resolved.workspaceId, { draft }));
 });

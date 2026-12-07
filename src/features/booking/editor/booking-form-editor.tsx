@@ -1,6 +1,6 @@
 "use client";
 
-import { Boxes, CalendarClock, Check, Info, ChevronDown, CircleCheck, Copy, Eye, FileDown, Link2, LoaderCircle, MessageSquareQuote, Palette, Plus, Rocket, Save, SkipForward, Split, SquareKanban, Trash2, Undo2, X } from "lucide-react";
+import { Boxes, CalendarClock, Check, Info, ChevronDown, CircleCheck, Copy, ExternalLink, Eye, FileDown, Link2, LoaderCircle, MessageSquareQuote, Palette, Plus, Rocket, Save, SkipForward, Split, SquareKanban, Trash2, Undo2, X } from "lucide-react";
 import * as React from "react";
 import { BOARD_ROW, TEAM_ROW } from "@/components/shared/team-board-rows";
 import { createPortal } from "react-dom";
@@ -11,6 +11,8 @@ import { CSS } from "@dnd-kit/utilities";
 import { toast } from "sonner";
 import { ColorPicker } from "@/components/shared/color-picker";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { SimpleTooltip } from "@/components/ui/tooltip";
+import { copyToClipboard } from "@/features/members/hooks";
 import { DynamicIcon } from "@/components/shared/dynamic-icon";
 import { IconPicker } from "@/components/shared/icon-picker";
 import { Button } from "@/components/ui/button";
@@ -119,6 +121,12 @@ export interface BookingFormEditorProps {
   /** The team's name, which a newly published form is named after unless someone types another. */
   teamName: string;
   onDiscardDraft: () => Promise<void>;
+  /**
+   * Keeps the form in the editor as the workspace's draft, so the preview page
+   * can show it (/<workspace>/booking/preview?form=draft). Absent where the
+   * page offers no preview link of the editor's form.
+   */
+  onSaveDraft?: (template: BookingFormTemplate) => Promise<void>;
   /** Leaves the editor, where the page has somewhere to go. */
   onClose?: () => void;
   onSaveTemplate: (input: { name: string; description: string | null; template: BookingFormTemplate }) => Promise<void>;
@@ -154,6 +162,7 @@ export function BookingFormEditor({
   published,
   teamName,
   onDiscardDraft,
+  onSaveDraft,
   onClose,
   onSaveTemplate,
   onDeleteTemplate,
@@ -362,6 +371,50 @@ export function BookingFormEditor({
   // Whole days until it starts, Vietnam days.
   const daysToNext = nextUp ? Math.round((Date.parse(nextUp.startsOn) - Date.parse(scheduleToday())) / 86_400_000) : 0;
   const [savedFormsOpen, setSavedFormsOpen] = React.useState(false);
+  // ---- the form for stakeholders to look at: a PDF, or the preview page ------
+  // When the form in the editor is not the published one, they are asked which.
+  type Share = "preview" | "pdf" | "open" | "copy";
+  const [asking, setAsking] = React.useState<Share | null>(null);
+  const [pdfBusy, setPdfBusy] = React.useState(false);
+  const previewUrl = (which: "draft" | "live") => `${window.location.origin}/${form.workspaceSlug}/booking/preview${which === "draft" ? "?form=draft" : ""}`;
+  /** The editor's form, kept as the draft the preview page reads. */
+  const keepAsDraft = async () => {
+    const snapshot = clone(draft);
+    await onSaveDraft!(snapshot);
+    setSaved(snapshot);
+  };
+  const share = async (action: Share, which: "draft" | "live") => {
+    if (action === "preview") {
+      setPreviewing(which);
+      return;
+    }
+    if (action === "pdf") {
+      setPdfBusy(true);
+      try {
+        const { downloadBookingFormPdf } = await import("@/features/booking/booking-form-pdf");
+        await downloadBookingFormPdf({ form, template: which === "draft" ? draft : live, bookingUrl: `${window.location.origin}/${form.workspaceSlug}/booking`, formName: which === "draft" ? (template?.name ?? null) : (published.name ?? null) });
+      } catch (error) {
+        toast.error(error instanceof Error && error.message ? `Could not make the PDF: ${error.message}` : "Could not make the PDF");
+      } finally {
+        setPdfBusy(false);
+      }
+      return;
+    }
+    // Opened before anything is awaited, so the browser counts it as the click's own window.
+    const tab = action === "open" ? window.open("about:blank", "_blank") : null;
+    try {
+      if (which === "draft") await keepAsDraft();
+      const url = previewUrl(which);
+      if (tab) tab.location.href = url;
+      else if (action === "open") window.open(url, "_blank", "noopener");
+      else await copyToClipboard(url, "Preview link copied");
+    } catch (error) {
+      tab?.close();
+      toast.error(error instanceof Error && error.message ? error.message : "Could not save the form for the preview");
+    }
+  };
+  // The same form either way: no need to ask. A link to the editor's form needs somewhere to keep it.
+  const ask = (action: Share) => (matchesLive || ((action === "open" || action === "copy") && !onSaveDraft) ? void share(action, matchesLive && action === "preview" ? "draft" : "live") : setAsking(action));
 
   // The controls: beside the form when the page offers a place for them, above it otherwise.
   const panel = (
@@ -397,9 +450,25 @@ export function BookingFormEditor({
             {/* Says so when there is nothing to publish: what is on screen is what people get. */}
             {publishing ? <LoaderCircle className="animate-spin" /> : matchesLive ? <CircleCheck /> : <Rocket />} {matchesLive ? "Already published" : "Publish current form"}
           </Button>
-          {/* The draft, run as the real thing. Nothing it does is sent or kept. */}
-          <Button type="button" variant="outline" onClick={() => setPreviewing("draft")} disabled={!check.success} title={problem ?? undefined} data-testid="booking-editor-preview">
-            <Eye /> Preview the form
+          {/* The draft, run as the real thing (nothing it does is sent or kept); beside it, the same
+              as a page of its own for stakeholders, opened or its link copied. */}
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" className="flex-1" onClick={() => ask("preview")} disabled={!check.success} title={problem ?? undefined} data-testid="booking-editor-preview">
+              <Eye /> Preview the form
+            </Button>
+            <SimpleTooltip label="Open the preview page">
+              <Button type="button" variant="outline" size="icon" onClick={() => ask("open")} disabled={!check.success} aria-label="Open the preview page" data-testid="booking-editor-open-preview">
+                <ExternalLink />
+              </Button>
+            </SimpleTooltip>
+            <SimpleTooltip label="Copy preview link">
+              <Button type="button" variant="outline" size="icon" onClick={() => ask("copy")} disabled={!check.success} aria-label="Copy preview link" data-testid="booking-editor-copy-preview">
+                <Copy />
+              </Button>
+            </SimpleTooltip>
+          </div>
+          <Button type="button" variant="outline" onClick={() => ask("pdf")} disabled={!check.success || pdfBusy} title={problem ?? "Every step, service and question, as a PDF"} data-testid="booking-editor-pdf">
+            {pdfBusy ? <LoaderCircle className="animate-spin" /> : <FileDown />} Download PDF
           </Button>
           <div className="flex items-center gap-2">
             <Button type="button" variant="ghost" size="sm" onClick={() => setDraft(clone(saved))} disabled={savedHere || publishing} data-testid="booking-editor-revert">
@@ -594,6 +663,24 @@ export function BookingFormEditor({
       {tab === "assets" && <AssetsPane form={form} draft={draft} update={update} />}
       {tab === "review" && <ReviewPane draft={draft} update={update} ticketPrefix={form.ticketPrefix} />}
 
+      <ConfirmDialog
+        open={asking !== null}
+        onOpenChange={(open) => !open && setAsking(null)}
+        title="Which form?"
+        description={asking === "pdf" ? "The form in the editor isn't the one published. Which one goes in the PDF?" : "The form in the editor isn't the one published. Which one should the preview show?"}
+        confirmLabel="Form in the editor"
+        secondaryLabel="Published form"
+        onConfirm={() => {
+          const action = asking!;
+          setAsking(null);
+          return share(action, "draft");
+        }}
+        onSecondary={() => {
+          const action = asking!;
+          setAsking(null);
+          return share(action, "live");
+        }}
+      />
       <PreviewDialog
         open={previewing !== null}
         onOpenChange={(open) => !open && setPreviewing(null)}

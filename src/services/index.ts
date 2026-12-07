@@ -115,7 +115,7 @@ export function createServices(base: Repositories, options: ServiceOptions = {})
   const booking = new BookingService(repos, workspace, items, assets, notifications, tickets, options.bookingTransport ?? null);
   const taskLinks = new BookingTaskLinkService(repos, options.taskLinkTransport ?? null);
   booking.useTaskLinks(taskLinks);
-  const portals = new StakeholderPortalService(repos, options.portalTransport ?? null, (workspaceId) => booking.buildForm(workspaceId));
+  const portals = new StakeholderPortalService(repos, options.portalTransport ?? null, (workspaceId, options) => booking.buildForm(workspaceId, options));
   booking.useDepartments((workspaceId) => portals.ensureDepartments(workspaceId));
   const comments = new CommentService(repos, notifications, links);
   const itemShares = new ItemShareService(repos, options.itemShareTransport ?? null);

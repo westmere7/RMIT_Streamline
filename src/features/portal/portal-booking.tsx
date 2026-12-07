@@ -1,17 +1,19 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, LoaderCircle, LogIn } from "lucide-react";
+import { ArrowLeft, Eye, LoaderCircle, LogIn } from "lucide-react";
 import * as React from "react";
 import { InlineRichText } from "@/components/shared/inline-rich-text";
 import { ErrorState } from "@/components/shared/error-state";
 import { usePageZoom, useVisitorScale, ViewControls } from "@/components/shared/view-controls";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { BookingForm as BookingFormData, PortalStakeholderOption } from "@/domain";
 import { DEFAULT_BOOKING_HEADLINE, DEFAULT_BOOKING_LEAD, bookingHeaderOf } from "@/domain";
 import { AuthShell, RmitPixel } from "@/features/auth/components/auth-shell";
 import { BookingWizard } from "@/features/booking/wizard/booking-wizard";
 import { BookingFootnote } from "@/features/booking/booking-footnote";
+import { pretendReceipt } from "@/features/booking/pretend-receipt";
 import { useAuth } from "@/features/auth/auth-context";
 import { useServices } from "@/features/data/data-context";
 import { newSubmissionKey, type PortalCredentials } from "@/features/portal/portal-client";
@@ -49,6 +51,7 @@ export function PortalBookingScreen({
   scaleSwitch = true,
   onView,
   onClose,
+  preview = null,
 }: {
   credentials: PortalCredentials;
   portalName: string;
@@ -70,6 +73,11 @@ export function PortalBookingScreen({
   onView?: (itemId: string) => void;
   /** Back to the board without booking, or once the ticket has been read. Absent with the portal closed. */
   onClose?: () => void;
+  /**
+   * The preview page: the form exactly as it is booked through, but nothing is
+   * sent, kept or looked up. "draft" shows the form being edited.
+   */
+  preview?: "live" | "draft" | null;
 }) {
   const services = useServices();
   const queryClient = useQueryClient();
@@ -103,8 +111,8 @@ export function PortalBookingScreen({
   const stakeholderFor = (name: string | null) => stakeholders?.find((s) => s.name === (name ?? "").trim()) ?? null;
 
   const form = useQuery({
-    queryKey: ["portal-booking-form", credentials.token, credentials.credentialVersion],
-    queryFn: (): Promise<BookingFormData> => services.portals.publicBookingForm(credentials),
+    queryKey: ["portal-booking-form", credentials.token, credentials.credentialVersion, preview],
+    queryFn: (): Promise<BookingFormData> => services.portals.publicBookingForm(credentials, { draft: preview === "draft" }),
     retry: false,
     staleTime: 60_000,
   });
@@ -127,7 +135,7 @@ export function PortalBookingScreen({
           <p className="truncate text-[15px] font-semibold tracking-tight">{bookingHeaderOf(form.data?.template, portalName).title}</p>
           <p className="text-xs text-muted-foreground">
             <InlineRichText text={bookingHeaderOf(form.data?.template, portalName).subtitle} />
-            {account ? ` · signed in as ${account.name}` : ""}
+            {account && !preview ? ` · signed in as ${account.name}` : ""}
           </p>
         </div>
         {onClose && (
@@ -136,6 +144,15 @@ export function PortalBookingScreen({
           </Button>
         )}
       </div>
+      {/* Barrier tape, as in the editor's preview: plainly not the real thing. */}
+      {preview && (
+        <div className="flex h-9 shrink-0 items-center justify-center px-4" style={{ backgroundColor: "#15803d", backgroundImage: "repeating-linear-gradient(-45deg, transparent 0 14px, rgb(0 0 0 / 0.09) 14px 28px)" }} data-testid="booking-preview-strip">
+          <p className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-white [text-shadow:0_1px_1px_rgb(0_0_0/0.25)]">
+            <Eye className="size-3.5 shrink-0" aria-hidden />
+            <span className="truncate">Preview · nothing is sent or saved</span>
+          </p>
+        </div>
+      )}
       <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-7 py-6 sm:px-8">
         {/* The frame is on screen at once; the form waits inside it until both
             the questions and the departments are known, so nothing pops in
@@ -150,7 +167,7 @@ export function PortalBookingScreen({
           <>
             {/* No account is needed to book. One just saves answering the
                 questions the app can answer for itself. */}
-            {!account && offerSignIn && (
+            {!account && offerSignIn && !preview && (
               <p className="mb-4 flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted-foreground" data-testid="portal-signin-hint">
                 <LogIn className="size-3.5 shrink-0" aria-hidden />
                 Work here and have a Streamline account?
@@ -162,16 +179,19 @@ export function PortalBookingScreen({
             )}
             <BookingWizard
               form={form.data}
-              account={account}
-              signInHref={account || !offerSignIn ? null : signInHref}
+              account={preview ? null : account}
+              signInHref={account || !offerSignIn || preview ? null : signInHref}
+              preview={!!preview}
               // Opens on the department the portal was showing; the visitor may change it.
               defaults={{ department: stakeholder?.name ?? "" }}
               // Scoped to the link, not to the browser: one machine may be
               // used to book for two departments, and the person doing it is
               // not always the same one. Nothing of this leaves the machine.
-              remember={account ? null : `portal:${credentials.token}`}
-              lookupRequester={(email) => services.portals.publicLookupRequester(credentials, email, services.booking)}
+              remember={account || preview ? null : `portal:${credentials.token}`}
+              lookupRequester={preview ? undefined : (email) => services.portals.publicLookupRequester(credentials, email, services.booking)}
               onSubmit={async (request) => {
+                // A preview books nothing: the receipt is made up here, and no ticket number is taken.
+                if (preview) return pretendReceipt(form.data!, form.data!.template, request);
                 if (!request.department?.trim()) throw new Error("Pick which department this is for.");
                 return services.portals.publicBook(credentials, submissionKey, request, stakeholderFor(request.department)?.id ?? null, services.booking);
               }}
@@ -179,6 +199,7 @@ export function PortalBookingScreen({
               // account and the board is not theirs to open.
               itemHref={() => null}
               onBooked={(receipt) => {
+                if (preview) return;
                 // The booking is in, so the next one is a different booking.
                 setSubmissionKey(newSubmissionKey());
                 setBooked(receipt.itemId);
@@ -200,6 +221,40 @@ export function PortalBookingScreen({
             )}
           </>
         )}
+      </div>
+    </AuthShell>
+  );
+}
+
+/**
+ * The booking page while it works out what to show: its own frame with plain
+ * blocks where the header and the first questions go, so a form page never
+ * opens on the shape of the portal's board.
+ */
+export function BookingScreenSkeleton() {
+  return (
+    <AuthShell headline="" lead="" cardTestId="portal-book-loading" progress width="2xl" fill>
+      <div className="flex shrink-0 items-center gap-3 border-b border-border/60 px-7 py-4 sm:px-8" aria-hidden>
+        <Skeleton className="size-9 rounded-lg" />
+        <div className="space-y-1.5">
+          <Skeleton className="h-4 w-40" />
+          <Skeleton className="h-3 w-24" />
+        </div>
+      </div>
+      <div className="space-y-5 px-7 py-6 sm:px-8" aria-hidden>
+        <Skeleton className="h-1.5 w-full rounded-full" />
+        <Skeleton className="h-5 w-56" />
+        <div className="grid grid-cols-3 gap-3">
+          <Skeleton className="h-10" />
+          <Skeleton className="h-10" />
+          <Skeleton className="h-10" />
+        </div>
+        <Skeleton className="h-10 w-full" />
+        <div className="grid grid-cols-2 gap-3">
+          <Skeleton className="h-10" />
+          <Skeleton className="h-10" />
+        </div>
+        <Skeleton className="h-24 w-full" />
       </div>
     </AuthShell>
   );

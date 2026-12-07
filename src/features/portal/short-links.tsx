@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useServices } from "@/features/data/data-context";
 import { MemberPortal } from "@/features/portal/member-portal";
 import { usePortalAudience } from "@/features/portal/portal-audience";
+import { BookingScreenSkeleton } from "@/features/portal/portal-booking";
 import { PortalPage } from "@/features/portal/portal-page";
 import { PortalShell } from "@/features/portal/portal-shell";
 import { routes } from "@/lib/routes";
@@ -22,10 +23,10 @@ import { routes } from "@/lib/routes";
  * of the workspace gets its signed-in view (MemberPortal), unless they asked to
  * see it as a guest (?as=guest).
  */
-export function WorkspacePortalPage({ workspaceSlug, startOnBooking = false }: { workspaceSlug: string; startOnBooking?: boolean }) {
+export function WorkspacePortalPage({ workspaceSlug, startOnBooking = false, preview = null }: { workspaceSlug: string; startOnBooking?: boolean; /** The preview page (/<workspace>/booking/preview): the form to look at, nothing booked. */ preview?: "live" | "draft" | null }) {
   const services = useServices();
   const searchParams = useSearchParams();
-  const asGuest = startOnBooking || searchParams.get("as") === "guest";
+  const asGuest = startOnBooking || !!preview || searchParams.get("as") === "guest";
   const { audience, workspace } = usePortalAudience(workspaceSlug, asGuest);
   const link = useQuery({
     queryKey: ["portal-link", workspaceSlug],
@@ -34,10 +35,10 @@ export function WorkspacePortalPage({ workspaceSlug, startOnBooking = false }: {
     staleTime: 60_000,
   });
   // Nothing until it is known who is looking: a member never sees the guest view first.
-  if (link.isPending || audience === "pending") return <Waiting />;
+  if (link.isPending || audience === "pending") return startOnBooking || preview ? <BookingScreenSkeleton /> : <Waiting />;
   if (audience === "member" && workspace) return <MemberPortal workspace={workspace} token={link.data ?? ""} />;
   // No such workspace, or one with no portal: the same closed page an unknown link gets.
-  return <PortalPage token={link.data ?? ""} startOnBooking={startOnBooking} workspaceSlug={workspaceSlug} />;
+  return <PortalPage token={link.data ?? ""} startOnBooking={startOnBooking || !!preview} workspaceSlug={workspaceSlug} preview={preview} />;
 }
 
 /**

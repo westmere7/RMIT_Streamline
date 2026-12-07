@@ -4,9 +4,8 @@ import { Eye, X } from "lucide-react";
 import * as React from "react";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { BookingForm as BookingFormData, BookingFormTemplate, BookingReceipt, BookingRequest } from "@/domain";
-import { bookingDestination, formatTicket, serviceById } from "@/domain";
 import { useWorkspace } from "@/features/workspace/workspace-context";
-import { newId } from "@/lib/ids";
+import { pretendReceipt } from "../pretend-receipt";
 import { BookingWizard } from "../wizard/booking-wizard";
 
 /**
@@ -51,27 +50,7 @@ export function PreviewDialog({
     [form, template, ws],
   );
 
-  const pretend = React.useCallback(
-    async (request: BookingRequest): Promise<BookingReceipt> => {
-      const itemId = request.itemId ?? newId();
-      const service = serviceById(template, request.serviceTypeId);
-      const where = service ? bookingDestination(service, request.subServices, preview) : null;
-      return {
-        itemId,
-        itemName: request.title,
-        boardId: "preview",
-        boardName: where?.kind === "board" ? where.boardName : "Task Allocation",
-        boardSlug: "preview",
-        teamName: where?.kind === "board" ? (where.teamName ?? where.boardName) : null,
-        // Nothing is written, so nothing is issued: the receipt shows the shape
-        // of a ticket rather than taking a number out of the real series.
-        ticket: formatTicket(form.ticketPrefix, 14),
-        submittedAt: new Date().toISOString(),
-        assetCount: request.assets.length,
-      };
-    },
-    [form.ticketPrefix, preview, template],
-  );
+  const pretend = React.useCallback(async (request: BookingRequest): Promise<BookingReceipt> => pretendReceipt(preview, template, request), [preview, template]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

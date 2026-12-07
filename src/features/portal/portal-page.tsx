@@ -17,7 +17,7 @@ import { useAuth } from "@/features/auth/auth-context";
 import { useServices } from "@/features/data/data-context";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import type { PortalCredentials } from "@/features/portal/portal-client";
-import { PortalBookingScreen } from "@/features/portal/portal-booking";
+import { BookingScreenSkeleton, PortalBookingScreen } from "@/features/portal/portal-booking";
 import { PortalBoardScreen } from "@/features/portal/portal-board-screen";
 import { PortalBoardSkeleton } from "@/features/portal/portal-board-skeleton";
 import { PortalHeader, PortalRangePicker, PortalShell, PortalThemeScope } from "@/features/portal/portal-shell";
@@ -84,9 +84,12 @@ export function PortalPage({
   startOnBooking = false,
   workspaceSlug = null,
   member = null,
+  preview = null,
 }: {
   token: string;
   startOnBooking?: boolean;
+  /** The preview page: the form as it will look, with nothing booked or kept. */
+  preview?: "live" | "draft" | null;
   /** Opened at the short address (/<workspace>/portal): every link it makes stays short. */
   workspaceSlug?: string | null;
   /** A member of this workspace looking (Requests): their own panel, booking and header. */
@@ -185,6 +188,8 @@ export function PortalPage({
   // The portal itself, and one request on it, at whichever address this page was opened on.
   const portalHref = (task: string | null = null) => (workspaceSlug ? routes.workspacePortal(workspaceSlug, { task }) : routes.portal(token, { task }));
 
+  // A page that opens on the form waits in the form's own frame, not the board's.
+  if (gate.isPending && startOnBooking) return <BookingScreenSkeleton />;
   if (gate.isPending) {
     return (
       <PortalShell fill>
@@ -284,8 +289,9 @@ export function PortalPage({
           scale={gate.data.bookingScale ?? 100}
           scaleSwitch={gate.data.bookingScaleSwitch ?? true}
           // Nothing to go back to while the portal is closed.
-          onView={formOnly ? undefined : (itemId) => router.push(portalHref(itemId))}
-          onClose={formOnly ? undefined : leave}
+          onView={formOnly || preview ? undefined : (itemId) => router.push(portalHref(itemId))}
+          onClose={formOnly || preview ? undefined : leave}
+          preview={preview}
         />
       </PortalThemeScope>
     );

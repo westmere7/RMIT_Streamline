@@ -359,7 +359,11 @@ export class BookingService {
   }
 
   /** The form for a workspace, once the caller has been allowed in. */
-  async buildForm(workspaceId: EntityId): Promise<BookingForm> {
+  /**
+   * `draft`: the form being edited (the workspace's saved draft) in place of the
+   * live one, for the preview page; the live form when there is no draft.
+   */
+  async buildForm(workspaceId: EntityId, which: { draft?: boolean } = {}): Promise<BookingForm> {
     const { workspace, board: allocation, teams, boards } = await this.systemEntities(workspaceId);
     const offered = teams.filter((t) => t.archivedAt === null && !t.system).sort((a, b) => a.name.localeCompare(b.name));
     const receiving = offered.map((team) => (team.bookingBoardId ? boards.find((b) => b.id === team.bookingBoardId && b.archivedAt === null && !b.system) : undefined));
@@ -378,7 +382,8 @@ export class BookingService {
     const options: BookingTeamOption[] = offered.map((team, i) => ({ id: team.id, name: team.name, description: team.description, color: team.color, icon: team.icon, boardName: receiving[i]?.name ?? null }));
     // The form live today: a scheduled one while its window runs, else the default.
     const live = await liveBookingForm(this.repos, workspace);
-    const template = live.template;
+    const draft = which.draft && workspace.bookingFormDraft ? readBookingTemplate(workspace.bookingFormDraft) : null;
+    const template = draft ?? live.template;
     // The boards the form's own routing names, so it can tell the requester where a booking goes. Only those.
     const named = new Set<string>();
     for (const service of template.services) {

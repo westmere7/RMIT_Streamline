@@ -79,8 +79,8 @@ export class HttpPortalTransport implements PortalTransport {
     return call<PortalTaskDetail>(`/api/portal/${encodeURIComponent(grant.token)}/tasks/${encodeURIComponent(itemId)}`, { method: "POST", body: JSON.stringify(body(grant)) });
   }
 
-  async bookingForm(grant: PortalGrant): Promise<BookingForm> {
-    return call<BookingForm>(`/api/portal/${encodeURIComponent(grant.token)}/book`, { method: "PUT", body: JSON.stringify(body(grant)) });
+  async bookingForm(grant: PortalGrant, options: { draft?: boolean } = {}): Promise<BookingForm> {
+    return call<BookingForm>(`/api/portal/${encodeURIComponent(grant.token)}/book${options.draft ? "?form=draft" : ""}`, { method: "PUT", body: JSON.stringify(body(grant)) });
   }
 
   async lookupRequester(grant: PortalGrant, email: string): Promise<string | null> {

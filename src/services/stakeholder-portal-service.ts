@@ -252,7 +252,7 @@ export interface PortalTransport {
   task(grant: PortalGrant, itemId: EntityId): Promise<PortalTaskDetail>;
   journey(grant: PortalGrant, itemId: EntityId): Promise<Activity[]>;
   book(grant: PortalGrant, submissionKey: string, request: BookingRequest, departmentId: EntityId | null): Promise<BookingReceipt>;
-  bookingForm(grant: PortalGrant): Promise<BookingForm>;
+  bookingForm(grant: PortalGrant, options?: { draft?: boolean }): Promise<BookingForm>;
   /** The name the workspace has for an email, for the booking form to fill in. */
   lookupRequester(grant: PortalGrant, email: string): Promise<string | null>;
   /** The link token of a workspace's portal, for its short addresses; null when it has none. */
@@ -293,7 +293,7 @@ export class StakeholderPortalService {
     /** Set for Supabase, where a visitor's reads must go through the server. */
     private readonly transport: PortalTransport | null = null,
     /** Builds the workspace's booking form. Injected rather than imported, to keep the two services apart. */
-    private readonly buildForm: (workspaceId: EntityId) => Promise<BookingForm> = async () => {
+    private readonly buildForm: (workspaceId: EntityId, options?: { draft?: boolean }) => Promise<BookingForm> = async () => {
       throw new Error("This portal cannot build a booking form.");
     },
   ) {}
@@ -383,11 +383,14 @@ export class StakeholderPortalService {
     return this.journey(resolved, itemId);
   }
 
-  /** The booking form, behind the same gate: a workspace's questions are not public. */
-  async publicBookingForm(grant: PortalGrant): Promise<BookingForm> {
-    if (this.transport) return this.transport.bookingForm(grant);
+  /**
+   * The booking form, behind the same gate: a workspace's questions are not
+   * public. `draft` asks for the form being edited, for the preview page.
+   */
+  async publicBookingForm(grant: PortalGrant, options: { draft?: boolean } = {}): Promise<BookingForm> {
+    if (this.transport) return this.transport.bookingForm(grant, options);
     const resolved = await this.resolve(grant, "booking");
-    return this.buildForm(resolved.workspaceId);
+    return this.buildForm(resolved.workspaceId, options);
   }
 
   /** The name the workspace has for an email, behind the portal's gate. */
