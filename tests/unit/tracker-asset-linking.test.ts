@@ -947,6 +947,25 @@ describe("a linked sheet, through real saves", () => {
     expect(await sheetLines()).toHaveLength(3);
   });
 
+  it("clears the sheet first when asked: no rows, no assets, the columns kept, and rows typed later count", async () => {
+    const { sync, sheet: saved } = await services.trackers.linkSheet(sheet.id, item.id, { ...suggestAssetMapping({ columns: COLUMNS }), ignoreRows: ["r2"] }, JUN, { clearRows: true });
+    expect(saved.itemId).toBe(item.id);
+    expect(saved.columns.map((c) => c.id)).toEqual(COLUMNS.map((c) => c.id));
+    expect(saved.rows).toHaveLength(1);
+    expect(saved.rows[0]!.cells).toEqual({});
+    expect(saved.assetMapping?.ignoreRows ?? []).toEqual([]);
+    expect(sync?.added ?? 0).toBe(0);
+    expect(await sheetLines()).toEqual([]);
+    await save((s) => ({ rows: [{ ...s.rows[0]!, cells: { "c-name": "Poster" } }] }));
+    expect((await sheetLines()).map((l) => l.name)).toEqual(["Poster"]);
+  });
+
+  it("never clears a sheet already linked", async () => {
+    await link();
+    await services.trackers.linkSheet(sheet.id, item.id, suggestAssetMapping({ columns: COLUMNS }), JUN, { clearRows: true });
+    expect((await current()).rows.length).toBe(ROWS().length);
+  });
+
   it("unlinking an unlinked sheet is a no-op", async () => {
     const result = await services.trackers.unlinkSheet(sheet.id, JUN);
     expect(result.itemId).toBeNull();

@@ -78,6 +78,42 @@ test.describe("tracker sheets as task assets", () => {
     await expect(page.getByRole("gridcell", { name: "STATUS: COMPLETED" })).toHaveCount(completedBefore + 1);
   });
 
+  test("a sheet can be cleared as it is linked: its rows go after a warning, its columns stay (v0.202.4)", async ({ page }) => {
+    await openTracker(page);
+    const rowsBefore = await page.locator("tbody tr").count();
+    expect(rowsBefore).toBeGreaterThan(1);
+    await page.getByTestId("task-assets-button").click();
+    const dialog = page.getByTestId("task-assets-dialog");
+    await dialog.getByTestId("task-assets-search").fill("a");
+    await dialog.getByTestId("task-assets-hits").getByRole("button").first().click();
+    await dialog.getByTestId("map-name").click();
+    await page.getByRole("option", { name: "Format", exact: true }).click();
+
+    // Off by default; on, the row choices give way and the sheet starts with no assets.
+    const clear = dialog.getByTestId("task-assets-clear-switch");
+    await expect(clear).toHaveAttribute("aria-checked", "false");
+    await expect(dialog.getByTestId("task-assets-sheet")).toBeVisible();
+    await clear.click();
+    await expect(dialog.getByTestId("task-assets-sheet")).toHaveCount(0);
+    await expect(dialog.getByTestId("task-assets-preview")).toContainText("Starts with no assets");
+    await expect(dialog.getByTestId("task-assets-save")).toHaveText(/Clear and use for this task/);
+
+    // It asks first, and Cancel clears nothing.
+    await dialog.getByTestId("task-assets-save").click();
+    const ask = page.getByRole("alertdialog");
+    await expect(ask).toContainText("can't be brought back");
+    await ask.getByRole("button", { name: "Cancel" }).click();
+    await expect(page.locator("tbody tr")).toHaveCount(rowsBefore);
+
+    await dialog.getByTestId("task-assets-save").click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Clear and use" }).click();
+    const bar = page.getByTestId("linked-sheet-bar");
+    await expect(bar).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator("tbody tr")).toHaveCount(1, { timeout: 10_000 });
+    await expect(page.locator("thead th").filter({ hasText: /^Format$/ })).toBeVisible();
+    await expect(bar).toContainText(/0 assets|No assets/);
+  });
+
   test("editing the sheet changes the task's assets, and unlinking takes them off", async ({ page }) => {
     await openTracker(page);
     await page.getByTestId("task-assets-button").click();

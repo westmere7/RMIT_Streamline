@@ -461,6 +461,12 @@ function TaskAssetsForm({ sheet, presetItem, initialMapping, afterLink, onClose 
   const [keepOnUnlink, setKeepOnUnlink] = React.useState(true);
   // A sheet nobody has started is given the asset columns rather than mapped.
   const fresh = !sheet.itemId && isFreshSheet(sheet);
+  // A sheet in use elsewhere can be emptied as it is linked: its rows go, its columns stay.
+  const filledRows = sheet.rows.filter((r) => r.kind !== "data" || Object.values(r.cells).some((v) => v !== null && v !== "" && v !== false)).length;
+  const canClear = !sheet.itemId && !fresh && filledRows > 0;
+  const [clearFirst, setClearFirst] = React.useState(false);
+  const clearing = canClear && clearFirst;
+  const [confirmClear, setConfirmClear] = React.useState(false);
   const [query, setQuery] = React.useState("");
   const hits = useTaskSearch(query, !sheet.itemId && !presetItem);
   const task = sheet.itemId ? linked.item : chosen;
@@ -516,12 +522,12 @@ function TaskAssetsForm({ sheet, presetItem, initialMapping, afterLink, onClose 
   });
 
   const save = async () => {
-    // Section labels first become bands, so the lines come out in their blocks.
-    if (!fresh && bandIds.length) await mutations.bandRows.mutateAsync({ sheetId: sheet.id, trackerId: sheet.trackerId, rowIds: bandIds });
+    // Section labels first become bands, so the lines come out in their blocks (none to keep when the rows are cleared).
+    if (!fresh && !clearing && bandIds.length) await mutations.bandRows.mutateAsync({ sheetId: sheet.id, trackerId: sheet.trackerId, rowIds: bandIds });
     const saving = fresh ? mapping : effectiveMapping;
     if (sheet.itemId) await mutations.setMapping.mutateAsync({ sheetId: sheet.id, trackerId: sheet.trackerId, mapping: saving });
     else if (chosen)
-      await mutations.link.mutateAsync({ sheetId: sheet.id, trackerId: sheet.trackerId, itemId: chosen.id, mapping: saving, moveAssets: movable > 0 && moveAssets, setUpColumns: fresh, assetTypes: assetTypes.map((t) => t.name) });
+      await mutations.link.mutateAsync({ sheetId: sheet.id, trackerId: sheet.trackerId, itemId: chosen.id, mapping: saving, moveAssets: movable > 0 && moveAssets, setUpColumns: fresh, assetTypes: assetTypes.map((t) => t.name), clearRows: clearing });
     onClose();
     if (!sheet.itemId && chosen) afterLink?.();
   };
@@ -552,6 +558,18 @@ function TaskAssetsForm({ sheet, presetItem, initialMapping, afterLink, onClose 
       >
         {task && <KeepAssetsSwitch taskNames={[task.name]} keep={keepOnUnlink} onKeep={setKeepOnUnlink} />}
       </ConfirmDialog>
+      <ConfirmDialog
+        open={confirmClear}
+        onOpenChange={setConfirmClear}
+        title={`Clear “${sheet.name}”?`}
+        description={`Its ${filledRows === 1 ? "row is" : `${filledRows} rows are`} deleted and can't be brought back. The columns stay.`}
+        confirmLabel="Clear and use"
+        destructive
+        onConfirm={async () => {
+          setConfirmClear(false);
+          await save();
+        }}
+      />
       <DialogHeader>
         <DialogTitle>Task assets</DialogTitle>
         <DialogDescription>Each row of “{sheet.name}” becomes one of the task&rsquo;s assets, counted on its board, in My Work and on the dashboard.</DialogDescription>
@@ -634,6 +652,16 @@ function TaskAssetsForm({ sheet, presetItem, initialMapping, afterLink, onClose 
         </section>
       ) : (
         <>
+        {canClear && (
+          <label className="flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-surface/40 px-3 py-2 text-[13px]" data-testid="task-assets-clear">
+            <span className="min-w-0">
+              Clear the sheet first
+              <span className="block text-2xs text-muted-foreground">{clearFirst ? `Its ${filledRows === 1 ? "row goes" : `${filledRows} rows go`}; the columns stay.` : "Keeps its rows as they are."}</span>
+            </span>
+            <Switch checked={clearFirst} onCheckedChange={setClearFirst} aria-label="Clear the sheet first" data-testid="task-assets-clear-switch" />
+          </label>
+        )}
+        {!clearing && (
         <section className="min-w-0 space-y-2" data-testid="task-assets-sheet">
           <h3 className="text-xs font-semibold text-muted-foreground uppercase">Which rows are assets</h3>
           {detected.length > 0 && (
@@ -654,6 +682,7 @@ function TaskAssetsForm({ sheet, presetItem, initialMapping, afterLink, onClose 
             </Button>
           </div>
         </section>
+        )}
         <RowMarkDialog open={marking} sheet={shown} mapping={mapping} savedIgnore={savedIgnore ?? []} detected={spottedRows} marks={marks} onApply={setMarks} onClose={() => setMarking(false)} />
         <section className="space-y-3">
           <h3 className="text-xs font-semibold text-muted-foreground uppercase">Where each part comes from</h3>
@@ -766,7 +795,9 @@ function TaskAssetsForm({ sheet, presetItem, initialMapping, afterLink, onClose 
           </div>
         </section>
         <p className="rounded-lg bg-surface px-3 py-2 text-[13px]" data-testid="task-assets-preview">
-          {isMappingUsable(mapping) ? (
+          {clearing ? (
+            <span className="text-muted-foreground">Starts with no assets: each row added becomes one.</span>
+          ) : isMappingUsable(mapping) ? (
             <>
               <span className="font-semibold">{lines.length === 1 ? "1 asset" : `${lines.length} assets`}</span>
               {lines.length > 0 && (
@@ -819,9 +850,9 @@ function TaskAssetsForm({ sheet, presetItem, initialMapping, afterLink, onClose 
         <Button variant="ghost" onClick={onClose}>
           Cancel
         </Button>
-        <Button onClick={() => void save()} disabled={pending || !isMappingUsable(mapping) || (!sheet.itemId && !chosen)} data-testid="task-assets-save">
+        <Button onClick={() => (clearing ? setConfirmClear(true) : void save())} disabled={pending || !isMappingUsable(mapping) || (!sheet.itemId && !chosen)} variant={clearing ? "destructive" : "default"} data-testid="task-assets-save">
           {pending && <Loader2 className="animate-spin" />}
-          {sheet.itemId ? "Save" : "Use for this task"}
+          {sheet.itemId ? "Save" : clearing ? "Clear and use for this task" : "Use for this task"}
         </Button>
       </DialogFooter>
     </>

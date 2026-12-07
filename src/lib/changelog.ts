@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.202.4",
+    date: "2026-12-07",
+    title: "Clear a sheet as it becomes a task's assets",
+    changes: [
+      "When you use a sheet that already has rows for a task, Task assets offers Clear the sheet first. Its rows are deleted, after a warning, while its columns stay, so the task starts with no assets and each row you add becomes one. It's off by default.",
+    ],
+  },
+  {
     version: "0.202.3",
     date: "2026-12-07",
     title: "Saved blocks edit in a pop-up",

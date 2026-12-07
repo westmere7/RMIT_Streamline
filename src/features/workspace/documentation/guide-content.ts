@@ -967,6 +967,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "Pick the task. One sheet per task, one task per sheet.",
         "In Task assets, match columns to parts: name, type, quantity, PIC, due date, done. Pick columns on the sheet lets you click them.",
         "A value the same for every row can be given once instead of a column.",
+        "To start a sheet afresh, switch on Clear the sheet first: its rows are deleted, after a warning; the columns stay.",
         "Check the count, then Use for this task.",
       ], note: { title: "Counted like any other asset", text: "Rows count in the recap, My Work, Workload and the dashboard. Change them on the task or in the sheet. The task lists the sheet under Linked spreadsheets. Unlinking leaves the rows in the sheet." } },
       { title: "Rows and columns that don't fit", bullets: [

@@ -277,14 +277,15 @@ export class TrackerService {
   /**
    * Makes the sheet the task's deliverables, read through `mapping`. A sheet
    * belongs to one task and a task has one sheet, so linking either to a second
-   * is refused, naming the first.
+   * is refused, naming the first. `clearRows` empties a sheet not yet linked
+   * first: every row goes (one blank row is left to type into), the columns stay.
    */
   async linkSheet(
     sheetId: EntityId,
     itemId: EntityId,
     mapping: TrackerAssetMapping,
     actorId: EntityId,
-    options: { moveAssets?: boolean; setUpColumns?: boolean; assetTypes?: string[] } = {},
+    options: { moveAssets?: boolean; setUpColumns?: boolean; assetTypes?: string[]; clearRows?: boolean } = {},
   ): Promise<{ sheet: TrackerSheet; sync: SheetSyncResult | null; moved: number }> {
     let sheet = await this.getSheet(sheetId);
     const item = await this.repos.items.getById(itemId);
@@ -295,6 +296,13 @@ export class TrackerService {
     }
     const taken = await this.repos.trackers.getSheetByItem(itemId);
     if (taken && taken.id !== sheetId) throw new Error(`“${item.name}” already takes its assets from the sheet “${taken.name}”.`);
+    if (options.clearRows && !sheet.itemId) {
+      const result = await this.saveSheetDraft(sheetId, { rows: [{ id: newId(), kind: "data", cells: {} }] }, sheet.updatedAt, actorId);
+      if ("conflict" in result) throw new Error("The sheet changed while it was being cleared. Try again.");
+      sheet = result.sheet;
+      // Rows left out before are gone with the rest.
+      mapping = { ...mapping, ignoreRows: [] };
+    }
     // A sheet nobody has started gets the asset columns outright, read as they are.
     if (options.setUpColumns && !sheet.itemId && isFreshSheet(sheet)) {
       const columns = assetSheet("", sheet.name, options.assetTypes).columns;
