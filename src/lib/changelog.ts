@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.202.2",
+    date: "2026-12-07",
+    title: "A roomier Saved blocks menu",
+    changes: [
+      "The Saved blocks menu in the form editor is wider, with taller rows and more space between them, so most names fit without being cut short.",
+    ],
+  },
+  {
     version: "0.202.1",
     date: "2026-12-07",
     title: "The guide, up to date",

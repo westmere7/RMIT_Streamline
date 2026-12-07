@@ -848,13 +848,13 @@ function SavedBlocksMenu({
             <ChevronDown className="opacity-60" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent align="start" side="top" className={cn("p-1.5 transition-[width]", editing ? "w-[min(28rem,calc(100vw-2rem))]" : "w-80")} data-testid="brief-saved-blocks-menu">
+        <PopoverContent align="start" side="top" className={cn("p-2 transition-[width]", editing ? "w-[min(34rem,calc(100vw-2rem))]" : "w-[min(30rem,calc(100vw-2rem))]")} data-testid="brief-saved-blocks-menu">
           {saved.length === 0 ? (
             <p className="px-2 py-3 text-center text-[13px] text-muted-foreground">
               Nothing saved yet. The bookmark on any block keeps it here for every brief.
             </p>
           ) : (
-            <ul className={cn("scrollbar-thin overflow-y-auto", editing ? "max-h-[min(36rem,70vh)]" : "max-h-72")}>
+            <ul className={cn("scrollbar-thin space-y-0.5 overflow-y-auto", editing ? "max-h-[min(36rem,70vh)]" : "max-h-[min(28rem,60vh)]")}>
               {saved.map((entry) => {
                 const Icon = BLOCK_ICONS[entry.block.kind];
                 if (editing?.id === entry.id) {
@@ -878,20 +878,20 @@ function SavedBlocksMenu({
                 return (
                   // The whole name on hover, beside the row: a tip on the name alone covered its buttons.
                   <SimpleTooltip key={entry.id} label={<SavedBlockTip entry={entry} />} side="right">
-                  <li className="flex items-center gap-0.5 rounded-md hover:bg-accent" data-testid={`saved-block-${entry.id}`}>
+                  <li className="flex items-center gap-1 rounded-lg pr-1.5 hover:bg-accent" data-testid={`saved-block-${entry.id}`}>
                       <button
                         type="button"
-                        className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left text-[13px]"
+                        className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5 text-left text-[13px]"
                         onClick={() => {
                           onInsert(entry);
                           setOpen(false);
                         }}
                         data-testid={`saved-block-insert-${entry.id}`}
                       >
-                        <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                        <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate font-medium">{entry.name}</span>
-                          <span className="block truncate text-2xs text-muted-foreground">{describeBlock(entry.block)}</span>
+                          <span className="mt-0.5 block truncate text-xs text-muted-foreground">{describeBlock(entry.block)}</span>
                         </span>
                       </button>
                     <Handle label={`Edit saved block ${entry.name}`} onClick={() => startEditing(entry)} disabled={dirty || busy !== null} testId={`saved-block-edit-${entry.id}`}>
