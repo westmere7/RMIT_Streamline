@@ -637,7 +637,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
       { title: "Saved blocks", bullets: [
         "The bookmark on any block saves it for every brief in the workspace.",
         "Saved blocks, under the brief, drops one in. Each has Edit, Duplicate and Delete.",
-        "Edit opens it in the menu: name, question, choices, Required. Save or Discard; the menu stays open until you choose.",
+        "Edit opens it in a pop-up: name, question, choices, Required. Save or Discard; it stays open until you choose, then the menu comes back.",
         "Duplicate keeps a copy named \"(copy)\", to make a variant.",
         "Briefs that already use a block keep their own copy.",
       ] },

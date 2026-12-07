@@ -390,7 +390,7 @@ test.describe("task booking", () => {
     await expect(page.getByTestId("item-panel")).toContainText("14 Dec 2026, 9:00 am – 15 Dec 2026, 5:30 pm");
   });
 
-  test("saved blocks are duplicated and edited in the menu, with Save and Discard (v0.202)", async ({ page }) => {
+  test("saved blocks are duplicated, and edited in a pop-up with Save and Discard (v0.202)", async ({ page }) => {
     await signInAs(page, "Danh");
     await openBookPage(page);
     await page.getByTestId("editor-tab-brief").click();
@@ -404,24 +404,27 @@ test.describe("task booking", () => {
     await menu.getByRole("button", { name: "Duplicate saved block Audience" }).click();
     await expect(menu.getByRole("button", { name: "Edit saved block Audience (copy)" })).toBeVisible();
 
-    // Edited where it sits; the menu holds open over unsaved changes, and Discard puts them back.
+    // Edited in a pop-up that holds open over unsaved changes; Discard drops them and the menu comes back.
     await menu.getByRole("button", { name: "Edit saved block Audience (copy)" }).click();
-    const editor = menu.locator('[data-testid^="saved-block-editor-"]').first();
-    const name = editor.getByRole("textbox", { name: "Name" });
+    const dialog = page.getByTestId("saved-block-edit-dialog");
+    await expect(dialog).toBeVisible();
+    await expect(menu).toHaveCount(0);
+    const name = dialog.getByRole("textbox", { name: "Name" });
     await expect(name).toHaveValue("Audience (copy)");
     await name.fill("Timing");
-    await page.getByRole("heading", { name: "Edit the booking form" }).click();
+    await page.keyboard.press("Escape");
     await expect(page.getByText("Save or discard the changes first")).toBeVisible();
-    await expect(editor).toBeVisible();
-    await editor.getByRole("button", { name: "Discard" }).click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Discard" }).click();
+    await expect(dialog).toHaveCount(0);
     await expect(menu.getByRole("button", { name: "Edit saved block Audience (copy)" })).toBeVisible();
 
     // Saved, under its new name and question.
     await menu.getByRole("button", { name: "Edit saved block Audience (copy)" }).click();
     await name.fill("Timing");
-    await editor.getByRole("textbox", { name: "Question" }).fill("When does it go out?");
-    await expect(editor.getByRole("button", { name: "Save" })).toBeEnabled();
-    await editor.getByRole("button", { name: "Save" }).click();
+    await dialog.getByRole("textbox", { name: "Question" }).fill("When does it go out?");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(dialog).toHaveCount(0);
     await expect(menu.getByTestId(/^saved-block-insert-/).filter({ hasText: "Timing" })).toContainText("When does it go out?");
     await expect(menu.getByRole("button", { name: "Edit saved block Audience" })).toBeVisible();
     await expect(page.getByTestId("brief-saved-blocks")).toContainText("2");

@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.202.3",
+    date: "2026-12-07",
+    title: "Saved blocks edit in a pop-up",
+    changes: [
+      "Edit on a saved block opens it in a pop-up rather than inside the menu, with its name, question, choices and Required switch. Save or Discard closes it and brings the Saved blocks menu back; with unsaved changes, it stays open until you choose one.",
+    ],
+  },
+  {
     version: "0.202.2",
     date: "2026-12-07",
     title: "A roomier Saved blocks menu",

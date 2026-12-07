@@ -775,8 +775,8 @@ function describeBlock(block: BookingBlock): string {
 
 /**
  * The workspace's saved blocks, ready to drop into the brief. Each can be
- * duplicated, deleted, or edited where it sits: the row opens into the block's
- * own card with Save and Discard, and the menu stays open until one is chosen.
+ * duplicated, deleted, or edited in a pop-up with Save and Discard; the menu
+ * comes back when the pop-up closes.
  */
 function SavedBlocksMenu({
   saved,
@@ -800,7 +800,15 @@ function SavedBlocksMenu({
   // Gone from the list (deleted elsewhere): nothing left to edit.
   if (editing && !editedEntry) setEditing(null);
 
-  const startEditing = (entry: BookingSavedBlock) => setEditing({ id: entry.id, name: entry.name, block: entry.block });
+  const startEditing = (entry: BookingSavedBlock) => {
+    setOpen(false);
+    setEditing({ id: entry.id, name: entry.name, block: entry.block });
+  };
+  // Back to the menu the block was opened from.
+  const stopEditing = () => {
+    setEditing(null);
+    setOpen(true);
+  };
   const patchEditing = (patch: Partial<BookingBlock>) => setEditing((e) => (e ? { ...e, block: { ...e.block, ...patch } as BookingBlock } : e));
   const saveEditing = async () => {
     if (!editing || !editedEntry) return;
@@ -808,7 +816,7 @@ function SavedBlocksMenu({
     try {
       await onUpdate(editedEntry, { name: editing.name, block: editing.block });
       toast.success(`Saved “${editing.name.trim()}”`);
-      setEditing(null);
+      stopEditing();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not save the block");
     } finally {
@@ -829,18 +837,7 @@ function SavedBlocksMenu({
 
   return (
     <>
-      <Popover
-        open={open}
-        onOpenChange={(next) => {
-          // Unsaved changes hold the menu open: they are saved or discarded, never lost to a stray click.
-          if (!next && dirty) {
-            toast("Save or discard the changes first");
-            return;
-          }
-          if (!next) setEditing(null);
-          setOpen(next);
-        }}
-      >
+      <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button type="button" variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground" data-testid="brief-saved-blocks">
             <Bookmark /> Saved blocks
@@ -848,33 +845,15 @@ function SavedBlocksMenu({
             <ChevronDown className="opacity-60" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent align="start" side="top" className={cn("p-2 transition-[width]", editing ? "w-[min(34rem,calc(100vw-2rem))]" : "w-[min(30rem,calc(100vw-2rem))]")} data-testid="brief-saved-blocks-menu">
+        <PopoverContent align="start" side="top" className="w-[min(30rem,calc(100vw-2rem))] p-2" data-testid="brief-saved-blocks-menu">
           {saved.length === 0 ? (
             <p className="px-2 py-3 text-center text-[13px] text-muted-foreground">
               Nothing saved yet. The bookmark on any block keeps it here for every brief.
             </p>
           ) : (
-            <ul className={cn("scrollbar-thin space-y-0.5 overflow-y-auto", editing ? "max-h-[min(36rem,70vh)]" : "max-h-[min(28rem,60vh)]")}>
+            <ul className="scrollbar-thin max-h-[min(28rem,60vh)] space-y-0.5 overflow-y-auto">
               {saved.map((entry) => {
                 const Icon = BLOCK_ICONS[entry.block.kind];
-                if (editing?.id === entry.id) {
-                  return (
-                    <li key={entry.id} className="my-1">
-                      <SavedBlockEditor
-                        name={editing.name}
-                        block={editing.block}
-                        dirty={dirty}
-                        busy={busy === entry.id}
-                        onName={(name) => setEditing((e) => (e ? { ...e, name } : e))}
-                        onPatch={patchEditing}
-                        onReplace={(block) => setEditing((e) => (e ? { ...e, block } : e))}
-                        onSave={() => void saveEditing()}
-                        onDiscard={() => setEditing(null)}
-                        testId={`saved-block-editor-${entry.id}`}
-                      />
-                    </li>
-                  );
-                }
                 return (
                   // The whole name on hover, beside the row: a tip on the name alone covered its buttons.
                   <SimpleTooltip key={entry.id} label={<SavedBlockTip entry={entry} />} side="right">
@@ -894,7 +873,7 @@ function SavedBlocksMenu({
                           <span className="mt-0.5 block truncate text-xs text-muted-foreground">{describeBlock(entry.block)}</span>
                         </span>
                       </button>
-                    <Handle label={`Edit saved block ${entry.name}`} onClick={() => startEditing(entry)} disabled={dirty || busy !== null} testId={`saved-block-edit-${entry.id}`}>
+                    <Handle label={`Edit saved block ${entry.name}`} onClick={() => startEditing(entry)} disabled={busy !== null} testId={`saved-block-edit-${entry.id}`}>
                       <Pencil />
                     </Handle>
                     <Handle label={`Duplicate saved block ${entry.name}`} onClick={() => void duplicate(entry)} disabled={busy !== null} testId={`saved-block-copy-${entry.id}`}>
@@ -911,6 +890,39 @@ function SavedBlocksMenu({
           )}
         </PopoverContent>
       </Popover>
+      <Dialog
+        open={editing !== null}
+        onOpenChange={(next) => {
+          if (next) return;
+          // Unsaved changes keep it open: they are saved or discarded, never lost to a stray click.
+          if (dirty) {
+            toast("Save or discard the changes first");
+            return;
+          }
+          stopEditing();
+        }}
+      >
+        <DialogContent size="lg" data-testid="saved-block-edit-dialog">
+          <DialogHeader>
+            <DialogTitle>Edit saved block</DialogTitle>
+            <DialogDescription>Briefs that already use it keep their copy.</DialogDescription>
+          </DialogHeader>
+          {editing && (
+            <SavedBlockEditor
+              name={editing.name}
+              block={editing.block}
+              dirty={dirty}
+              busy={busy === editing.id}
+              onName={(name) => setEditing((e) => (e ? { ...e, name } : e))}
+              onPatch={patchEditing}
+              onReplace={(block) => setEditing((e) => (e ? { ...e, block } : e))}
+              onSave={() => void saveEditing()}
+              onDiscard={stopEditing}
+              testId={`saved-block-editor-${editing.id}`}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(next) => !next && setDeleting(null)}
@@ -994,7 +1006,7 @@ function SaveBlockDialog({ block, existing, onOpenChange, onSave }: { block: Boo
 }
 
 /**
- * A saved block opened in the menu: its name, then the same card a block has in
+ * A saved block opened for editing: its name, then the same card a block has in
  * the brief (kind, required, the question, its choices), with Save and Discard.
  */
 function SavedBlockEditor({
@@ -1022,8 +1034,12 @@ function SavedBlockEditor({
 }) {
   const question = isQuestionBlock(block);
   return (
-    <div className="space-y-2 rounded-lg border border-ring/50 bg-surface/40 p-2" data-testid={testId}>
-      <Input value={name} onChange={(e) => onName(e.target.value)} maxLength={MAX_BOOKING_SAVED_BLOCK_NAME} aria-label="Name" placeholder="Name" autoFocus className="h-8 text-[13px] font-medium" data-testid={`${testId}-name`} />
+    <div className="space-y-4" data-testid={testId}>
+      <div className="grid gap-1.5">
+        <Label htmlFor={`${testId}-name`}>Name</Label>
+        <Input id={`${testId}-name`} value={name} onChange={(e) => onName(e.target.value)} maxLength={MAX_BOOKING_SAVED_BLOCK_NAME} autoFocus data-testid={`${testId}-name`} />
+      </div>
+      <div className="space-y-2 rounded-xl border border-border/70 bg-surface/40 p-3">
       <div className="flex items-center gap-1.5">
         <KindSwitch block={block} onReplace={onReplace} />
         <span className="flex-1" />
@@ -1044,14 +1060,15 @@ function SavedBlockEditor({
         {question && <RequiredSwitch block={block} onPatch={onPatch} />}
       </div>
       <BlockBody block={block} onPatch={onPatch} />
-      <div className="flex justify-end gap-1.5 border-t border-border/60 pt-2">
-        <Button type="button" variant="ghost" size="sm" onClick={onDiscard} disabled={busy} data-testid={`${testId}-discard`}>
+      </div>
+      <DialogFooter>
+        <Button type="button" variant="ghost" onClick={onDiscard} disabled={busy} data-testid={`${testId}-discard`}>
           Discard
         </Button>
-        <Button type="button" size="sm" onClick={onSave} disabled={!dirty || !name.trim() || busy} data-testid={`${testId}-save`}>
+        <Button type="button" onClick={onSave} disabled={!dirty || !name.trim() || busy} data-testid={`${testId}-save`}>
           {busy && <LoaderCircle className="animate-spin" />} Save
         </Button>
-      </div>
+      </DialogFooter>
     </div>
   );
 }
