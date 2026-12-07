@@ -19,6 +19,7 @@ import { bookingRequestSchema, composeBrief, emptyBookingRequest, validateBookin
 import { newAssetRow, type AssetRow, type EmailCheck } from "../booking-fields";
 import { useBookingMemory, useMountedInBrowser, type PastBooking } from "../booking-remember";
 import { StepAssets, StepBasics, StepBrief, StepReview } from "./wizard-steps";
+import { useStuck } from "@/lib/use-stuck";
 
 /**
  * Booking, as four steps.
@@ -187,6 +188,8 @@ function Wizard({ form, defaults, account, signInHref, omit, remember, preview, 
   /** Which past booking this one was started from, so the strip can say so. */
   const [startedFrom, setStartedFrom] = React.useState<string | null>(null);
   const bodyRef = React.useRef<HTMLDivElement>(null);
+  // The button row, and whether it is pinned to the foot of the scroll area.
+  const { sentinel: footSentinel, bar: footBar, stuck: footStuck } = useStuck<HTMLDivElement>("bottom");
 
   const step = steps[index]!;
   /**
@@ -518,8 +521,18 @@ function Wizard({ form, defaults, account, signInHref, omit, remember, preview, 
 
       {/* Pinned to the foot, not to the end: on a long brief the one button
           anybody came for was two screens down, and the page had to be scrolled
-          to the bottom to find out it was there. */}
-      <div className="sticky bottom-0 -mx-1 mt-auto flex flex-col gap-3 border-t border-border/60 bg-gradient-to-t from-card via-card to-card/85 px-1 pt-3 pb-1 backdrop-blur sm:flex-row sm:items-center sm:justify-between">
+          to the bottom to find out it was there. Solid, and once pinned its
+          background reaches down over the scroll area's padding, so nothing
+          shows under or below it. */}
+      <div
+        ref={footBar}
+        className={cn(
+          "sticky bottom-0 z-10 -mx-1 mt-auto flex flex-col gap-3 border-t border-border/60 bg-card px-1 pt-3 pb-1 sm:flex-row sm:items-center sm:justify-between",
+          footStuck && "before:absolute before:-inset-x-10 before:top-full before:-bottom-12 before:-z-10 before:bg-card",
+        )}
+        data-testid="booking-foot"
+        data-stuck={footStuck ? "true" : undefined}
+      >
         <div className="min-w-0 space-y-0.5">
           {/* No code here any more. It used to be worked out in the browser from
               the id the form had made up, which is how it could be shown before
@@ -559,6 +572,8 @@ function Wizard({ form, defaults, account, signInHref, omit, remember, preview, 
           )}
         </div>
       </div>
+      {/* Touches the foot at rest; pulled away from it once the foot is pinned. The gap the column puts between them is taken back. */}
+      <div ref={footSentinel} aria-hidden className="-mt-6 h-0" />
     </div>
   );
 }
@@ -572,10 +587,22 @@ function Wizard({ form, defaults, account, signInHref, omit, remember, preview, 
  * yet reached is not, because the answers it needs are not in yet.
  */
 function ProgressBar({ steps, index, furthest, onJump, preview }: { steps: StepDef[]; index: number; furthest: number; onJump: (index: number) => void; preview?: boolean }) {
+  const { sentinel: headSentinel, bar: headBar, stuck: headStuck } = useStuck<HTMLOListElement>("top");
   return (
-    // Pinned: on a long brief the bar is the only thing saying how much is
-    // left, and it was the first thing to leave the screen.
-    <ol className="sticky top-0 z-10 flex gap-1.5 pb-2 before:absolute before:inset-y-0 before:-inset-x-10 before:-z-10 before:bg-card" data-testid="booking-progress" aria-label={`Step ${index + 1} of ${steps.length}: ${steps[index]?.label}`}>
+    <>
+    {/* Touches the bar at rest; left behind once it is pinned. The column's gap is taken back. */}
+    <div ref={headSentinel} aria-hidden className="-mb-6 h-0" />
+    {/* Pinned: on a long brief the bar is the only thing saying how much is
+        left, and it was the first thing to leave the screen. Once pinned its
+        background reaches up over the scroll area's padding, so nothing shows
+        above it; at rest it covers only itself. */}
+    <ol
+      ref={headBar}
+      className={cn("sticky top-0 z-10 flex gap-1.5 pb-2 before:absolute before:-inset-x-10 before:bottom-0 before:-z-10 before:bg-card", headStuck ? "before:-top-12" : "before:top-0")}
+      data-testid="booking-progress"
+      data-stuck={headStuck ? "true" : undefined}
+      aria-label={`Step ${index + 1} of ${steps.length}: ${steps[index]?.label}`}
+    >
       {steps.map((step, i) => {
         const done = i < index;
         const here = i === index;
@@ -601,6 +628,7 @@ function ProgressBar({ steps, index, furthest, onJump, preview }: { steps: StepD
         );
       })}
     </ol>
+    </>
   );
 }
 

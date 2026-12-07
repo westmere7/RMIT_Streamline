@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.200.1",
+    date: "2026-12-07",
+    title: "Nothing shows round the form's pinned bars",
+    changes: [
+      "On every booking form, the step bar and the buttons pinned at the top and foot are solid, and while pinned they also cover the gap at the edge, so the questions scrolling past no longer show above or below them.",
+    ],
+  },
+  {
     version: "0.200.0",
     date: "2026-12-07",
     title: "The booking form, for stakeholders to look at",
