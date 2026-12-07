@@ -518,6 +518,44 @@ export function BlockField({ block, number, value, onChange, error, preview, hid
         </div>
       );
     }
+    case "date": {
+      // A day, or a day and a time; for a range, the same twice. Native inputs, as "Needed by" is.
+      const value = answer.kind === "date" ? answer : { start: "", end: "" };
+      const kind = block.time ? "datetime-local" : "date";
+      const box = (which: "start" | "end", label: string | null) => {
+        const v = value[which];
+        return (
+          <div className="grid gap-1">
+            {label && <span className="text-2xs font-medium text-muted-foreground">{label}</span>}
+            <Input
+              id={which === "start" ? id : `${id}-end`}
+              type={kind}
+              aria-label={label ? `${label}: ${plainLabel(block.label)}` : undefined}
+              // A date input holds "2026-12-12", a date-and-time one "2026-12-12T14:30"; an answer of the other shape starts again.
+              value={block.time ? (v.includes("T") ? v : "") : v.slice(0, 10)}
+              min={which === "end" && value.start ? (block.time ? value.start : value.start.slice(0, 10)) : undefined}
+              onChange={(e) => onChange({ kind: "date", start: which === "start" ? e.target.value : value.start, end: which === "end" ? e.target.value : block.range ? value.end : "" })}
+              aria-invalid={!!error}
+              disabled={preview}
+              className="h-11"
+              data-testid={testId ? (which === "start" ? testId : `${testId}-end`) : undefined}
+            />
+          </div>
+        );
+      };
+      return (
+        <Field id={id} {...shell}>
+          {block.range ? (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {box("start", "From")}
+              {box("end", "To")}
+            </div>
+          ) : (
+            <div className="sm:max-w-64">{box("start", null)}</div>
+          )}
+        </Field>
+      );
+    }
     case "link": {
       const link = answer.kind === "link" ? answer : { url: "", label: "" };
       return (

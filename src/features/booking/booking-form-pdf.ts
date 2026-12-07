@@ -222,6 +222,8 @@ class BookingFormPdf extends PdfWriter {
               ? "A longer answer"
               : block.kind === "link"
                 ? "A link"
+                : block.kind === "date"
+                  ? `${block.range ? "A date range" : "A date"}${block.time ? ", with times" : ""}`
                 : block.kind === "ack"
                   ? "Tick to confirm"
                   : block.kind === "single"

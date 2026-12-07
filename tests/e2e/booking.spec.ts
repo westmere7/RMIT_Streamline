@@ -333,6 +333,63 @@ test.describe("task booking", () => {
     await expect(page.getByTestId("item-panel")).toContainText("The Open Day hub page");
   });
 
+  test("a date question asks for a day or a span, with times when it wants them (v0.201)", async ({ page }) => {
+    await signInAs(page, "Danh");
+    await openBookPage(page);
+    const publicUrl = (await page.getByTestId("booking-public-link").getAttribute("href"))!;
+    await page.getByTestId("editor-add-service").click();
+    await page.getByTestId("editor-service-panel-new-service").getByTestId("editor-service-name-new-service").fill("Shoot");
+    await page.getByTestId("editor-tab-brief").click();
+    await expect(page.getByTestId("editor-brief-service-picker")).toContainText("Shoot");
+
+    // Added as one date; a range and a time are switched on in its card.
+    await page.getByTestId("brief-add-date").click();
+    const block = page.locator('[data-testid^="editor-block-"]').first();
+    const id = (await block.getAttribute("data-testid"))!.replace("editor-block-", "");
+    await block.getByLabel("Question", { exact: true }).fill("When is the shoot?");
+    await page.getByTestId(`editor-block-date-range-${id}-range`).click();
+    await page.getByTestId(`editor-block-date-time-${id}`).click();
+    await expect(page.getByTestId(`editor-block-date-time-${id}`)).toHaveAttribute("aria-checked", "true");
+
+    await page.getByTestId("booking-editor-publish").click();
+    await page.getByRole("button", { name: "Publish", exact: true }).click();
+    await expect(page.getByTestId("booking-editor-publish")).toBeDisabled({ timeout: 15_000 });
+
+    await signOut(page);
+    await page.goto(publicUrl);
+    await page.getByTestId("booking-name").fill("Priya Nair");
+    await page.getByTestId("booking-email").fill("priya.nair@rmit.edu.au");
+    await page.getByTestId("booking-title").fill("Open Day shoot");
+    await fillRequestBasics(page);
+    await page.getByTestId("booking-service-shoot").click();
+    await page.getByTestId("booking-next").click();
+
+    // Two boxes, From and To, each a date and a time.
+    const start = page.getByTestId(`booking-answer-${id}`);
+    const end = page.getByTestId(`booking-answer-${id}-end`);
+    await expect(start).toHaveAttribute("type", "datetime-local");
+    await expect(end).toHaveAttribute("type", "datetime-local");
+    await page.getByTestId("booking-next").click();
+    await expect(page.getByText("When is the shoot? is required")).toBeVisible();
+    await start.fill("2026-12-14T09:00");
+    await end.fill("2026-12-12T17:30");
+    await page.getByTestId("booking-next").click();
+    await expect(page.getByText("The end is before the start")).toBeVisible();
+    await end.fill("2026-12-15T17:30");
+    await page.getByTestId("booking-next").click();
+    await page.getByTestId("booking-skip-assets").click();
+    await expect(page.getByTestId("booking-wizard")).toContainText("14 Dec 2026, 9:00 am – 15 Dec 2026, 5:30 pm");
+    await page.getByTestId("booking-submit").click();
+    await expect(page.getByTestId("booking-receipt")).toBeVisible();
+
+    // The answer is in the brief, as a span.
+    await signInAs(page, "Danh");
+    await page.goto(TASK_ALLOCATION_URL);
+    await expect(page.getByTestId("board-table")).toBeVisible();
+    await clickRowButton(row(page, "Open Day shoot"), "Open Open Day shoot");
+    await expect(page.getByTestId("item-panel")).toContainText("14 Dec 2026, 9:00 am – 15 Dec 2026, 5:30 pm");
+  });
+
   test("an admin keeps forms as templates, with a word about what each is for", async ({ page }) => {
     await signInAs(page, "Danh");
     await openBookPage(page);

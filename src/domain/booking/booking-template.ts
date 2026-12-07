@@ -39,7 +39,7 @@ export type BookingTextLevel = (typeof BOOKING_TEXT_LEVELS)[number];
 
 export const BOOKING_TEXT_LEVEL_LABELS: Record<BookingTextLevel, string> = { heading: "Heading", subheading: "Subheading", body: "Body" };
 
-export const BOOKING_BLOCK_KINDS = ["short", "long", "multi", "single", "link", "ack", "separator", "text"] as const;
+export const BOOKING_BLOCK_KINDS = ["short", "long", "multi", "single", "link", "date", "ack", "separator", "text"] as const;
 export type BookingBlockKind = (typeof BOOKING_BLOCK_KINDS)[number];
 
 interface BookingBlockBase {
@@ -120,6 +120,18 @@ export interface BookingLinkBlock extends BookingQuestionBase {
 }
 
 /**
+ * A date, or a range of them, each with a time of day when the question asks
+ * for one: "When is the shoot?", "Which days is the stand up?".
+ */
+export interface BookingDateBlock extends BookingQuestionBase {
+  kind: "date";
+  /** A start and an end rather than one day. Absent means one day. */
+  range?: boolean;
+  /** A time of day with each date. Absent means dates only. */
+  time?: boolean;
+}
+
+/**
  * One statement the requester ticks to confirm: "The logo files attached are
  * the approved ones." Always required (a confirmation that may be skipped
  * confirms nothing), so the editor offers no switch for it and the server sets
@@ -141,7 +153,7 @@ export interface BookingTextBlock extends BookingBlockBase {
   text: string;
 }
 
-export type BookingQuestionBlock = BookingShortBlock | BookingLongBlock | BookingChoiceBlock | BookingLinkBlock | BookingAckBlock;
+export type BookingQuestionBlock = BookingShortBlock | BookingLongBlock | BookingChoiceBlock | BookingLinkBlock | BookingDateBlock | BookingAckBlock;
 export type BookingBlock = BookingQuestionBlock | BookingSeparatorBlock | BookingTextBlock;
 
 export const BOOKING_BLOCK_LABELS: Record<BookingBlockKind, string> = {
@@ -150,6 +162,7 @@ export const BOOKING_BLOCK_LABELS: Record<BookingBlockKind, string> = {
   multi: "Multiple choice",
   single: "Single choice",
   link: "Link",
+  date: "Date",
   ack: "Acknowledgement",
   separator: "Separator",
   text: "Text",
@@ -352,11 +365,14 @@ export type BookingAnswer =
   | { kind: "text"; text: string }
   | { kind: "choice"; values: string[] }
   | { kind: "link"; url: string; label: string }
+  /** `start` and `end` are "YYYY-MM-DD", or "YYYY-MM-DDTHH:mm" with a time; `end` is "" for one day. */
+  | { kind: "date"; start: string; end: string }
   | { kind: "ack"; agreed: boolean };
 
 /** The answer shape a block expects; anything else is a mismatch worth refusing. */
 export function answerKindFor(kind: BookingQuestionBlock["kind"]): BookingAnswer["kind"] {
   if (kind === "link") return "link";
+  if (kind === "date") return "date";
   if (kind === "ack") return "ack";
   return kind === "multi" || kind === "single" ? "choice" : "text";
 }
@@ -402,6 +418,7 @@ export function emptyAnswerFor(kind: BookingQuestionBlock["kind"]): BookingAnswe
   const shape = answerKindFor(kind);
   if (shape === "choice") return { kind: "choice", values: [] };
   if (shape === "link") return { kind: "link", url: "", label: "" };
+  if (shape === "date") return { kind: "date", start: "", end: "" };
   if (shape === "ack") return { kind: "ack", agreed: false };
   return { kind: "text", text: "" };
 }
@@ -411,7 +428,48 @@ export function isAnswerEmpty(answer: BookingAnswer | undefined | null): boolean
   if (answer.kind === "text") return answer.text.trim() === "";
   if (answer.kind === "choice") return answer.values.length === 0;
   if (answer.kind === "ack") return !answer.agreed;
+  if (answer.kind === "date") return answer.start.trim() === "" && answer.end.trim() === "";
   return answer.url.trim() === "";
+}
+
+/**
+ * What a date answer still lacks for its question, or null when it is whole:
+ * both ends of a range, a time where the question asks for one, an end that is
+ * not before the start. An empty answer is the required check's business.
+ */
+export function dateAnswerProblem(block: Pick<BookingDateBlock, "range" | "time">, answer: { start: string; end: string }): string | null {
+  const start = answer.start.trim();
+  const end = answer.end.trim();
+  if (!start && !end) return null;
+  const hasTime = (v: string) => /T\d{2}:\d{2}/.test(v);
+  if (!start) return "Add the start date";
+  if (block.time && !hasTime(start)) return "Add a time";
+  if (block.range) {
+    if (!end) return "Add the end date";
+    if (block.time && !hasTime(end)) return "Add the end time";
+    if (end < start) return "The end is before the start";
+  }
+  return null;
+}
+
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "12 Dec 2026", or "12 Dec 2026, 2:30 pm" with a time. */
+export function formatAnswerDate(value: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(value.trim());
+  if (!m) return value.trim();
+  const day = `${Number(m[3])} ${SHORT_MONTHS[Number(m[2]) - 1] ?? m[2]} ${m[1]}`;
+  if (m[4] === undefined) return day;
+  const hour = Number(m[4]);
+  return `${day}, ${hour % 12 || 12}:${m[5]} ${hour < 12 ? "am" : "pm"}`;
+}
+
+/** A date answer in words: one day, or "12 Dec 2026 – 14 Dec 2026". */
+export function formatDateAnswer(answer: { start: string; end: string }): string {
+  const start = answer.start.trim();
+  const end = answer.end.trim();
+  if (!start) return "";
+  return end ? `${formatAnswerDate(start)} – ${formatAnswerDate(end)}` : formatAnswerDate(start);
 }
 
 /** An answer as one line of the brief. */
@@ -419,6 +477,7 @@ export function formatBookingAnswer(answer: BookingAnswer): string {
   if (answer.kind === "text") return answer.text.trim();
   if (answer.kind === "choice") return answer.values.join(", ");
   if (answer.kind === "ack") return answer.agreed ? "Confirmed" : "";
+  if (answer.kind === "date") return formatDateAnswer(answer);
   const url = answer.url.trim();
   const label = answer.label.trim();
   return label ? `${label} — ${url}` : url;
@@ -793,6 +852,8 @@ export function newBookingBlock(kind: BookingBlockKind): BookingBlock {
       return { ...base, kind, label: "Pick one", options: [{ name: "First choice", color: "blue" }, { name: "Second choice", color: "violet" }] };
     case "link":
       return { ...base, kind, label: "A link" };
+    case "date":
+      return { ...base, kind, label: "When?" };
     case "ack":
       return { ...base, kind, label: "I confirm that…" };
     case "separator":

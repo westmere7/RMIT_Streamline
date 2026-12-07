@@ -18,6 +18,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.201.0",
+    date: "2026-12-07",
+    title: "A date question for the booking form",
+    changes: [
+      "Date is a new kind of question in the form editor: one date or a date range, each with a time of day if you switch Include a time on.",
+      "A range asks for both ends and won't take an end before the start. The answer reads in the brief as \"12 Dec 2026\", \"12 Dec 2026, 9:00 am\" or a span between two of them, and the form's PDF says which kind of date it asks for.",
+    ],
+  },
+  {
     version: "0.200.1",
     date: "2026-12-07",
     title: "Nothing shows round the form's pinned bars",

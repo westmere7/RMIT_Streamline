@@ -19,6 +19,8 @@ import type {
 } from "@/domain";
 import {
   BOOKING_BLOCK_KINDS,
+  dateAnswerProblem,
+  formatDateAnswer,
   BOOKING_CHOICE_DISPLAYS,
   BOOKING_FIELD_WIDTHS,
   BOOKING_LOCKED_KEYS,
@@ -87,11 +89,20 @@ const answerUrl = z
   .transform((v) => (v === "" || /^[a-z][a-z0-9+.-]*:/i.test(v) ? v : `https://${v}`))
   .refine((v) => v === "" || /^https?:\/\/\S+$/i.test(v), "Links need to start with http:// or https://");
 
+/** "YYYY-MM-DD" or "YYYY-MM-DDTHH:mm", or nothing. */
+const answerDate = z
+  .string()
+  .trim()
+  .max(16)
+  .refine((v) => v === "" || /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(v), "That doesn't look like a date");
+
 const bookingAnswerSchema: z.ZodType<BookingAnswer> = z.union([
   z.object({ kind: z.literal("text"), text: z.string().max(10000) }),
   z.object({ kind: z.literal("choice"), values: z.array(z.string().trim().min(1).max(120)).max(40) }),
   z.object({ kind: z.literal("link"), url: answerUrl, label: z.string().max(120) }),
   z.object({ kind: z.literal("ack"), agreed: z.boolean() }),
+  // A day, or a day and a time, for each end; "" for none.
+  z.object({ kind: z.literal("date"), start: answerDate, end: answerDate }),
 ]) as z.ZodType<BookingAnswer>;
 
 export const bookingRequestSchema = z.object({
@@ -184,6 +195,7 @@ const leafBlockSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("multi"), ...choiceBase, allowOwn: z.boolean().optional(), ...questionBase }),
   z.object({ kind: z.literal("single"), ...choiceBase, ...questionBase }),
   z.object({ kind: z.literal("link"), ...questionBase }),
+  z.object({ kind: z.literal("date"), range: z.boolean().optional(), time: z.boolean().optional(), ...questionBase }),
   z.object({ kind: z.literal("ack"), ...questionBase }),
   ...furniture,
 ]);
@@ -198,6 +210,7 @@ export const bookingBlockSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("multi"), ...choiceBase, allowOwn: z.boolean().optional(), ...questionBase }),
   z.object({ kind: z.literal("single"), ...choiceBase, followUps: followUpsSchema, ...questionBase }),
   z.object({ kind: z.literal("link"), ...questionBase }),
+  z.object({ kind: z.literal("date"), range: z.boolean().optional(), time: z.boolean().optional(), ...questionBase }),
   z.object({ kind: z.literal("ack"), ...questionBase }),
   ...furniture,
 ]);
@@ -538,6 +551,11 @@ export function validateBookingStep(step: BookingStep, request: BookingRequest, 
       if (block.required && isAnswerEmpty(answer)) errors[block.id] = block.kind === "ack" ? `Tick “${plainLabel(block.label)}” to go on` : `${plainLabel(block.label)} is required`;
       // Caught here, under the question, not at the end, where the server's check would send the reader looking for it.
       else if (answer?.kind === "link" && answer.url.trim() && !answerUrl.safeParse(answer.url).success) errors[block.id] = "That doesn't look like a link";
+      // A range with one end, a time left out, an end before the start.
+      else if (block.kind === "date" && answer?.kind === "date") {
+        const problem = dateAnswerProblem(block, answer);
+        if (problem) errors[block.id] = problem;
+      }
     }
     return errors;
   }
@@ -687,6 +705,7 @@ function answerLines(answer: BookingAnswer, depth: number): string[] {
     return answer.values.length > 1 ? answer.values.map((value) => `${prefix}- ${plain(value)}`) : [`${prefix}${plain(answer.values.join(""))}`];
   }
   if (answer.kind === "ack") return [`${prefix}Confirmed`];
+  if (answer.kind === "date") return [`${prefix}${formatDateAnswer(answer)}`];
   if (answer.kind === "link") {
     const url = answer.url.trim();
     const label = answer.label.trim();

@@ -4,7 +4,7 @@ import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, us
 import { restrictToParentElement, restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { AlignLeft, Bookmark, BookmarkPlus, ChevronDown, CircleDot, Copy, CornerDownRight, Link2, ListChecks, LoaderCircle, Minus, Plus, SquareCheck, TextCursorInput, Trash2, Type } from "lucide-react";
+import { AlignLeft, Bookmark, BookmarkPlus, CalendarDays, ChevronDown, CircleDot, Copy, CornerDownRight, Link2, ListChecks, LoaderCircle, Minus, Plus, SquareCheck, TextCursorInput, Trash2, Type } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -42,13 +42,14 @@ export const BLOCK_ICONS: Record<BookingBlockKind, React.ComponentType<{ classNa
   multi: ListChecks,
   single: CircleDot,
   link: Link2,
+  date: CalendarDays,
   ack: SquareCheck,
   separator: Minus,
   text: Type,
 };
 
 /** The order the "add" row offers them in: the two that carry most briefs first. */
-const ADD_ORDER: BookingBlockKind[] = ["short", "long", "multi", "single", "link", "ack", "text", "separator"];
+const ADD_ORDER: BookingBlockKind[] = ["short", "long", "multi", "single", "link", "date", "ack", "text", "separator"];
 
 export interface BriefBuilderProps {
   service: BookingServiceType;
@@ -375,6 +376,31 @@ function BlockBody({ block, onPatch, nested }: { block: BookingBlock; onPatch: (
           />
           Allow rich text formatting
         </label>
+      )}
+      {/* One day or a span of them, with a time of day or without. */}
+      {block.kind === "date" && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <Segmented
+            options={[
+              { value: "single", label: "One date" },
+              { value: "range", label: "Date range" },
+            ]}
+            value={block.range ? "range" : "single"}
+            onChange={(v: "single" | "range") => onPatch({ range: v === "range" || undefined } as Partial<BookingBlock>)}
+            label="One date or a range"
+            testId={`editor-block-date-range-${block.id}`}
+          />
+          <label className="flex w-fit items-center gap-2 text-[13px] text-muted-foreground">
+            <Switch
+              size="sm"
+              checked={block.time === true}
+              onCheckedChange={(on) => onPatch({ time: on || undefined } as Partial<BookingBlock>)}
+              aria-label="Include a time"
+              data-testid={`editor-block-date-time-${block.id}`}
+            />
+            Include a time
+          </label>
+        </div>
       )}
       {choice && (
         <div className="mt-1 grid gap-2">
