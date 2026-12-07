@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.202.1",
+    date: "2026-12-07",
+    title: "The guide, up to date",
+    changes: [
+      "The guide covers what's new since v0.198. In the booking form: the Date question, saved blocks with Edit and Duplicate, the PDF and preview page for stakeholders, and bookings recorded as the booker. Also: hours left on workload cards, links on asset lines, Awaiting approval and Deactivated on profiles, the Default view's changed dot, and people being added.",
+    ],
+  },
+  {
     version: "0.202.0",
     date: "2026-12-07",
     title: "Saved blocks: duplicate and edit in place",

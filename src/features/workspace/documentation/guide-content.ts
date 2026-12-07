@@ -191,6 +191,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "Account menu → Your profile (or your name at its top) → Edit: name, job title, department, timezone, work hours and photo.",
         "Work hours are required: they set how many hours you have for the workload gauge.",
         "The workload gauge shows how full your next working days are. See Workload.",
+        "Someone waiting for approval shows Awaiting approval, with no figures yet. Someone deactivated in this workspace shows Deactivated.",
         "The Leave tab lists your time off. Add leave there or on the Calendar.",
         "Change password sits under your email. Your other devices are signed out.",
         "Its figures open the lists they count, such as Overdue tasks.",
@@ -422,6 +423,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "Views button → Save as new view. Board editors can share it with the board.",
         "A change marks it Edited: Save, Discard changes, or Save as new view.",
         "Default view is what the board shows with nothing else open. Editors can save it for everyone.",
+        "On the Default view, switching away from Main Table counts as a change too; Discard goes back to Main Table.",
       ], note: { title: "Hidden columns", text: "With a saved view open, hiding a column hides it in that view only." } },
       { title: "If a view looks empty", bullets: [
         "Undated tasks have no place on a timeline or calendar.",
@@ -488,6 +490,8 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "Assets recap counts done, total quantity, overdue and owners. A line with no quantity counts as one.",
         "Output rates, in Settings → Asset & Work types, turn quantities into estimated hours. An estimate, not a timesheet.",
         "An asset due after its task asks first, then moves the task's due date to match.",
+        "Hover a line with links to see its first two: click one to open it, or use Open and Copy beside it. Click anywhere else on the line to open it.",
+        "Done lines are faded.",
       ] },
       { title: "Long lists: use a spreadsheet", paragraphs: ["On the Assets tab, the spreadsheet button (Keep this task's assets in a spreadsheet) opens Use a spreadsheet: pick a sheet, New sheet, or New spreadsheet for this task. The sheet's rows count like any other asset. See Spreadsheets."] },
     ],
@@ -586,6 +590,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "It shows the ticket, the team's reply, and Download PDF.",
         "Follow your request links to the task, when the form offers it (see One link per task).",
         "A known email is that person; a new one is added as a pending member. A booking never renames anyone.",
+        "The task is theirs: their name is on it, in its activity (booked) and in the admins' alert, signed in or not.",
       ] },
       { title: "Where bookings land", bullets: [
         "Each service's Bookings go to: Task Allocation, a team's board, any board, or Auto-allocation by work type.",
@@ -623,9 +628,23 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "Admins: Portal and Booking → Edit form on the Booking form card.",
         "Edit the four steps: Essentials, Brief, Assets, Confirm.",
         "For each service: its work types, its questions, and Bookings go to.",
-        "Questions: short, long, link, single or multiple choice, or an Acknowledgement. Reuse them from Saved blocks.",
-        "Preview to try it; nothing is sent.",
+        "Questions: short, long, link, single or multiple choice, a Date, or an Acknowledgement. Reuse them from Saved blocks.",
+        "Preview the form to try it; nothing is sent.",
         "Publish current form. Until then bookers see the live form; Undo changes drops your edits.",
+      ], bullets: [
+        "A Date asks for one date or a date range. Include a time adds a time of day to each. A range won't take an end before its start.",
+      ] },
+      { title: "Saved blocks", bullets: [
+        "The bookmark on any block saves it for every brief in the workspace.",
+        "Saved blocks, under the brief, drops one in. Each has Edit, Duplicate and Delete.",
+        "Edit opens it in the menu: name, question, choices, Required. Save or Discard; the menu stays open until you choose.",
+        "Duplicate keeps a copy named \"(copy)\", to make a variant.",
+        "Briefs that already use a block keep their own copy.",
+      ] },
+      { title: "Show the form to stakeholders", bullets: [
+        "Download PDF, in the editor: the whole form on A4, every step, service, work type and question, with RMIT and Streamline headers.",
+        "The preview page, /<workspace>/booking/preview: the form exactly as bookers meet it, to go through to the end. Nothing is sent or saved. Open it or copy its link beside Preview the form.",
+        "When the editor's form isn't the published one, Preview, the preview page and the PDF ask which form to show. Sharing the editor's form saves it as the draft, which anyone with the link can see.",
       ] },
       { title: "On the ticket", bullets: [
         "Confirm step → On the ticket: the reply shown after booking, and Also show: Download PDF, Past bookings of this email, Link to the task.",
@@ -861,7 +880,8 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "How full the next 10 working days are against the hours people have, as a percentage and a level: Idle, Light, Steady, Busy, Stretched or Overloaded.",
         "On the Dashboard's Workload tab (a card per team or per member, fullest first), on each team page and profile, and small when you hover a person.",
         "Under it: what makes it up, and a history line by week or by month.",
-        "Live: it reads again every minute, and at once after an asset edit.",
+        "The card shows the hours left against the hours available, such as 55/148 h. Over capacity, it is red with a minus.",
+        "Live: it checks every minute, and at once after an asset edit. It only reads again when something has changed, and shows its last figures as soon as a page opens.",
       ] },
       { title: "Where the hours come from", table: { headers: ["A task with", "Counts"], rows: [
         ["Assets", "Each open line: its quantity at its type's output rate, by its own due date and its own people (the task's where it has none)."],
@@ -1024,6 +1044,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "Only Owners change an Owner. Only the person changes their own photo and password.",
         "From other workspaces lists people you can Add.",
         "Someone new who books is added as pending, so the task can name them.",
+        "Adding someone to a team or board shows them at once, with Adding…, until it is saved. A save that fails says so.",
       ] },
       { title: "Someone leaving", steps: [
         "Reassign their open tasks and deliverables.",

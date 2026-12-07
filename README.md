@@ -2,7 +2,7 @@
 
 Work management for the RMIT creative and marketing team. Stakeholders book work through one form, the team plans and delivers it on boards, automations do the follow-up, and a live dashboard shows who is carrying what.
 
-**Version 0.202.0** · [Open the app](https://rmit-streamline.vercel.app) · [Knowledge base](KNOWLEDGE_BASE.md) · [Changelog](src/lib/changelog.ts) · [Development instructions](AGENTS.md)
+**Version 0.202.1** · [Open the app](https://rmit-streamline.vercel.app) · [Knowledge base](KNOWLEDGE_BASE.md) · [Changelog](src/lib/changelog.ts) · [Development instructions](AGENTS.md)
 
 ![Workspace home](public/guide/home.webp)
 
@@ -129,7 +129,7 @@ Work management for the RMIT creative and marketing team. Stakeholders book work
 
 - **Boards** with 29 column types (Start day among the special ones every board holds), six views (Table, Kanban, Timeline, Calendar, Gantt, Workload), saved views, templates and tickets such as `CP_014`.
 - **Tasks** with deliverables, threaded updates with `@` mentions (people, `@all`, `@task`, `@board`) and tags to tasks, boards, spreadsheets and assets, checklists, pins, linked tasks on other boards, and a journey from booking to archive.
-- **Booking** through one four-step form, in the app or at `/<workspace>/booking`. Bookings land on a team board or in **Task Allocation** for an admin or allocator to allocate. A booking can be sent back to its requester for what's missing, or reset to how it was booked. The receipt's task link is the task's own share, so the team controls it from the Share dialog.
+- **Booking** through one four-step form, in the app or at `/<workspace>/booking`. Bookings land on a team board or in **Task Allocation** for an admin or allocator to allocate. A booking can be sent back to its requester for what's missing, or reset to how it was booked. The receipt's task link is the task's own share, so the team controls it from the Share dialog. Admins shape the form in an editor (questions from short answers to dates, and saved blocks to reuse) and can show it to stakeholders first as a PDF or a preview page, `/<workspace>/booking/preview`, that books nothing.
 - **One portal** at `/<workspace>/portal`. Stakeholders see their requests; members of the workspace see Requests and, for admins and allocators, All work, every team's tasks including bookings waiting for allocation.
 - **Automations** run on the server from a database queue: event, schedule and manual triggers, conditions including the time of day or week, dates counted in working days.
 - **Calendar** of every dated task with holidays, leave, key dates and a private calendar feed.
