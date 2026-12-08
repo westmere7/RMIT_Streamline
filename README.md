@@ -2,7 +2,7 @@
 
 Work management for the RMIT creative and marketing team. Stakeholders book work through one form, the team plans and delivers it on boards, automations do the follow-up, and a live dashboard shows who is carrying what.
 
-**Version 0.202.4** · [Open the app](https://rmit-streamline.vercel.app) · [Knowledge base](KNOWLEDGE_BASE.md) · [Changelog](src/lib/changelog.ts) · [Development instructions](AGENTS.md)
+**Version 0.202.5** · [Open the app](https://rmit-streamline.vercel.app) · [Knowledge base](KNOWLEDGE_BASE.md) · [Changelog](src/lib/changelog.ts) · [Development instructions](AGENTS.md)
 
 ![Workspace home](public/guide/home.webp)
 

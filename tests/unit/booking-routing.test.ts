@@ -264,6 +264,39 @@ describe("routing a booking by its work types", { timeout: 20_000 }, () => {
     expect(form.boards?.map((b) => b.id).sort()).toEqual([printBoard.id, socialBoard.id, otherBoard.id].sort());
   });
 
+  it("12. the admins' alert says exactly where it went and why (v0.202.5)", async () => {
+    const alertFor = async (itemId: string) => (await services.repos.notifications.listByUser(SEED_USER_IDS.emily)).find((n) => n.type === "TASK_BOOKED" && n.entityId === itemId)!;
+    await route(rules());
+    // A rule matched: auto-allocated, naming the work types that matched and the board; nothing left to allocate.
+    const ruled = await bookPublic(["Print", "Publication"]);
+    const a = await alertFor(ruled.itemId);
+    expect(a.title).toContain(`Priya Nair booked “Open Day posters”: auto-allocated to ${printBoard.name}`);
+    expect(a.body).toContain("Auto-allocated by Design's rule for Print: it's in ");
+    expect(a.body).toContain(` on ${printBoard.name}, nothing to allocate. Due 1 Dec 2026.`);
+    expect(a.body).not.toContain("Publication");
+    // No rule matched: it says so, and where the rest go.
+    const other = await bookPublic(["Publication"]);
+    const b = await alertFor(other.itemId);
+    expect(b.title).toContain(`: sent to ${otherBoard.name}`);
+    expect(b.body).toContain("No Design rule matched Publication, so it went to ");
+    // Nothing matched and the rest wait for allocation.
+    await route({ ...rules(), otherwise: { kind: "allocation" } });
+    const queued = await bookPublic(["Publication"]);
+    const c = await alertFor(queued.itemId);
+    expect(c.title).toBe("Priya Nair booked “Open Day posters”: waiting on Task Allocation");
+    expect(c.body).toBe("No Design rule matched Publication, so it's waiting on Task Allocation for you to allocate. Due 1 Dec 2026.");
+    // The rule's board has gone: it says so, and that it went to the team's board.
+    await services.boards.archiveBoard(printBoard.id, owner);
+    const fell = await bookPublic(["Print"]);
+    const d = await alertFor(fell.itemId);
+    expect(d.title).toContain(`: sent to ${teamBoard.name}`);
+    expect(d.body).toContain("Design's rule for Print names a board that's no longer there, so it went to ");
+    // Routing off: straight to the team's board.
+    await route(null);
+    const plain = await bookPublic(["Print"]);
+    expect((await alertFor(plain.itemId)).body).toMatch(/^Design sends its bookings straight to .+: it's in .+\. Due 1 Dec 2026\.$/);
+  });
+
   it("11. the booking link never changes: publishing, re-publishing, resetting and routing keep the key, and the old link still books", async () => {
     const before = await key();
     await route(rules());

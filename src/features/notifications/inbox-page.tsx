@@ -198,7 +198,7 @@ export function InboxPage() {
                               <span className="shrink-0 rounded-full bg-surface-strong px-1.5 py-0.5 text-2xs font-medium text-muted-foreground">Update</span>
                             )}
                           </span>
-                          {n.body && <span className="block truncate text-xs text-muted-foreground">{n.body}</span>}
+                          {n.body && <span className="line-clamp-2 text-xs text-muted-foreground" title={n.body}>{n.body}</span>}
                           <span className="mt-0.5 block text-2xs text-muted-foreground">
                             <RelativeTime iso={n.createdAt} />
                             {` · ${n.target?.name ?? "Members"}`}

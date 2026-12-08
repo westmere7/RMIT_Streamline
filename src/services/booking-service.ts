@@ -19,11 +19,10 @@ import type {
   NotificationInput,
   PriorityColumnSettings,
   TagOption,
-  Team,
   WorkspaceMember,
 } from "@/domain";
 import { DEFAULT_FORM_VERSION, activeSchedule, formForSubmission, overlappingSchedule, scheduleDatesProblem, scheduleToday, windowOpensAt, type BookingFormSchedule, type LiveBookingForm, type Workspace, landingGroupOf } from "@/domain";
-import { BOOKING_ASSET_TYPES, RefusedError, MAX_BOOKING_SAVED_BLOCK_NAME, MAX_BOOKING_TEMPLATE_DESCRIPTION, MAX_BOOKING_TEMPLATE_NAME, copyBlockWithNewIds, defaultBookingFormTemplate, flattenBlocks, intakeGroupOf, isEmptyValue, isQuestionBlock, routeBooking, serviceById, ticketPrefixOf, toTagOptions } from "@/domain";
+import { BOOKING_ASSET_TYPES, RefusedError, MAX_BOOKING_SAVED_BLOCK_NAME, MAX_BOOKING_TEMPLATE_DESCRIPTION, MAX_BOOKING_TEMPLATE_NAME, copyBlockWithNewIds, defaultBookingFormTemplate, flattenBlocks, formatAnswerDate, intakeGroupOf, isEmptyValue, isQuestionBlock, routeBooking, ruleMatches, serviceById, ticketPrefixOf, toTagOptions } from "@/domain";
 import type { Repositories } from "@/data/repositories";
 import { NotFoundError } from "@/data/repositories";
 import { newId } from "@/lib/ids";
@@ -590,7 +589,26 @@ export class BookingService {
     // anyone. From here the task's Share settings decide (0165). The booking is
     // in either way; a share that cannot be made means no link on the receipt.
     const shareLink = template.review.shareTaskLink === true && !!this.taskLinks && (await this.taskLinks.shareForBooking(item.id, actorId).then(() => true, (error: unknown) => (console.error("Could not share the booked task", error), false)));
-    await this.notifyAdmins(members, board, item, request, team, actorId);
+    // What happened to it, for the admins: which rule (or none) sent it where, or that it waits on Task Allocation.
+    const routing = service?.routing?.enabled ? service.routing : null;
+    const rule = routing ? (routing.rules.find((r) => ruleMatches(r, request.subServices)) ?? null) : null;
+    const wanted = new Set((rule?.workTypes ?? []).map((w) => w.trim().toLowerCase()));
+    const named = route.kind === "board" ? route.boardId : null;
+    const alert = bookingAlert({
+      requesterName: request.requesterName,
+      itemName: item.name,
+      serviceName: service?.name?.trim() || null,
+      boardName: board.name,
+      teamName: landedTeam?.name ?? null,
+      groupName: direct ? group.name : null,
+      toQueue: !direct,
+      routing: rule ? "rule" : routing ? "otherwise" : "off",
+      matched: request.subServices.filter((w) => wanted.has(w.trim().toLowerCase())),
+      picked: request.subServices,
+      fellBack: (named !== null && board.id !== named) || (route.kind === "team" && !direct && !!team?.bookingBoardId),
+      dueDate: request.dueDate,
+    });
+    await this.notifyAdmins(members, board, item, alert, actorId);
     // A figure for the form editor. The booking has landed either way, so a
     // counter that cannot be bumped is not a reason to tell the stakeholder no.
     await this.repos.workspaces.countFormBooking(workspaceId).catch(() => undefined);
@@ -1060,14 +1078,13 @@ export class BookingService {
     return owner?.userId ?? board.ownerId;
   }
 
-  private async notifyAdmins(members: readonly WorkspaceMember[], board: Board, item: Item, request: BookingRequest, team: Team | null, actorId: EntityId): Promise<void> {
+  private async notifyAdmins(members: readonly WorkspaceMember[], board: Board, item: Item, alert: { title: string; body: string }, actorId: EntityId): Promise<void> {
     const admins = members.filter((m) => m.status === "ACTIVE" && (m.role === "OWNER" || m.role === "ADMIN"));
-    const where = team ? `for ${team.name}` : "to Task Allocation";
     const inputs: NotificationInput[] = admins.map((m) => ({
       userId: m.userId,
       type: "TASK_BOOKED",
-      title: `${request.requesterName} booked “${item.name}” ${where}`,
-      body: request.dueDate ? `Due ${request.dueDate}. Open it on ${board.name} to review and allocate.` : `Open it on ${board.name} to review and allocate.`,
+      title: alert.title,
+      body: alert.body,
       entityType: "ITEM",
       entityId: item.id,
       boardId: board.id,
@@ -1075,6 +1092,57 @@ export class BookingService {
     }));
     if (inputs.length) await this.notifications.deliver(inputs);
   }
+}
+
+/** What the admins' alert for a booking is worked out from. */
+export interface BookingAlertFacts {
+  requesterName: string;
+  itemName: string;
+  serviceName: string | null;
+  /** The board it landed on (Task Allocation when `toQueue`). */
+  boardName: string;
+  /** The team whose board it landed on, when not the queue. */
+  teamName: string | null;
+  groupName: string | null;
+  toQueue: boolean;
+  /** Auto-allocation off, a rule matched, or on with no rule matching. */
+  routing: "off" | "rule" | "otherwise";
+  /** The work types picked that the rule names. */
+  matched: readonly string[];
+  picked: readonly string[];
+  /** The board the rule or service named is gone, so it went to the team's board or the queue. */
+  fellBack: boolean;
+  dueDate: string | null;
+}
+
+const listed = (names: readonly string[]) => (names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
+
+/**
+ * The admins' alert for a booking, saying exactly what happened: which rule sent
+ * it to which board and group, that no rule matched, that the board named was
+ * gone, or that it waits on Task Allocation to be allocated.
+ */
+export function bookingAlert(f: BookingAlertFacts): { title: string; body: string } {
+  const who = f.requesterName.trim() || "Someone";
+  const place = f.teamName && !f.boardName.toLowerCase().includes(f.teamName.toLowerCase()) ? `${f.boardName} (${f.teamName})` : f.boardName;
+  const into = f.groupName ? `${f.groupName} on ${f.boardName}` : f.boardName;
+  const service = f.serviceName ?? "this service";
+  const title = f.toQueue ? `${who} booked “${f.itemName}”: waiting on Task Allocation` : f.routing === "rule" && !f.fellBack ? `${who} booked “${f.itemName}”: auto-allocated to ${place}` : `${who} booked “${f.itemName}”: sent to ${place}`;
+  const landing = f.toQueue ? "it's waiting on Task Allocation for you to allocate" : `it went to ${into}`;
+  let body: string;
+  if (f.routing === "rule") {
+    const by = `${service}'s rule for ${listed(f.matched)}`;
+    body = f.fellBack ? `${by} names a board that's no longer there, so ${landing}.` : `Auto-allocated by ${by}: it's in ${into}, nothing to allocate.`;
+  } else if (f.routing === "otherwise") {
+    const what = f.picked.length ? listed(f.picked) : "no work types";
+    body = `No ${service} rule matched ${what}, so ${landing}.`;
+  } else if (f.fellBack) {
+    body = `The board ${service} sends bookings to is no longer there, so ${landing}.`;
+  } else {
+    body = f.toQueue ? "Open it on Task Allocation to allocate it." : `${service} sends its bookings straight to ${f.boardName}: it's in ${into}.`;
+  }
+  if (f.dueDate) body += ` Due ${formatAnswerDate(f.dueDate)}.`;
+  return { title, body: body.charAt(0).toUpperCase() + body.slice(1) };
 }
 
 /** Columns the Task Allocation board is created with. Kept here so the form and the board agree. */

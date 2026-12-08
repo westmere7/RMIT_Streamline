@@ -18,6 +18,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.202.5",
+    date: "2026-12-08",
+    title: "Booking alerts say where the booking went",
+    changes: [
+      "The admins' alert for a new booking says what happened to it. If auto-allocated, it names the rule and the work types that matched it, the board and group it landed in, and that there's nothing to allocate. Otherwise it says that no rule matched (and where it went instead), that the board a rule named is gone, or that it's waiting on Task Allocation. Before, every alert said to review and allocate, even when a rule had already placed the task.",
+      "Alerts in the Inbox show up to two lines, and the whole text on hover.",
+    ],
+  },
+  {
     version: "0.202.4",
     date: "2026-12-07",
     title: "Clear a sheet as it becomes a task's assets",

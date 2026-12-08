@@ -1457,7 +1457,7 @@ The lookup endpoints (`/api/book/[slug]/requester`, `/api/portal/[token]/request
      - Department → STAKEHOLDER;
      - Brief → the BRIEF column, and `items.booking_brief` (0068);
      - anything that found no column → a "Request details" block in the description.
-5. TASK_BOOKED notifies the active admins, subject to their preferences, and `count_form_booking` bumps the published form's counter.
+5. TASK_BOOKED notifies the active admins, subject to their preferences, and `count_form_booking` bumps the published form's counter. Since v0.202.5 the alert says what happened (`bookingAlert` in `booking-service.ts`, from `BookingAlertFacts`): "…: auto-allocated to <board> (<team>)" with the service's rule and the work types that matched it and the group it landed in; "No <service> rule matched …"; the board a rule or the service named being gone (fell back); "waiting on Task Allocation"; or "sends its bookings straight to" with routing off; then the due date. The Inbox shows a body over two lines (`line-clamp-2`, the whole of it on hover).
 
 These are several writes, not one transaction.
 

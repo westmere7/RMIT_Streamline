@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { clickRowButton, futureDue, resetLocalData, row, signInAs } from "./helpers";
+import { clickRowButton, futureDue, resetLocalData, row, signInAs, switchAccount } from "./helpers";
 
 /**
  * Task booking: the built-in Admin team and Task Allocation board, the four-step
@@ -267,6 +267,31 @@ test.describe("task booking", () => {
     // It is on the team board, and it kept its name.
     await page.goto("/workspace/rmit/boards/rmitinerary-2026");
     await expect(row(page, "Alumni magazine cover")).toBeVisible();
+  });
+
+  test("admins are told where a booking went: here, waiting on Task Allocation (v0.202.5)", async ({ page }) => {
+    await signInAs(page, "Danh");
+    await openBookingForm(page);
+    await page.getByTestId("booking-title").fill("Alumni magazine cover");
+    await fillRequestBasics(page);
+    await page.getByTestId("booking-service-design").click();
+    if (await page.getByTestId("booking-sub-print").count()) await page.getByTestId("booking-sub-print").click();
+    await page.getByTestId("booking-next").click();
+    await page.getByTestId("booking-answer-design-what").fill("Cover artwork for the spring alumni magazine.");
+    await page.getByTestId("booking-answer-design-specs").fill("Portrait, with masthead space at the top.");
+    await page.getByTestId("booking-answer-design-copy-yes-final-and-approved").click();
+    await page.getByTestId("booking-next").click();
+    await page.getByTestId("booking-skip-assets").click();
+    await page.getByTestId("booking-submit").click();
+    await expect(page.getByTestId("booking-receipt")).toBeVisible();
+
+    // Another admin's inbox says what happened to it, in full.
+    await page.keyboard.press("Escape");
+    await switchAccount(page, "Emily");
+    await page.goto("/workspace/rmit/inbox");
+    const alert = page.getByText("Danh Nguyen booked “Alumni magazine cover”: waiting on Task Allocation");
+    await expect(alert).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/^Open it on Task Allocation to allocate it\. Due /)).toBeVisible();
   });
 
   test("an admin builds a service in a draft, and nothing changes until it is published", async ({ page }) => {

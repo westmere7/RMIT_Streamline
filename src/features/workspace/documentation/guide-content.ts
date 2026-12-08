@@ -594,6 +594,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
       ] },
       { title: "Where bookings land", bullets: [
         "Each service's Bookings go to: Task Allocation, a team's board, any board, or Auto-allocation by work type.",
+        "Admins get an alert for each booking saying where it went and why: the rule and work types that sent it to a board, that no rule matched, or that it's waiting on Task Allocation.",
         "On Task Allocation they arrive in Booked by Form, shown as Waiting allocation. It takes new bookings only: nothing can be moved back into it, so moving a task out asks first.",
         "On other boards they arrive in the board's landing group.",
         "Admins are notified of every booking.",
