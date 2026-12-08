@@ -544,6 +544,8 @@ test.describe("task booking", () => {
   });
 
   test("Overview takes blocks of its own among parts that move but stay, and their answers end the brief (v0.204.0)", async ({ page }) => {
+    // Builds, publishes, books and opens the task: longer than most.
+    test.setTimeout(90_000);
     await signInAs(page, "Danh");
     await openBookPage(page);
     const publicUrl = (await page.getByTestId("booking-public-link").getAttribute("href"))!;
@@ -649,6 +651,101 @@ test.describe("task booking", () => {
     await expect(panel).toContainText("MKT-204");
     const text = await panel.innerText();
     expect(text.indexOf("Budget code")).toBeGreaterThan(text.indexOf("1. What are you asking for?"));
+  });
+
+  test("right-click menus across the form editor: blocks, fixed parts, choices, saved blocks and stashed services (v0.205.0)", async ({ page }) => {
+    await signInAs(page, "Danh");
+    await openBookPage(page);
+    const builder = page.getByTestId("basics-blocks");
+    const menu = page.getByTestId("context-menu");
+    const blockIds = () => builder.locator("[data-editor-block] > [data-testid^=editor-block-b-]").evaluateAll((els) => els.map((e) => e.getAttribute("data-testid")!.replace("editor-block-", "")));
+    const rightClick = async (testId: string) => {
+      // One menu at a time: the last one has finished closing first.
+      await expect(menu).toHaveCount(0);
+      await page.getByTestId(testId).click({ button: "right", position: { x: 8, y: 16 } });
+    };
+
+    // Two questions of Overview's own.
+    await page.getByTestId("basics-add-short").click();
+    await page.getByTestId("basics-add-short").click();
+    const [a, b] = await blockIds();
+    await page.getByTestId(`editor-block-${a}`).getByLabel("Question", { exact: true }).fill("First");
+    await page.getByTestId(`editor-block-${b}`).getByLabel("Question", { exact: true }).fill("Second");
+
+    // A block: Move down, Make optional, Duplicate, Save as a block, Delete.
+    await rightClick(`editor-block-${a}`);
+    await expect(menu.getByTestId("block-menu-down")).toBeEnabled();
+    await menu.getByTestId("block-menu-down").click();
+    await expect.poll(blockIds).toEqual([b, a]);
+    await rightClick(`editor-block-${a}`);
+    await expect(menu.getByTestId("block-menu-down")).toHaveAttribute("data-disabled", "");
+    await menu.getByTestId("block-menu-required").click();
+    await expect(page.getByTestId(`editor-block-required-${a}`)).toHaveAttribute("aria-checked", "false");
+    await rightClick(`editor-block-${a}`);
+    await menu.getByTestId("block-menu-duplicate").click();
+    await expect.poll(async () => (await blockIds()).length).toBe(3);
+    await rightClick(`editor-block-${a}`);
+    await menu.getByTestId("block-menu-save").click();
+    await page.getByTestId("save-block-name").fill("First question");
+    await page.getByTestId("save-block-submit").click();
+    await expect(page.getByTestId("save-block-dialog")).toHaveCount(0);
+    const copy = (await blockIds())[2]!;
+    await rightClick(`editor-block-${copy}`);
+    await menu.getByTestId("block-menu-delete").click();
+    await expect.poll(blockIds).toEqual([b, a]);
+
+    // A text box being typed in keeps the browser's own menu, for paste.
+    const label = page.getByTestId(`editor-block-${b}`).getByLabel("Question", { exact: true });
+    await label.click();
+    await label.click({ button: "right" });
+    await expect(menu).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    // The fixed parts: Needed by and urgency switches what it asks; the service part adds a service.
+    await rightClick("editor-request-block");
+    await menu.getByTestId("basics-menu-ask-priority").click();
+    await expect(page.getByTestId("editor-ask-priority")).toHaveAttribute("aria-checked", "false");
+    await rightClick("editor-request-block");
+    await menu.getByTestId("basics-menu-ask-priority").click();
+    await expect(page.getByTestId("editor-ask-priority")).toHaveAttribute("aria-checked", "true");
+    await rightClick("editor-service-question");
+    await expect(menu.getByTestId("block-menu-up")).toBeVisible();
+    await menu.getByTestId("basics-menu-add-service").click();
+    await expect(page.getByTestId("editor-service-new-service")).toBeVisible();
+
+    // A choice: its own menu alone, not the question's too; Move right, Delete.
+    await page.getByTestId("basics-add-single").click();
+    const single = (await blockIds()).at(-1)!;
+    const chips = page.getByTestId(`editor-block-options-${single}`).getByLabel("Choice", { exact: true });
+    await expect(chips).toHaveCount(2);
+    const first = await chips.nth(0).inputValue();
+    await expect(menu).toHaveCount(0);
+    await chips.nth(0).click({ button: "right" });
+    await expect(menu).toHaveCount(1);
+    await expect(menu.getByTestId("block-menu-delete")).toHaveCount(0);
+    await menu.getByTestId("choice-menu-on").click();
+    await expect(chips.nth(1)).toHaveValue(first);
+    await expect(menu).toHaveCount(0);
+    await chips.nth(1).click({ button: "right" });
+    await menu.getByTestId("choice-menu-delete").click();
+    await expect(chips).toHaveCount(1);
+
+    // A saved block's row: Insert.
+    const before = (await blockIds()).length;
+    await page.getByTestId("basics-saved-blocks").click();
+    await page.getByTestId("basics-saved-blocks-menu").getByTestId(/^saved-block-insert-/).first().click({ button: "right" });
+    await menu.getByTestId("saved-block-menu-insert").click();
+    await expect.poll(async () => (await blockIds()).length).toBe(before + 1);
+
+    // A stashed service's row: Add to this form.
+    await expect(menu).toHaveCount(0);
+    await page.getByTestId("editor-service-brand").click({ button: "right" });
+    await menu.getByTestId("service-menu-stash").click();
+    await expect(menu).toHaveCount(0);
+    await page.getByTestId("editor-stashed-services").click();
+    await page.getByTestId("stashed-service-brand").click({ button: "right" });
+    await menu.getByTestId("stashed-menu-add").click();
+    await expect(page.getByTestId("editor-service-brand-2")).toBeVisible();
   });
 
   test("an admin keeps forms as templates, with a word about what each is for", async ({ page }) => {

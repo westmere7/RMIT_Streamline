@@ -125,7 +125,7 @@ export function StepBasics({
         if (entry.slot !== "@service") return <React.Fragment key={id}>{fieldGrid(BASICS_SLOT_KEYS[entry.slot])}</React.Fragment>;
         return (
       // The one answer that decides the rest of the form, set a little apart from the questions around it.
-      <div key={id} className="space-y-3 rounded-2xl border border-primary/25 bg-primary/[0.04] p-4" data-testid="booking-service-block">
+      <div key={id} className="space-y-3 rounded-2xl border border-border p-4" data-testid="booking-service-block">
         <Field label={template.basics.serviceLabel} required description={template.basics.serviceHint} error={errors[SERVICE_ERROR_KEY]}>
           {/* Cards rather than a dropdown: this is the one answer that decides
               what the rest of the form asks, so it is worth the room. As many

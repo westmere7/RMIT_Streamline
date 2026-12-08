@@ -1,7 +1,9 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Plus, SquareKanban, X } from "lucide-react";
+import { arrayMove } from "@dnd-kit/sortable";
+import { ArrowDown, ArrowRight, ArrowUp, Copy, Plus, SquareKanban, Trash2, X } from "lucide-react";
+import { ContextActions } from "@/components/layout/row-menu";
 import * as React from "react";
 import { BOARD_ROW, TEAM_ROW } from "@/components/shared/team-board-rows";
 import { DynamicIcon } from "@/components/shared/dynamic-icon";
@@ -97,7 +99,18 @@ function RoutingForm({ service, onCancel, onSave }: { service: BookingServiceTyp
         <div className="space-y-4">
           <div className="space-y-2">
             {rules.map((rule, index) => (
-              <div key={rule.id} className="space-y-2 rounded-xl border border-border/70 p-3" data-testid="routing-rule">
+              <ContextActions
+                key={rule.id}
+                actions={[
+                  { type: "item", label: "Move up", icon: <ArrowUp />, disabled: index === 0, onSelect: () => setRules((prev) => arrayMove(prev, index, index - 1)), testId: "routing-menu-up" },
+                  { type: "item", label: "Move down", icon: <ArrowDown />, disabled: index === rules.length - 1, onSelect: () => setRules((prev) => arrayMove(prev, index, index + 1)), testId: "routing-menu-down" },
+                  { type: "separator" },
+                  { type: "item", label: "Duplicate", icon: <Copy />, disabled: rules.length >= 30, onSelect: () => setRules((prev) => [...prev.slice(0, index + 1), { ...structuredClone(rule), id: newBlockId("route") }, ...prev.slice(index + 1)]), testId: "routing-menu-duplicate" },
+                  { type: "separator" },
+                  { type: "item", label: "Delete", icon: <Trash2 />, destructive: true, onSelect: () => setRules((prev) => prev.filter((r) => r.id !== rule.id)), testId: "routing-menu-delete" },
+                ]}
+              >
+              <div className="space-y-2 rounded-xl border border-border/70 p-3" data-testid="routing-rule">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-2xs font-semibold text-muted-foreground tabular">{index + 1}</span>
                   <span className="text-[13px] font-medium">If work types</span>
@@ -131,6 +144,7 @@ function RoutingForm({ service, onCancel, onSave }: { service: BookingServiceTyp
                   {rule.boardId && <GroupSelect boardId={rule.boardId} value={rule.groupId ?? null} onChange={(groupId) => patchRule(rule.id, { groupId })} ariaLabel={`Group for rule ${index + 1}`} testId="routing-rule-group" />}
                 </div>
               </div>
+              </ContextActions>
             ))}
             <Button
               type="button"

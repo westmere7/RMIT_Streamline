@@ -4,7 +4,7 @@ import { DndContext, PointerSensor, closestCenter, pointerWithin, useSensor, use
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { AlignLeft, Bookmark, BookmarkPlus, CalendarDays, ChevronDown, CircleDot, Copy, CornerDownRight, Link2, ListChecks, LoaderCircle, Minus, Pencil, Plus, SquareCheck, TextCursorInput, Trash2, Type } from "lucide-react";
+import { AlignLeft, ArrowDown, ArrowUp, Asterisk, Bookmark, BookmarkPlus, CalendarDays, ChevronDown, CircleDot, Copy, CornerDownRight, Link2, ListChecks, LoaderCircle, Minus, Pencil, Plus, SquareCheck, TextCursorInput, Trash2, Type } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -17,10 +17,11 @@ import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { SimpleTooltip } from "@/components/ui/tooltip";
+import { SimpleTooltip, Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { BookingBlock, BookingBlockKind, BookingChoiceBlock, BookingQuestionBlock, BookingChoiceDisplay, BookingFollowUps, BookingSavedBlock, BookingServiceType, BookingTextLevel, ColorToken, TagOption } from "@/domain";
 import { BOOKING_BLOCK_LABELS, BOOKING_CHOICE_DISPLAYS, BOOKING_CHOICE_DISPLAY_LABELS, BOOKING_TEXT_LEVELS, BOOKING_TEXT_LEVEL_LABELS, MAX_BOOKING_SAVED_BLOCK_NAME, convertBlock, copyBlockWithNewIds, isQuestionBlock, newBookingBlock, questionNumbers, renameFollowUpKey, sameJson, switchableKinds } from "@/domain";
 import { cn } from "@/lib/utils";
+import { ContextActions, useMenuFocusGuard, type MenuAction } from "@/components/layout/row-menu";
 import { NumberBadge, slug } from "../booking-fields";
 import { ChoiceChips } from "./choice-chips";
 import { DragHandle, EDITOR_HOVER_OUTLINE, EditorSection, Handle, Segmented, TextBox } from "./editor-controls";
@@ -99,6 +100,8 @@ export interface FixedEntry {
   aside?: React.ReactNode;
   children: React.ReactNode;
   testId: string;
+  /** Its own entries in the right-click menu, after Move up and Move down. */
+  actions?: MenuAction[];
 }
 
 export type SavedBlockActions = Pick<BriefBuilderProps, "savedBlocks" | "onSaveBlock" | "onDeleteSavedBlock" | "onUpdateSavedBlock" | "onDuplicateSavedBlock">;
@@ -184,7 +187,8 @@ export function BlocksBuilder({
               const insertAbove = <InsertLine position="top" saved={savedBlocks} onInsert={(b) => insertAt(at, b)} testId={`${testIdPrefix}-insert-${index}`} />;
               const insertBelow = index === shown.length - 1 ? <InsertLine position="bottom" saved={savedBlocks} onInsert={(b) => insertAt(at + 1, b)} testId={`${testIdPrefix}-insert-${index + 1}`} /> : null;
               const entry = fixedById.get(id);
-              if (entry) return <FixedEditor key={id} entry={entry} onMove={(step) => moveBy(id, step)} insertAbove={insertAbove} insertBelow={insertBelow} />;
+              const canMove = { up: index > 0, down: index < shown.length - 1 };
+              if (entry) return <FixedEditor key={id} entry={entry} onMove={(step) => moveBy(id, step)} canMove={canMove} insertAbove={insertAbove} insertBelow={insertBelow} />;
               const block = blockById.get(id)!;
               return (
                 <BlockEditor
@@ -197,6 +201,7 @@ export function BlocksBuilder({
                   onRemove={() => removeBlock(id)}
                   onSave={() => setSaving(block)}
                   onMove={(step) => moveBy(id, step)}
+                  canMove={canMove}
                   insertAbove={insertAbove}
                   insertBelow={insertBelow}
                 />
@@ -259,9 +264,11 @@ function arrowMove(onMove: (step: -1 | 1) => void) {
 }
 
 /** A fixed part among the blocks: a handle to move it by, its own controls, and no Duplicate or Remove. */
-function FixedEditor({ entry, onMove, insertAbove, insertBelow }: { entry: FixedEntry; onMove: (step: -1 | 1) => void; insertAbove?: React.ReactNode; insertBelow?: React.ReactNode }) {
+function FixedEditor({ entry, onMove, canMove, insertAbove, insertBelow }: { entry: FixedEntry; onMove: (step: -1 | 1) => void; canMove: { up: boolean; down: boolean }; insertAbove?: React.ReactNode; insertBelow?: React.ReactNode }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: entry.id });
+  const actions: MenuAction[] = [...moveActions(onMove, canMove), ...(entry.actions?.length ? [{ type: "separator" } as const, ...entry.actions] : [])];
   return (
+    <ContextActions actions={actions} fieldsKeepMenu>
     <div
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition: [transition, "margin 150ms ease"].filter(Boolean).join(", ") }}
@@ -284,7 +291,23 @@ function FixedEditor({ entry, onMove, insertAbove, insertBelow }: { entry: Fixed
         {entry.children}
       </EditorSection>
     </div>
+    </ContextActions>
   );
+}
+
+/** Move up and Move down, for any entry of the list. */
+function moveActions(onMove: (step: -1 | 1) => void, canMove: { up: boolean; down: boolean }): MenuAction[] {
+  return [
+    { type: "item", label: "Move up", icon: <ArrowUp />, disabled: !canMove.up, onSelect: () => onMove(-1), testId: "block-menu-up" },
+    { type: "item", label: "Move down", icon: <ArrowDown />, disabled: !canMove.down, onSelect: () => onMove(1), testId: "block-menu-down" },
+  ];
+}
+
+/** Required on or off, for a question; an acknowledgement is always required. */
+function requiredAction(block: BookingBlock, onPatch: (patch: Partial<BookingBlock>) => void): MenuAction[] {
+  if (!isQuestionBlock(block)) return [];
+  const always = block.kind === "ack";
+  return [{ type: "item", label: always ? "Always required" : block.required ? "Make optional" : "Make required", icon: <Asterisk />, disabled: always, onSelect: () => onPatch({ required: !block.required } as Partial<BookingBlock>), testId: "block-menu-required" }];
 }
 
 function BlockEditor({
@@ -296,6 +319,7 @@ function BlockEditor({
   onRemove,
   onSave,
   onMove,
+  canMove,
   insertAbove,
   insertBelow,
 }: {
@@ -307,6 +331,7 @@ function BlockEditor({
   onRemove: () => void;
   onSave: () => void;
   onMove: (step: -1 | 1) => void;
+  canMove: { up: boolean; down: boolean };
   insertAbove?: React.ReactNode;
   insertBelow?: React.ReactNode;
   /** The gap above (or, for the last block, below) is held open while its plus is pointed at. */
@@ -314,9 +339,21 @@ function BlockEditor({
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: block.id });
   const question = isQuestionBlock(block);
   const name = question ? plainLabel(block.label) || "this question" : BOOKING_BLOCK_LABELS[block.kind];
+  // Save as a block opens a dialog: it waits until the menu has let go of the focus.
+  const guard = useMenuFocusGuard();
+  const actions: MenuAction[] = [
+    ...moveActions(onMove, canMove),
+    { type: "separator" },
+    ...requiredAction(block, onPatch),
+    { type: "item", label: "Duplicate", icon: <Copy />, onSelect: onDuplicate, testId: "block-menu-duplicate" },
+    ...(block.kind !== "separator" ? [{ type: "item", label: "Save as a block", icon: <BookmarkPlus />, onSelect: () => guard.run(onSave), testId: "block-menu-save" } as const] : []),
+    { type: "separator" },
+    { type: "item", label: "Delete", icon: <Trash2 />, destructive: true, onSelect: onRemove, testId: "block-menu-delete" },
+  ];
 
   return (
     // The sortable node is the wrapper, so the insert lines in its margins move with the card.
+    <ContextActions actions={actions} onCloseAutoFocus={guard.onCloseAutoFocus} fieldsKeepMenu>
     <div
       ref={setNodeRef}
       style={{
@@ -373,6 +410,7 @@ function BlockEditor({
       {block.kind !== "separator" && <BlockBody block={block} onPatch={onPatch} />}
     </EditorSection>
     </div>
+    </ContextActions>
   );
 }
 
@@ -775,7 +813,15 @@ function FollowUpBlockEditor({
   onDuplicate: () => void;
   onRemove: () => void;
 }) {
+  const actions: MenuAction[] = [
+    ...requiredAction(block, onPatch),
+    { type: "item", label: "Duplicate", icon: <Copy />, onSelect: onDuplicate, testId: "block-menu-duplicate" },
+    { type: "separator" },
+    { type: "item", label: "Delete", icon: <Trash2 />, destructive: true, onSelect: onRemove, testId: "block-menu-delete" },
+  ];
   return (
+    <ContextActions actions={actions} fieldsKeepMenu isolate>
+    <div>
     <EditorSection
       className="bg-card"
       bodyClassName="p-2.5"
@@ -813,6 +859,8 @@ function FollowUpBlockEditor({
     >
       <BlockBody block={block} onPatch={onPatch} nested />
     </EditorSection>
+    </div>
+    </ContextActions>
   );
 }
 
@@ -930,6 +978,8 @@ function SavedBlocksMenu({
   const [deleting, setDeleting] = React.useState<BookingSavedBlock | null>(null);
   const [editing, setEditing] = React.useState<{ id: string; name: string; block: BookingBlock } | null>(null);
   const [busy, setBusy] = React.useState<string | null>(null);
+  // Edit and Delete open a dialog: they wait until the row's menu has let go of the focus.
+  const rowGuard = useMenuFocusGuard();
   const editedEntry = editing ? saved.find((b) => b.id === editing.id) ?? null : null;
   const dirty = editing !== null && editedEntry !== null && (editing.name !== editedEntry.name || !sameJson(editing.block, editedEntry.block));
   // Gone from the list (deleted elsewhere): nothing left to edit.
@@ -991,7 +1041,19 @@ function SavedBlocksMenu({
                 const Icon = BLOCK_ICONS[entry.block.kind];
                 return (
                   // The whole name on hover, beside the row: a tip on the name alone covered its buttons.
-                  <SimpleTooltip key={entry.id} label={<SavedBlockTip entry={entry} />} side="right">
+                  <Tooltip key={entry.id}>
+                  <ContextActions
+                    isolate
+                    onCloseAutoFocus={rowGuard.onCloseAutoFocus}
+                    actions={[
+                      { type: "item", label: "Insert", icon: <Plus />, onSelect: () => { onInsert(entry); setOpen(false); }, testId: "saved-block-menu-insert" },
+                      { type: "item", label: "Edit", icon: <Pencil />, disabled: busy !== null, onSelect: () => rowGuard.run(() => startEditing(entry)), testId: "saved-block-menu-edit" },
+                      { type: "item", label: "Duplicate", icon: <Copy />, disabled: busy !== null, onSelect: () => void duplicate(entry), testId: "saved-block-menu-duplicate" },
+                      { type: "separator" },
+                      { type: "item", label: "Delete", icon: <Trash2 />, destructive: true, disabled: busy !== null, onSelect: () => rowGuard.run(() => setDeleting(entry)), testId: "saved-block-menu-delete" },
+                    ]}
+                  >
+                  <TooltipTrigger asChild>
                   <li className="flex items-center gap-1 rounded-lg pr-1.5 hover:bg-accent" data-testid={`saved-block-${entry.id}`}>
                       <button
                         type="button"
@@ -1018,7 +1080,12 @@ function SavedBlocksMenu({
                       <Trash2 />
                     </Handle>
                   </li>
-                  </SimpleTooltip>
+                  </TooltipTrigger>
+                  </ContextActions>
+                  <TooltipContent side="right">
+                    <SavedBlockTip entry={entry} />
+                  </TooltipContent>
+                  </Tooltip>
                 );
               })}
             </ul>

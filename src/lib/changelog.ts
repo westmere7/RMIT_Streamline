@@ -18,6 +18,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.205.0",
+    date: "2026-12-08",
+    title: "Right-click menus across the form editor",
+    changes: [
+      "Right-click a block on Overview or Details for Move up, Move down, Make required or optional, Duplicate, Save as a block and Delete. Follow-up questions have their own.",
+      "The task name, Needed by and urgency, and Service parts have Move up and Move down; Needed by also switches urgency and the date on or off, and Service adds a service.",
+      "A choice in a question: Rename, Colour, Move and Delete. A routing rule: Move, Duplicate and Delete. A saved block: Insert, Edit, Duplicate and Delete. A stashed service: Add to this form and Delete.",
+      "A text box you're typing in keeps the browser's own menu, for paste.",
+      "The service question on the form has a plain outline, no tint.",
+      "Fixed: the middle button of a three-choice confirmation (such as Published form) showed no label.",
+    ],
+  },
+  {
     version: "0.204.0",
     date: "2026-12-08",
     title: "Overview takes questions of its own",

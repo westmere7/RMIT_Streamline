@@ -1,6 +1,7 @@
 "use client";
 
-import { Check, Plus, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, Palette, Pencil, Plus, Trash2, X } from "lucide-react";
+import { ContextActions, useMenuFocusGuard, type MenuAction } from "@/components/layout/row-menu";
 import * as React from "react";
 import { ColorPicker } from "@/components/shared/color-picker";
 import { ColorDot } from "@/components/shared/label-pill";
@@ -44,6 +45,13 @@ export function ChoiceChips({
 
   const patch = (index: number, option: Partial<TagOption>) => onChange(options.map((o, i) => (i === index ? { ...o, ...option } : o)));
   const remove = (index: number) => onChange(options.filter((_, i) => i !== index));
+  const move = (index: number, step: -1 | 1) => {
+    const to = index + step;
+    if (to < 0 || to >= options.length) return;
+    const next = options.slice();
+    [next[index], next[to]] = [next[to]!, next[index]!];
+    onChange(next);
+  };
   const add = () => {
     onChange([...options, { name: "", color: NEXT_COLORS[options.length % NEXT_COLORS.length]! }]);
     setFocusAt(options.length);
@@ -62,6 +70,8 @@ export function ChoiceChips({
           onName={(name) => patch(index, { name })}
           onColor={(color) => patch(index, { color })}
           onRemove={() => remove(index)}
+          onMove={(step) => move(index, step)}
+          canMove={{ back: index > 0, on: index < options.length - 1 }}
           // Removing the last empty chip with Backspace is how a list is
           // shortened without reaching for the cross.
           onBackspaceEmpty={() => {
@@ -95,6 +105,8 @@ function Chip({
   onName,
   onColor,
   onRemove,
+  onMove,
+  canMove,
   onBackspaceEmpty,
   extra,
   testId,
@@ -107,6 +119,8 @@ function Chip({
   onName: (name: string) => void;
   onColor: (color: ColorToken) => void;
   onRemove: () => void;
+  onMove: (step: -1 | 1) => void;
+  canMove: { back: boolean; on: boolean };
   onBackspaceEmpty: () => void;
   /** Rendered between the words and the trailing control. */
   extra?: React.ReactNode;
@@ -120,6 +134,8 @@ function Chip({
   // already become the cross, and acting on what it is now would delete the
   // choice somebody just finished naming.
   const pressedWhileEditing = React.useRef(false);
+  // Rename focuses the box once the menu has let go of the focus.
+  const guard = useMenuFocusGuard();
 
   React.useEffect(() => {
     if (!autoFocus) return;
@@ -127,7 +143,18 @@ function Chip({
     onFocused();
   }, [autoFocus, onFocused]);
 
+  const actions: MenuAction[] = [
+    { type: "item", label: "Rename", icon: <Pencil />, onSelect: () => guard.run(() => input.current?.focus()), testId: "choice-menu-rename" },
+    { type: "sub", label: "Colour", icon: <Palette />, contentClassName: "w-64 p-3", content: <ColorPicker value={option.color} onChange={(color) => onColor(color as ColorToken)} /> },
+    { type: "separator" },
+    { type: "item", label: list ? "Move up" : "Move left", icon: list ? <ArrowUp /> : <ArrowLeft />, disabled: !canMove.back, onSelect: () => onMove(-1), testId: "choice-menu-back" },
+    { type: "item", label: list ? "Move down" : "Move right", icon: list ? <ArrowDown /> : <ArrowRight />, disabled: !canMove.on, onSelect: () => onMove(1), testId: "choice-menu-on" },
+    { type: "separator" },
+    { type: "item", label: "Delete", icon: <Trash2 />, destructive: true, onSelect: onRemove, testId: "choice-menu-delete" },
+  ];
+
   return (
+    <ContextActions actions={actions} onCloseAutoFocus={guard.onCloseAutoFocus} fieldsKeepMenu isolate>
     <span className={cn("inline-flex h-8 items-center gap-1 border border-border bg-card pr-1 pl-2 text-[13px] transition-colors focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20", list ? "w-full rounded-lg" : "rounded-full")}>
       <Popover>
         <PopoverTrigger asChild>
@@ -190,5 +217,6 @@ function Chip({
         {editing ? <Check className="size-3" /> : <X className="size-3" />}
       </button>
     </span>
+    </ContextActions>
   );
 }

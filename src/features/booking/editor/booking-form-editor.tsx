@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, Boxes, CalendarClock, Check, Info, ChevronDown, CircleCheck, Copy, ExternalLink, Eye, FileDown, Link2, LoaderCircle, MessageSquareQuote, Palette, Pencil, Plus, Rocket, Settings2, Save, SkipForward, Split, SquareKanban, Trash2, Undo2, X } from "lucide-react";
+import { Archive, Boxes, CalendarClock, Check, Info, ChevronDown, CircleCheck, Copy, ExternalLink, Eye, EyeOff, FileDown, Link2, LoaderCircle, MessageSquareQuote, Palette, Pencil, Plus, Rocket, Settings2, Save, SkipForward, Split, SquareKanban, Trash2, Undo2, X } from "lucide-react";
 import * as React from "react";
 import { BOARD_ROW, TEAM_ROW } from "@/components/shared/team-board-rows";
 import { createPortal } from "react-dom";
@@ -900,6 +900,20 @@ function BasicsPane({
         </span>
       ),
       testId: "editor-request-block",
+      actions: OPTIONAL_KEYS.map((key): MenuAction => {
+        const on = draft.basics.fields.some((f) => f.key === key);
+        return {
+          type: "item",
+          label: `${on ? "Stop asking" : "Ask"} ${BOOKING_STANDARD_KEY_LABELS[key].toLowerCase()}`,
+          icon: on ? <EyeOff /> : <Eye />,
+          onSelect: () =>
+            update((t) => {
+              if (!on) t.basics.fields.push(newStandardField(key));
+              else t.basics.fields = t.basics.fields.filter((f) => f.key !== key);
+            }),
+          testId: `basics-menu-ask-${key}`,
+        };
+      }),
       children: fieldsOf(BASICS_SLOT_KEYS["@timing"]).length ? (
         <div className="grid gap-2 sm:grid-cols-6">
           {fieldsOf(BASICS_SLOT_KEYS["@timing"]).map((field) => (
@@ -923,6 +937,7 @@ function BasicsPane({
         </span>
       ),
       testId: "editor-service-question",
+      actions: [{ type: "item", label: "Add a service", icon: <Plus />, onSelect: onAddService, testId: "basics-menu-add-service" }],
       children: (
         <>
           <TextBox formatting value={draft.basics.serviceLabel} onChange={(v) => update((t) => (t.basics.serviceLabel = v))} ariaLabel="Service question" placeholder="What kind of work is this?" className="text-[13px] font-medium" testId="editor-service-label" />
@@ -1083,7 +1098,7 @@ function ServiceCard({ service, selected, onSelect, menu }: { service: BookingSe
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: service.id });
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   return (
-    <ContextActions actions={menu.actionsFor(service)} onCloseAutoFocus={menu.onCloseAutoFocus}>
+    <ContextActions actions={menu.actionsFor(service)} onCloseAutoFocus={menu.onCloseAutoFocus} isolate>
     <div ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }} className={cn("relative min-w-0", isDragging && "z-10 opacity-90")}>
       <ServiceCardShell
         color={service.color}
@@ -1202,7 +1217,16 @@ function StashedServices({ saved, onAdd, onDelete }: { saved: BookingSavedServic
         <PopoverContent align="end" className="w-[min(24rem,calc(100vw-2rem))] p-1.5" data-testid="stashed-services-list">
           <ul aria-label="Stashed services" className="scrollbar-thin max-h-80 space-y-0.5 overflow-y-auto">
             {saved.map((s) => (
-              <li key={s.id} className="flex items-center gap-1 rounded-md pr-1 hover:bg-accent">
+              <ContextActions
+                key={s.id}
+                isolate
+                actions={[
+                  { type: "item", label: "Add to this form", icon: <Plus />, onSelect: () => { setOpen(false); onAdd(s); }, testId: "stashed-menu-add" },
+                  { type: "separator" },
+                  { type: "item", label: "Delete", icon: <Trash2 />, destructive: true, onSelect: () => { setOpen(false); setDeleting(s); }, testId: "stashed-menu-delete" },
+                ]}
+              >
+              <li className="flex items-center gap-1 rounded-md pr-1 hover:bg-accent">
                 <button
                   type="button"
                   onClick={() => {
@@ -1231,6 +1255,7 @@ function StashedServices({ saved, onAdd, onDelete }: { saved: BookingSavedServic
                   <Trash2 className="size-4" />
                 </button>
               </li>
+              </ContextActions>
             ))}
           </ul>
         </PopoverContent>
@@ -1778,7 +1803,7 @@ function ServicePicker({
               const active = s.id === selected.id;
               const name = s.name || "Untitled";
               return (
-                <ContextActions key={s.id} actions={menu.actionsFor(s)} onCloseAutoFocus={menu.onCloseAutoFocus}>
+                <ContextActions key={s.id} actions={menu.actionsFor(s)} onCloseAutoFocus={menu.onCloseAutoFocus} isolate>
                 <li className={cn("flex items-center gap-1 rounded-md pr-1", active && "state-on")}>
                   <button
                     type="button"

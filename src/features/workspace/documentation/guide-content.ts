@@ -638,6 +638,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "Overview takes questions and notes of its own, as Details does, saved blocks included. Their answers go at the end of the brief.",
         "Under Who is asking, drag anything into the order you want: the task name, Needed by with urgency, the service question, and your own blocks. The first three move but can't be duplicated or removed.",
         "To move something from the keyboard, focus its grip and press the up or down arrow.",
+        "Right-click almost anything in the editor for what it can do: a block, a fixed part, a choice, a routing rule, a saved block, a stashed service. A text box you're typing in keeps the browser's menu.",
         "Stash keeps a copy of the whole service for every form in the workspace. Stashed, beside Add a service, adds it back or deletes it.",
       ] },
       { title: "Saved blocks", bullets: [

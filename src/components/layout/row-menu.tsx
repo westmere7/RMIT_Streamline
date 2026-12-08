@@ -166,22 +166,44 @@ export function ContextActions({
   disabled,
   className = "w-52",
   onCloseAutoFocus,
+  fieldsKeepMenu,
+  isolate,
 }: {
   actions: MenuAction[];
   children: React.ReactElement;
   disabled?: boolean;
   className?: string;
   onCloseAutoFocus?: (event: Event) => void;
+  /** A text field being typed in keeps the browser's own menu, for paste; the rest of the area opens this one. */
+  fieldsKeepMenu?: boolean;
+  /** Opens alone: a menu inside another one's area doesn't open both. */
+  isolate?: boolean;
 }) {
+  // Whether the field pressed was already being typed in: the press itself focuses it.
+  const typing = React.useRef(false);
   if (disabled || actions.length === 0) return children;
   return (
     <ContextMenu>
-      <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
+      <ContextMenuTrigger
+        asChild
+        onPointerDownCapture={fieldsKeepMenu ? (event) => void (typing.current = isFocusedField(event.target)) : undefined}
+        onContextMenuCapture={fieldsKeepMenu ? (event) => typing.current && event.stopPropagation() : undefined}
+        onContextMenu={isolate ? (event) => event.stopPropagation() : undefined}
+      >
+        {children}
+      </ContextMenuTrigger>
       <ContextMenuContent className={className} onCloseAutoFocus={onCloseAutoFocus} data-testid="context-menu">
         {renderContext(actions)}
       </ContextMenuContent>
     </ContextMenu>
   );
+}
+
+/** Whether `target` is in a text field that has the focus: right-clicked, it keeps the browser's own menu (paste). */
+function isFocusedField(target: EventTarget | null): boolean {
+  const field = (target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"], [contenteditable=""]');
+  const focused = document.activeElement;
+  return !!field && !!focused && (field === focused || field.contains(focused));
 }
 
 export interface RowMenuProps {

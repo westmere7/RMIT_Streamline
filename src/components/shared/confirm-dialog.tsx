@@ -85,7 +85,7 @@ export function ConfirmDialog({
             <AlertDialogAction
               data-testid="confirm-secondary"
               disabled={pending}
-              className={buttonVariants({ variant: "outline" })}
+              className={cn(buttonVariants({ variant: "outline" }), "text-foreground")}
               onClick={async (event) => {
                 event.preventDefault();
                 setPending(true);
