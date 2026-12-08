@@ -823,3 +823,18 @@ html[data-page-zoom] [data-radix-select-viewport] {
   translate: 0 calc(-1 * var(--update-card-space, 0px));
   transition: translate 200ms ease;
 }
+
+/* The form editor's "Fade other blocks" setting (Editor settings): while a
+   text field in one block is being typed in, the other top-level blocks of the
+   step fade back. Only typing counts: a button, a switch or a menu taking the
+   focus for a moment (the plus between blocks) would make the step flicker.
+   Only top-level blocks fade: one inside another goes with it. */
+[data-focus-fade="on"] [data-fade-unit] {
+  transition: opacity 150ms ease;
+}
+[data-focus-fade="on"]:has([data-fade-unit] :is(input, textarea, [contenteditable="true"]):focus) [data-fade-unit]:not(:has(:is(input, textarea, [contenteditable="true"]):focus)):not([data-fade-unit] [data-fade-unit]) {
+  opacity: 0.4;
+}
+[data-focus-fade="on"][data-fade-strength="light"]:has([data-fade-unit] :is(input, textarea, [contenteditable="true"]):focus) [data-fade-unit]:not(:has(:is(input, textarea, [contenteditable="true"]):focus)):not([data-fade-unit] [data-fade-unit]) {
+  opacity: 0.7;
+}

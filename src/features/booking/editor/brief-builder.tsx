@@ -12,16 +12,36 @@ import { ColorDot } from "@/components/shared/label-pill";
 import { colorClasses } from "@/lib/colors";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { SimpleTooltip, Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import type { BookingBlock, BookingBlockKind, BookingChoiceBlock, BookingQuestionBlock, BookingChoiceDisplay, BookingFollowUps, BookingSavedBlock, BookingServiceType, BookingTextLevel, ColorToken, TagOption } from "@/domain";
-import { BOOKING_BLOCK_LABELS, BOOKING_CHOICE_DISPLAYS, BOOKING_CHOICE_DISPLAY_LABELS, BOOKING_TEXT_LEVELS, BOOKING_TEXT_LEVEL_LABELS, MAX_BOOKING_SAVED_BLOCK_NAME, convertBlock, copyBlockWithNewIds, isQuestionBlock, newBookingBlock, questionNumbers, renameFollowUpKey, sameJson, switchableKinds } from "@/domain";
+import type { BookingBlock, BookingBlockKind, BookingChoiceBlock, BookingQuestionBlock, BookingChoiceDisplay, BookingFollowUps, BookingSavedBlock, BookingServiceType, ColorToken, TagOption } from "@/domain";
+import { BOOKING_BLOCK_LABELS, BOOKING_CHOICE_DISPLAYS, BOOKING_CHOICE_DISPLAY_LABELS, MAX_BOOKING_SAVED_BLOCK_NAME, convertBlock, copyBlockWithNewIds, isQuestionBlock, newBookingBlock, questionNumbers, renameFollowUpKey, sameJson, switchableKinds, textBlockBody } from "@/domain";
 import { cn } from "@/lib/utils";
 import { ContextActions, useMenuFocusGuard, type MenuAction } from "@/components/layout/row-menu";
+import { RichTextEditor } from "@/components/shared/rich-text-editor";
+
+const NO_PEOPLE: readonly never[] = [];
+import { useEditorSettings } from "./editor-settings";
+
+/**
+ * Deleting a block, through Editor settings' "Ask before deleting": `ask`
+ * runs the delete at once, or after a confirm. Follow-ups use it too.
+ */
+const DeleteGuard = React.createContext<(name: string, run: () => void) => void>((_name, run) => run());
+
+/** What a block is called in a confirm or a collapsed title bar. */
+function blockName(block: BookingBlock): string {
+  if (isQuestionBlock(block)) return plainLabel(block.label) || BOOKING_BLOCK_LABELS[block.kind];
+  if (block.kind === "text") return plainLabel(textBlockBody(block).split("\n").find((l) => l.trim())?.replace(/^\s*#{1,2}\s+/, "") ?? "") || BOOKING_BLOCK_LABELS.text;
+  return BOOKING_BLOCK_LABELS[block.kind];
+}
+
+/** A saved block goes by its question (or its words, for text): the name it is stored under follows. */
+function savedName(block: BookingBlock): string {
+  return blockName(block).slice(0, MAX_BOOKING_SAVED_BLOCK_NAME).trim();
+}
 import { NumberBadge, slug } from "../booking-fields";
 import { ChoiceChips } from "./choice-chips";
 import { DragHandle, EDITOR_HOVER_OUTLINE, EditorSection, Handle, Segmented, TextBox } from "./editor-controls";
@@ -49,6 +69,19 @@ export const BLOCK_ICONS: Record<BookingBlockKind, React.ComponentType<{ classNa
   text: Type,
 };
 
+/** What each kind is for, in a line: the instant tip on the add buttons. */
+const BLOCK_HINTS: Record<BookingBlockKind, string> = {
+  short: "One line: a name, a number, a code.",
+  long: "A paragraph or more, with formatting if you allow it.",
+  multi: "Pick as many choices as apply.",
+  single: "Pick one choice. A choice can open follow-up questions.",
+  link: "A web address, checked before they can go on.",
+  date: "One date or a range, with a time if you want one.",
+  ack: "A box they must tick to go on.",
+  text: "A heading or a note. Asks nothing.",
+  separator: "A line across the form. Asks nothing.",
+};
+
 /** The order the "add" row offers them in: the two that carry most briefs first. */
 const ADD_ORDER: BookingBlockKind[] = ["short", "long", "multi", "single", "link", "date", "ack", "text", "separator"];
 
@@ -63,7 +96,7 @@ export interface BriefBuilderProps {
   onDuplicateSavedBlock: (saved: BookingSavedBlock) => Promise<BookingSavedBlock>;
 }
 
-export function BriefBuilder({ service, onPatch, savedBlocks, onSaveBlock, onDeleteSavedBlock, onUpdateSavedBlock, onDuplicateSavedBlock }: BriefBuilderProps) {
+export function BriefBuilder({ service, onPatch, savedBlocks, onSaveBlock, onDeleteSavedBlock, onUpdateSavedBlock, onDuplicateSavedBlock, numbers }: BriefBuilderProps & { numbers?: Map<string, string> }) {
   return (
     <div className="space-y-3" data-testid="brief-builder">
       {/* The heading of the step, which the form only shows when there is one. */}
@@ -75,6 +108,7 @@ export function BriefBuilder({ service, onPatch, savedBlocks, onSaveBlock, onDel
         blocks={service.blocks}
         onChange={({ blocks }) => onPatch({ blocks })}
         numbered
+        numbers={numbers}
         testIdPrefix="brief"
         empty={<>Nothing here yet. Add the first question below — it is what {service.name || "this service"} asks and nobody else.</>}
         savedBlocks={savedBlocks}
@@ -119,6 +153,7 @@ export function BlocksBuilder({
   fixed = [],
   onChange,
   numbered,
+  numbers: given,
   testIdPrefix,
   empty,
   savedBlocks,
@@ -132,13 +167,28 @@ export function BlocksBuilder({
   fixed?: FixedEntry[];
   onChange: (next: { blocks: BookingBlock[]; order: string[] }) => void;
   numbered: boolean;
+  /** The form's own numbers (bookingQuestionNumbers), when the count doesn't start at these blocks. */
+  numbers?: Map<string, string>;
   testIdPrefix: string;
   empty?: React.ReactNode;
 }) {
-  const numbers = numbered ? questionNumbers(blocks) : new Map<string, string>();
+  const settings = useEditorSettings();
+  const numbers = !numbered || !settings.showNumbers ? new Map<string, string>() : (given ?? questionNumbers(blocks));
+  const [deleting, setDeleting] = React.useState<{ name: string; run: () => void } | null>(null);
+  const askDelete = React.useCallback((name: string, run: () => void) => (settings.confirmDelete ? setDeleting({ name, run }) : run()), [settings.confirmDelete]);
   // Dragged with the pointer; from the keyboard a grip's arrow keys move its entry one place (moveBy).
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
-  const [saving, setSaving] = React.useState<BookingBlock | null>(null);
+  // Saved at once, under the question itself; saving the same question again updates it.
+  const saveAsBlock = async (block: BookingBlock) => {
+    const name = savedName(block);
+    const updates = savedBlocks.some((b) => b.name.trim().toLowerCase() === name.toLowerCase());
+    try {
+      await onSaveBlock({ name, block });
+      toast.success(updates ? `Updated the saved “${name}”` : `Saved “${name}”`, { description: "Add it to any step from Saved blocks." });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not save the block");
+    }
+  };
   const fixedById = new Map(fixed.map((f) => [f.id, f]));
   const blockById = new Map(blocks.map((b) => [b.id, b]));
   const ids = order ?? blocks.map((b) => b.id);
@@ -177,10 +227,11 @@ export function BlocksBuilder({
   const shown = ids.filter((id) => fixedById.has(id) || blockById.has(id));
 
   return (
+    <DeleteGuard.Provider value={askDelete}>
     <div className="space-y-3" data-testid={`${testIdPrefix}-blocks`}>
       <DndContext sensors={sensors} collisionDetection={underPointerFirst} modifiers={[restrictToVerticalAxis]} onDragEnd={onDragEnd} accessibility={{ screenReaderInstructions: { draggable: "Press the up or down arrow to move it one place, or drag it." } }}>
         <SortableContext items={shown} strategy={verticalListSortingStrategy}>
-          <div className="space-y-2">
+          <div className="space-y-4">
             {shown.map((id, index) => {
               const at = ids.indexOf(id);
               // The gap above every entry takes an insertion; the last takes one below as well.
@@ -188,7 +239,7 @@ export function BlocksBuilder({
               const insertBelow = index === shown.length - 1 ? <InsertLine position="bottom" saved={savedBlocks} onInsert={(b) => insertAt(at + 1, b)} testId={`${testIdPrefix}-insert-${index + 1}`} /> : null;
               const entry = fixedById.get(id);
               const canMove = { up: index > 0, down: index < shown.length - 1 };
-              if (entry) return <FixedEditor key={id} entry={entry} onMove={(step) => moveBy(id, step)} canMove={canMove} insertAbove={insertAbove} insertBelow={insertBelow} />;
+              if (entry) return <FixedEditor key={id} entry={entry} number={numbers.get(id) ?? null} onMove={(step) => moveBy(id, step)} canMove={canMove} insertAbove={insertAbove} insertBelow={insertBelow} />;
               const block = blockById.get(id)!;
               return (
                 <BlockEditor
@@ -198,8 +249,8 @@ export function BlocksBuilder({
                   onPatch={(patch) => patchBlock(id, patch)}
                   onReplace={replaceBlock}
                   onDuplicate={() => duplicateBlock(id)}
-                  onRemove={() => removeBlock(id)}
-                  onSave={() => setSaving(block)}
+                  onRemove={() => askDelete(blockName(block), () => removeBlock(id))}
+                  onSave={() => void saveAsBlock(block)}
                   onMove={(step) => moveBy(id, step)}
                   canMove={canMove}
                   insertAbove={insertAbove}
@@ -224,17 +275,31 @@ export function BlocksBuilder({
         {ADD_ORDER.map((kind) => {
           const Icon = BLOCK_ICONS[kind];
           return (
-            <Button key={kind} type="button" variant="ghost" size="sm" onClick={() => add(kind)} className="text-muted-foreground hover:text-foreground" data-testid={`${testIdPrefix}-add-${kind}`}>
-              <Icon /> {BOOKING_BLOCK_LABELS[kind]}
-            </Button>
+            <SimpleTooltip key={kind} label={BLOCK_HINTS[kind]} instant>
+              <Button type="button" variant="ghost" size="sm" onClick={() => add(kind)} className="text-muted-foreground hover:text-foreground" data-testid={`${testIdPrefix}-add-${kind}`}>
+                <Icon /> {BOOKING_BLOCK_LABELS[kind]}
+              </Button>
+            </SimpleTooltip>
           );
         })}
         <span aria-hidden className="mx-1 h-5 w-px bg-border/70" />
         <SavedBlocksMenu saved={savedBlocks} onInsert={insertSaved} onDelete={onDeleteSavedBlock} onUpdate={onUpdateSavedBlock} onDuplicate={onDuplicateSavedBlock} testIdPrefix={testIdPrefix} />
       </div>
 
-      <SaveBlockDialog block={saving} existing={savedBlocks} onOpenChange={(open) => !open && setSaving(null)} onSave={onSaveBlock} />
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(open) => !open && setDeleting(null)}
+        title={`Delete “${deleting?.name ?? ""}”?`}
+        description="Its choices and follow-ups go with it. Undo changes brings it back until you publish."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={() => {
+          deleting?.run();
+          setDeleting(null);
+        }}
+      />
     </div>
+    </DeleteGuard.Provider>
   );
 }
 
@@ -264,7 +329,7 @@ function arrowMove(onMove: (step: -1 | 1) => void) {
 }
 
 /** A fixed part among the blocks: a handle to move it by, its own controls, and no Duplicate or Remove. */
-function FixedEditor({ entry, onMove, canMove, insertAbove, insertBelow }: { entry: FixedEntry; onMove: (step: -1 | 1) => void; canMove: { up: boolean; down: boolean }; insertAbove?: React.ReactNode; insertBelow?: React.ReactNode }) {
+function FixedEditor({ entry, number, onMove, canMove, insertAbove, insertBelow }: { entry: FixedEntry; number: string | null; onMove: (step: -1 | 1) => void; canMove: { up: boolean; down: boolean }; insertAbove?: React.ReactNode; insertBelow?: React.ReactNode }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: entry.id });
   const actions: MenuAction[] = [...moveActions(onMove, canMove), ...(entry.actions?.length ? [{ type: "separator" } as const, ...entry.actions] : [])];
   return (
@@ -274,6 +339,7 @@ function FixedEditor({ entry, onMove, canMove, insertAbove, insertBelow }: { ent
       style={{ transform: CSS.Translate.toString(transform), transition: [transition, "margin 150ms ease"].filter(Boolean).join(", ") }}
       className={cn("relative", EDITOR_HOVER_OUTLINE, isDragging && "z-10 opacity-90")}
       data-editor-block
+      data-fade-unit
     >
       {!isDragging && insertAbove}
       {!isDragging && insertBelow}
@@ -283,6 +349,7 @@ function FixedEditor({ entry, onMove, canMove, insertAbove, insertBelow }: { ent
         title={
           <>
             <DragHandle label={`Reorder ${entry.label}`} testId={`${entry.testId}-drag`} setRef={setActivatorNodeRef} listeners={{ ...listeners, onKeyDown: arrowMove(onMove) }} attributes={attributes} className="-ml-1" />
+            {number !== null && <NumberBadge n={number} />}
             {entry.title}
           </>
         }
@@ -362,6 +429,7 @@ function BlockEditor({
       }}
       className={cn("relative", EDITOR_HOVER_OUTLINE, isDragging && "z-10 opacity-90")}
       data-editor-block
+      data-fade-unit
     >
       {!isDragging && insertAbove}
       {!isDragging && insertBelow}
@@ -377,20 +445,6 @@ function BlockEditor({
       }
       aside={
         <>
-          {block.kind === "text" && (
-            <Select value={block.level} onValueChange={(v) => onPatch({ level: v as BookingTextLevel } as Partial<BookingBlock>)}>
-              <SelectTrigger className="h-6 w-auto gap-1 px-1.5 text-2xs" aria-label="Text level" data-testid={`editor-block-level-${block.id}`}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {BOOKING_TEXT_LEVELS.map((level) => (
-                  <SelectItem key={level} value={level}>
-                    {BOOKING_TEXT_LEVEL_LABELS[level]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
           {question && <RequiredSwitch block={block} onPatch={onPatch} />}
           {block.kind !== "separator" && (
             <Handle label="Save as a block" onClick={onSave} testId={`editor-block-save-${block.id}`}>
@@ -440,7 +494,7 @@ function InsertLine({
   };
   return (
     <div
-      className={cn("group/insert absolute inset-x-0 z-[1] flex h-4 items-center", position === "top" ? "-top-3" : "-bottom-3")}
+      className={cn("group/insert absolute inset-x-0 z-[1] flex h-4 items-center", position === "top" ? "-top-4" : "-bottom-4")}
       data-testid={testId}
     >
       <div className={cn("flex w-full items-center transition-opacity", open ? "opacity-100" : "opacity-0 group-hover/insert:opacity-100 focus-within:opacity-100")}>
@@ -458,10 +512,12 @@ function InsertLine({
               {ADD_ORDER.map((kind) => {
                 const Icon = BLOCK_ICONS[kind];
                 return (
-                  <button key={kind} type="button" onClick={() => insert(newBookingBlock(kind))} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] hover:bg-accent" data-testid={testId ? `${testId}-${kind}` : undefined}>
-                    <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                    {BOOKING_BLOCK_LABELS[kind]}
-                  </button>
+                  <SimpleTooltip key={kind} label={BLOCK_HINTS[kind]} side="right" instant>
+                    <button type="button" onClick={() => insert(newBookingBlock(kind))} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] hover:bg-accent" data-testid={testId ? `${testId}-${kind}` : undefined}>
+                      <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                      {BOOKING_BLOCK_LABELS[kind]}
+                    </button>
+                  </SimpleTooltip>
                 );
               })}
             </div>
@@ -477,7 +533,7 @@ function InsertLine({
                         <SimpleTooltip label={<SavedBlockTip entry={entry} />} side="right">
                           <button type="button" onClick={() => insert(copyBlockWithNewIds(entry.block))} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] hover:bg-accent" data-testid={testId ? `${testId}-saved-${entry.id}` : undefined}>
                             <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                            <span className="truncate">{entry.name}</span>
+                            <span className="truncate">{blockName(entry.block)}</span>
                           </button>
                         </SimpleTooltip>
                       </li>
@@ -497,15 +553,17 @@ function InsertLine({
 function BlockBody({ block, onPatch, nested }: { block: BookingBlock; onPatch: (patch: Partial<BookingBlock>) => void; nested?: boolean }) {
   if (block.kind === "separator") return null;
   if (block.kind === "text") {
+    // Rich text: headings, lists, colours and links, as the form shows it. A
+    // heading written here also heads its part of the brief.
     return (
-      <TextBox formatting={block.level === "body"}
-        value={block.text}
-        onChange={(v) => onPatch({ text: v } as Partial<BookingBlock>)}
+      <RichTextEditor
+        value={textBlockBody(block)}
+        onChange={(v) => onPatch({ text: v, level: "body" } as Partial<BookingBlock>)}
+        people={NO_PEOPLE}
+        rows={3}
         ariaLabel="Text"
         placeholder="Write something for whoever is filling this in"
-        className={cn(block.level === "heading" ? "text-[15px] font-semibold tracking-tight" : block.level === "subheading" ? "text-[13px] font-semibold" : "text-[13px] text-muted-foreground")}
         testId={`editor-block-text-${block.id}`}
-        multiline={block.level === "body"}
       />
     );
   }
@@ -673,6 +731,8 @@ const FOLLOW_UP_ORDER: BookingBlockKind[] = ["short", "long", "multi", "single",
  * is added from is the chip; where it is edited is here.
  */
 function FollowUpTree({ block, followUps, setFor }: { block: BookingChoiceBlock; followUps: BookingFollowUps; setFor: (option: string, blocks: BookingBlock[]) => void }) {
+  // Deleting a follow-up asks first too, when Editor settings say so.
+  const askDelete = React.useContext(DeleteGuard);
   const branches = block.options.filter((option) => option.name.trim() && (followUps[option.name]?.length ?? 0) > 0);
   if (branches.length === 0) return null;
 
@@ -720,7 +780,7 @@ function FollowUpTree({ block, followUps, setFor }: { block: BookingChoiceBlock;
                       onPatch={(patch) => setFor(option.name, branch.map((b) => (b.id === child.id ? ({ ...b, ...patch } as BookingBlock) : b)))}
                       onReplace={(next) => setFor(option.name, branch.map((b) => (b.id === next.id ? next : b)))}
                       onDuplicate={() => setFor(option.name, [...branch.slice(0, index + 1), copyBlockWithNewIds(child), ...branch.slice(index + 1)])}
-                      onRemove={() => setFor(option.name, branch.filter((b) => b.id !== child.id))}
+                      onRemove={() => askDelete(blockName(child), () => setFor(option.name, branch.filter((b) => b.id !== child.id)))}
                     />
                   </div>
                 ))}
@@ -833,20 +893,6 @@ function FollowUpBlockEditor({
       title={<KindSwitch block={block} onReplace={onReplace} />}
       aside={
         <>
-          {block.kind === "text" && (
-            <Select value={block.level} onValueChange={(v) => onPatch({ level: v as BookingTextLevel } as Partial<BookingBlock>)}>
-              <SelectTrigger className="h-6 w-auto gap-1 px-1.5 text-2xs" aria-label="Text level" data-testid={`editor-block-level-${block.id}`}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {BOOKING_TEXT_LEVELS.map((level) => (
-                  <SelectItem key={level} value={level}>
-                    {BOOKING_TEXT_LEVEL_LABELS[level]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
           {isQuestionBlock(block) && <RequiredSwitch block={block} onPatch={onPatch} />}
           <Handle label="Duplicate" onClick={onDuplicate} testId={`editor-block-copy-${block.id}`}>
             <Copy />
@@ -947,12 +993,6 @@ function RequiredSwitch({ block, onPatch }: { block: BookingQuestionBlock; onPat
 
 // ---- saved blocks -------------------------------------------------------------
 
-/** What a saved block is called on the menu: its question, or its first words. */
-function describeBlock(block: BookingBlock): string {
-  if (isQuestionBlock(block)) return plainLabel(block.label);
-  if (block.kind === "text") return plainLabel(block.text);
-  return BOOKING_BLOCK_LABELS.separator;
-}
 
 /**
  * The workspace's saved blocks, ready to drop into the brief. Each can be
@@ -976,18 +1016,18 @@ function SavedBlocksMenu({
 }) {
   const [open, setOpen] = React.useState(false);
   const [deleting, setDeleting] = React.useState<BookingSavedBlock | null>(null);
-  const [editing, setEditing] = React.useState<{ id: string; name: string; block: BookingBlock } | null>(null);
+  const [editing, setEditing] = React.useState<{ id: string; block: BookingBlock } | null>(null);
   const [busy, setBusy] = React.useState<string | null>(null);
   // Edit and Delete open a dialog: they wait until the row's menu has let go of the focus.
   const rowGuard = useMenuFocusGuard();
   const editedEntry = editing ? saved.find((b) => b.id === editing.id) ?? null : null;
-  const dirty = editing !== null && editedEntry !== null && (editing.name !== editedEntry.name || !sameJson(editing.block, editedEntry.block));
+  const dirty = editing !== null && editedEntry !== null && !sameJson(editing.block, editedEntry.block);
   // Gone from the list (deleted elsewhere): nothing left to edit.
   if (editing && !editedEntry) setEditing(null);
 
   const startEditing = (entry: BookingSavedBlock) => {
     setOpen(false);
-    setEditing({ id: entry.id, name: entry.name, block: entry.block });
+    setEditing({ id: entry.id, block: entry.block });
   };
   // Back to the menu the block was opened from.
   const stopEditing = () => {
@@ -999,8 +1039,8 @@ function SavedBlocksMenu({
     if (!editing || !editedEntry) return;
     setBusy(editing.id);
     try {
-      await onUpdate(editedEntry, { name: editing.name, block: editing.block });
-      toast.success(`Saved “${editing.name.trim()}”`);
+      await onUpdate(editedEntry, { name: savedName(editing.block), block: editing.block });
+      toast.success(`Saved “${savedName(editing.block)}”`);
       stopEditing();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not save the block");
@@ -1054,29 +1094,26 @@ function SavedBlocksMenu({
                     ]}
                   >
                   <TooltipTrigger asChild>
-                  <li className="flex items-center gap-1 rounded-lg pr-1.5 hover:bg-accent" data-testid={`saved-block-${entry.id}`}>
+                  <li className="flex items-center gap-0.5 rounded-md pr-1 hover:bg-accent" data-testid={`saved-block-${entry.id}`}>
                       <button
                         type="button"
-                        className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5 text-left text-[13px]"
+                        className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left text-[13px]"
                         onClick={() => {
                           onInsert(entry);
                           setOpen(false);
                         }}
                         data-testid={`saved-block-insert-${entry.id}`}
                       >
-                        <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate font-medium">{entry.name}</span>
-                          <span className="mt-0.5 block truncate text-xs text-muted-foreground">{describeBlock(entry.block)}</span>
-                        </span>
+                        <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                        <span className="min-w-0 flex-1 truncate">{blockName(entry.block)}</span>
                       </button>
-                    <Handle label={`Edit saved block ${entry.name}`} onClick={() => startEditing(entry)} disabled={busy !== null} testId={`saved-block-edit-${entry.id}`}>
+                    <Handle label={`Edit saved block ${blockName(entry.block)}`} onClick={() => startEditing(entry)} disabled={busy !== null} testId={`saved-block-edit-${entry.id}`}>
                       <Pencil />
                     </Handle>
-                    <Handle label={`Duplicate saved block ${entry.name}`} onClick={() => void duplicate(entry)} disabled={busy !== null} testId={`saved-block-copy-${entry.id}`}>
+                    <Handle label={`Duplicate saved block ${blockName(entry.block)}`} onClick={() => void duplicate(entry)} disabled={busy !== null} testId={`saved-block-copy-${entry.id}`}>
                       {busy === entry.id ? <LoaderCircle className="animate-spin" /> : <Copy />}
                     </Handle>
-                    <Handle label={`Delete saved block ${entry.name}`} onClick={() => setDeleting(entry)} destructive disabled={busy !== null} testId={`saved-block-delete-${entry.id}`}>
+                    <Handle label={`Delete saved block ${blockName(entry.block)}`} onClick={() => setDeleting(entry)} destructive disabled={busy !== null} testId={`saved-block-delete-${entry.id}`}>
                       <Trash2 />
                     </Handle>
                   </li>
@@ -1111,11 +1148,9 @@ function SavedBlocksMenu({
           </DialogHeader>
           {editing && (
             <SavedBlockEditor
-              name={editing.name}
               block={editing.block}
               dirty={dirty}
               busy={busy === editing.id}
-              onName={(name) => setEditing((e) => (e ? { ...e, name } : e))}
               onPatch={patchEditing}
               onReplace={(block) => setEditing((e) => (e ? { ...e, block } : e))}
               onSave={() => void saveEditing()}
@@ -1128,7 +1163,7 @@ function SavedBlocksMenu({
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(next) => !next && setDeleting(null)}
-        title={`Delete “${deleting?.name ?? ""}”?`}
+        title={`Delete “${deleting ? blockName(deleting.block) : ""}”?`}
         description="The saved block goes for everyone. Briefs it was dropped into keep their copy."
         confirmLabel="Delete block"
         destructive
@@ -1136,7 +1171,7 @@ function SavedBlocksMenu({
           if (!deleting) return;
           try {
             await onDelete(deleting);
-            toast.success(`Deleted “${deleting.name}”`);
+            toast.success(`Deleted “${blockName(deleting.block)}”`);
           } catch (error) {
             toast.error(error instanceof Error ? error.message : "Could not delete the block");
           }
@@ -1148,86 +1183,23 @@ function SavedBlocksMenu({
 }
 
 /** Names a block and keeps it. Opens with the block's own words as the name, which is usually right. */
-function SaveBlockDialog({ block, existing, onOpenChange, onSave }: { block: BookingBlock | null; existing: BookingSavedBlock[]; onOpenChange: (open: boolean) => void; onSave: (input: { name: string; block: BookingBlock }) => Promise<void> }) {
-  const [name, setName] = React.useState("");
-  const [busy, setBusy] = React.useState(false);
-  // Reset on every opening, so the box offers this block's words and not the last one's.
-  const [seenBlock, setSeenBlock] = React.useState<BookingBlock | null>(null);
-  if (block !== seenBlock) {
-    setSeenBlock(block);
-    setName(block ? describeBlock(block).slice(0, MAX_BOOKING_SAVED_BLOCK_NAME) : "");
-  }
-  const trimmed = name.trim();
-  const replaces = existing.find((b) => b.name.toLowerCase() === trimmed.toLowerCase());
-
-  const save = async () => {
-    if (!block || !trimmed) return;
-    setBusy(true);
-    try {
-      await onSave({ name: trimmed, block });
-      toast.success(replaces ? `Saved block “${trimmed}” updated` : `Saved as “${trimmed}”`, { description: "Drop it into any brief from Saved blocks." });
-      onOpenChange(false);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not save the block");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Dialog open={block !== null} onOpenChange={onOpenChange}>
-      <DialogContent size="sm" data-testid="save-block-dialog">
-        <DialogHeader>
-          <DialogTitle>Save as a block</DialogTitle>
-          <DialogDescription>Keeps this block, choices and all, for any brief in this workspace.</DialogDescription>
-        </DialogHeader>
-        <form
-          className="space-y-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void save();
-          }}
-        >
-          <div className="grid gap-1.5">
-            <Label htmlFor="save-block-name">Name</Label>
-            <Input id="save-block-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus maxLength={MAX_BOOKING_SAVED_BLOCK_NAME} data-testid="save-block-name" />
-            {replaces && <p className="text-2xs text-amber-700 dark:text-amber-300">Replaces the saved block already called “{replaces.name}”.</p>}
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={!trimmed || busy} data-testid="save-block-submit">
-              {busy ? <LoaderCircle className="animate-spin" /> : null} {replaces ? "Replace block" : "Save block"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 /**
  * A saved block opened for editing: its name, then the same card a block has in
  * the brief (kind, required, the question, its choices), with Save and Discard.
  */
 function SavedBlockEditor({
-  name,
   block,
   dirty,
   busy,
-  onName,
   onPatch,
   onReplace,
   onSave,
   onDiscard,
   testId,
 }: {
-  name: string;
   block: BookingBlock;
   dirty: boolean;
   busy: boolean;
-  onName: (name: string) => void;
   onPatch: (patch: Partial<BookingBlock>) => void;
   onReplace: (block: BookingBlock) => void;
   onSave: () => void;
@@ -1237,28 +1209,10 @@ function SavedBlockEditor({
   const question = isQuestionBlock(block);
   return (
     <div className="space-y-4" data-testid={testId}>
-      <div className="grid gap-1.5">
-        <Label htmlFor={`${testId}-name`}>Name</Label>
-        <Input id={`${testId}-name`} value={name} onChange={(e) => onName(e.target.value)} maxLength={MAX_BOOKING_SAVED_BLOCK_NAME} autoFocus data-testid={`${testId}-name`} />
-      </div>
       <div className="space-y-2 rounded-xl border border-border/70 bg-surface/40 p-3">
       <div className="flex items-center gap-1.5">
         <KindSwitch block={block} onReplace={onReplace} />
         <span className="flex-1" />
-        {block.kind === "text" && (
-          <Select value={block.level} onValueChange={(v) => onPatch({ level: v as BookingTextLevel } as Partial<BookingBlock>)}>
-            <SelectTrigger className="h-6 w-auto gap-1 px-1.5 text-2xs" aria-label="Text level">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {BOOKING_TEXT_LEVELS.map((level) => (
-                <SelectItem key={level} value={level}>
-                  {BOOKING_TEXT_LEVEL_LABELS[level]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
         {question && <RequiredSwitch block={block} onPatch={onPatch} />}
       </div>
       <BlockBody block={block} onPatch={onPatch} />
@@ -1267,7 +1221,7 @@ function SavedBlockEditor({
         <Button type="button" variant="ghost" onClick={onDiscard} disabled={busy} data-testid={`${testId}-discard`}>
           Discard
         </Button>
-        <Button type="button" onClick={onSave} disabled={!dirty || !name.trim() || busy} data-testid={`${testId}-save`}>
+        <Button type="button" onClick={onSave} disabled={!dirty || !savedName(block) || busy} data-testid={`${testId}-save`}>
           {busy && <LoaderCircle className="animate-spin" />} Save
         </Button>
       </DialogFooter>
@@ -1275,12 +1229,11 @@ function SavedBlockEditor({
   );
 }
 
-/** A saved block in full: its whole name, and what kind of block it is. */
+/** A saved block in full: its whole question, on one line where it fits. */
 function SavedBlockTip({ entry }: { entry: BookingSavedBlock }) {
   return (
     <span className="block max-w-72 whitespace-normal" data-testid="saved-block-tip">
-      <span className="block font-medium">{entry.name}</span>
-      <span className="block opacity-70">{describeBlock(entry.block)}</span>
+      {blockName(entry.block)}
     </span>
   );
 }

@@ -7,13 +7,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RichText } from "@/components/shared/rich-text";
 import type { BookingBlock, BookingForm as BookingFormData, BookingFormTemplate, BookingRequest, BookingServiceType, BookingStandardKey } from "@/domain";
-import { BASICS_SLOT_KEYS, basicsEntryId, basicsLayout, bookingDestination, isAnswerEmpty, isQuestionBlock, openFollowUps, questionNumbers, serviceById, usableAnswer, visibleBlocks } from "@/domain";
+import { BASICS_SLOT_KEYS, basicsEntryId, basicsLayout, bookingDestination, bookingQuestionNumbers, isAnswerEmpty, isQuestionBlock, openFollowUps, serviceById, usableAnswer, visibleBlocks } from "@/domain";
 import { SPAN } from "../booking-fields";
 import { colorClasses } from "@/lib/colors";
 import { formatShortDate } from "@/lib/dates/dates";
 import { cn } from "@/lib/utils";
 import { SERVICE_ERROR_KEY, SUBSERVICE_ERROR_KEY, composeBrief } from "@/services/booking";
-import { AssetList, AssetTypePicker, BlockField, Chip, ChipGroup, Field, SeparatorBlockView, ServiceCardShell, StandardField, TextBlockView, slug, toggle, type AssetRow, type EmailCheck } from "../booking-fields";
+import { AssetList, AssetTypePicker, BlockField, NumberBadge, Chip, ChipGroup, Field, SeparatorBlockView, ServiceCardShell, StandardField, TextBlockView, slug, toggle, type AssetRow, type EmailCheck } from "../booking-fields";
 import { plainLabel } from "@/lib/rich-text";
 
 /**
@@ -63,20 +63,23 @@ export function StepBasics({
   const placed = new Set<BookingStandardKey>([...BASICS_SLOT_KEYS["@title"], ...BASICS_SLOT_KEYS["@timing"]]);
   const gridFields = fields.filter((f) => f !== besideCard && !placed.has(f.key));
   const layout = basicsLayout(template.basics);
-  const noNumbers = React.useMemo(() => new Map<string, string>(), []);
-  const fieldGrid = (keys: readonly BookingStandardKey[]) => {
+  // Numbered as the brief numbers them: Overview's questions first, Details carrying on after.
+  const numbers = bookingQuestionNumbers(template, null);
+  // One number to a part, on its first question: the three about the requester are one, Needed by with urgency is one.
+  const fieldGrid = (keys: readonly BookingStandardKey[], number: string | null) => {
     const shown = fields.filter((f) => keys.includes(f.key));
     if (!shown.length) return null;
     return (
       <div className="grid gap-4 sm:grid-cols-6">
-        {shown.map((field) => (
+        {shown.map((field, i) => (
           <div key={field.id} className={cn("col-span-6 min-w-0", SPAN[field.width])}>
-            <StandardField field={field} form={form} draft={request} onChange={patch} error={errors[field.id]} />
+            <StandardField field={field} form={form} draft={request} onChange={patch} error={errors[field.id]} number={i === 0 ? number : null} />
           </div>
         ))}
       </div>
     );
   };
+  const whoNumber = numbers.get("@who") ?? null;
   const service = serviceById(template, request.serviceTypeId);
   // A service with one work type: that one is the answer, picked and kept.
   const lone = service?.subServices.length === 1 ? (service.subServices[0]?.name ?? null) : null;
@@ -103,7 +106,7 @@ export function StepBasics({
       {besideCard ? (
         <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,16rem)] md:items-end" data-testid="booking-account-row">
           {identity}
-          <StandardField field={besideCard} form={form} draft={request} onChange={patch} error={errors[besideCard.id]} tall />
+          <StandardField field={besideCard} form={form} draft={request} onChange={patch} error={errors[besideCard.id]} tall number={whoNumber} />
         </div>
       ) : (
         identity
@@ -111,9 +114,9 @@ export function StepBasics({
 
       {gridFields.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-6">
-          {gridFields.map((field) => (
+          {gridFields.map((field, i) => (
             <div key={field.id} className={cn("col-span-6 min-w-0", SPAN[field.width])}>
-              <StandardField field={field} form={form} draft={request} onChange={patch} error={errors[field.id]} emailCheck={field.key === "requesterEmail" ? emailCheck : undefined} />
+              <StandardField field={field} form={form} draft={request} onChange={patch} error={errors[field.id]} emailCheck={field.key === "requesterEmail" ? emailCheck : undefined} number={!besideCard && i === 0 ? whoNumber : null} />
             </div>
           ))}
         </div>
@@ -121,12 +124,12 @@ export function StepBasics({
 
       {layout.map((entry) => {
         const id = basicsEntryId(entry);
-        if (entry.kind === "block") return <BriefBlocks key={id} blocks={[entry.block]} numbers={noNumbers} request={request} patch={patch} errors={errors} />;
-        if (entry.slot !== "@service") return <React.Fragment key={id}>{fieldGrid(BASICS_SLOT_KEYS[entry.slot])}</React.Fragment>;
+        if (entry.kind === "block") return <BriefBlocks key={id} blocks={[entry.block]} numbers={numbers} request={request} patch={patch} errors={errors} />;
+        if (entry.slot !== "@service") return <React.Fragment key={id}>{fieldGrid(BASICS_SLOT_KEYS[entry.slot], numbers.get(entry.slot) ?? null)}</React.Fragment>;
         return (
       // The one answer that decides the rest of the form, set a little apart from the questions around it.
       <div key={id} className="space-y-3 rounded-2xl border border-border p-4" data-testid="booking-service-block">
-        <Field label={template.basics.serviceLabel} required description={template.basics.serviceHint} error={errors[SERVICE_ERROR_KEY]}>
+        <Field label={template.basics.serviceLabel} required description={template.basics.serviceHint} error={errors[SERVICE_ERROR_KEY]} number={numbers.get("@service")}>
           {/* Cards rather than a dropdown: this is the one answer that decides
               what the rest of the form asks, so it is worth the room. As many
               to a row as fit at a width that holds the name, then another row:
@@ -228,7 +231,7 @@ export function StepBrief({ template, request, patch, errors }: StepProps) {
       </p>
     );
   }
-  const numbers = questionNumbers(service.blocks);
+  const numbers = bookingQuestionNumbers(template, service);
   return (
     <div className="space-y-5" data-testid="booking-step-brief">
       {(service.briefTitle || service.briefHint) && (
@@ -313,12 +316,14 @@ export function StepAssets({ form, template, request, patch, assets, onAssets, d
   const step = template.assets;
   // What the rows above already said, first and fixed; anything else is the requester's own addition.
   const shownTypes = [...derivedTypes, ...request.assetTypes.filter((t) => !derivedTypes.includes(t))];
+  // Numbered on from the service's questions, as the form counts them.
+  const numbers = bookingQuestionNumbers(template, serviceById(template, request.serviceTypeId));
   return (
     <div className="space-y-5" data-testid="booking-step-assets">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight">
-            <Boxes className="size-4 shrink-0 text-muted-foreground" aria-hidden /> {step.title}
+            {numbers.get("@assets-list") ? <NumberBadge n={numbers.get("@assets-list")!} /> : <Boxes className="size-4 shrink-0 text-muted-foreground" aria-hidden />} {step.title}
           </h2>
           {step.hint && (
             <p className="max-w-prose text-[13px] text-muted-foreground">
@@ -337,7 +342,7 @@ export function StepAssets({ form, template, request, patch, assets, onAssets, d
       <AssetList rows={assets} onChange={onAssets} options={form.assetTypes} />
 
       {step.askAssetTypes && (
-        <Field label={step.assetTypesLabel} description={derivedTypes.length > 0 ? "We picked these from your deliverables. List any other types here." : "Helps us plan; pick as many as apply."}>
+        <Field label={step.assetTypesLabel} number={numbers.get("@asset-types")} description={derivedTypes.length > 0 ? "We picked these from your deliverables. List any other types here." : "Helps us plan; pick as many as apply."}>
           <AssetTypePicker options={form.assetTypes} value={shownTypes} fixed={derivedTypes} onChange={(next) => patch({ assetTypes: next.filter((t) => !derivedTypes.includes(t)) })} />
         </Field>
       )}
@@ -345,7 +350,7 @@ export function StepAssets({ form, template, request, patch, assets, onAssets, d
       {step.askLink && (
         <div className="rounded-xl border border-border/60 bg-surface/50 p-3.5" data-testid="booking-asset-link-panel">
           <Label htmlFor="booking-reference" className="flex items-center gap-1.5 text-[13px] font-medium">
-            <Link2 className="size-3.5 text-muted-foreground" aria-hidden /> {step.linkLabel}
+            {numbers.get("@assets-link") ? <NumberBadge n={numbers.get("@assets-link")!} /> : <Link2 className="size-3.5 text-muted-foreground" aria-hidden />} {step.linkLabel}
           </Label>
           {step.linkHint && (
             <p className="mt-0.5 text-2xs text-muted-foreground">

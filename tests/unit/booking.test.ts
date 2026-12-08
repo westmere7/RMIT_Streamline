@@ -93,9 +93,9 @@ describe("the brief a service's answers compose", () => {
     // (see src/lib/rich-text.ts).
     expect(brief).toContain("# Design");
     expect(brief).toContain("**Work types:** Print");
-    expect(brief).toContain("## 1. What are you asking for?");
-    expect(brief).toContain("## 2. Sizes, formats and where it will run");
-    expect(brief).toContain("## 3. Is the copy written?");
+    expect(brief).toContain("## 5. What are you asking for?");
+    expect(brief).toContain("## 6. Sizes, formats and where it will run");
+    expect(brief).toContain("## 7. Is the copy written?");
     expect(brief).toContain("Yes, final and approved");
     // The fourth block is the separator and the fifth an unanswered link: neither appears.
     expect(brief).not.toContain("Where are the assets?");
@@ -112,7 +112,7 @@ describe("the brief a service's answers compose", () => {
     const brief = composeBrief(request({ answers: { q: { kind: "text", text: "Prospective students" } } }), template);
     expect(brief).toContain("# The work itself");
     expect(brief).not.toContain("Take your time");
-    expect(brief).toContain("## 1. Audience");
+    expect(brief).toContain("## 5. Audience");
     expect(brief).toContain("Prospective students");
   });
 
@@ -136,8 +136,8 @@ describe("the brief a service's answers compose", () => {
     expect(lines.slice(0, 6)).toContain("---");
     // A question is a subheading; the one its answer opened is a subheading one
     // step further in, so the brief has the shape the form had.
-    expect(lines).toContain("## 2. Are there people on camera?");
-    expect(lines).toContain("  ## 2a. Who is arranging consent?");
+    expect(lines).toContain("## 6. Are there people on camera?");
+    expect(lines).toContain("  ## 6a. Who is arranging consent?");
     expect(lines).toContain("  Thao, by Friday");
   });
 
@@ -161,7 +161,7 @@ describe("the brief a service's answers compose", () => {
     const brief = composeBrief(request({ answers: { a: { kind: "text", text: "one" }, b: { kind: "text", text: "two" } } }), template);
     const lines = brief.split("\n");
     expect(lines.indexOf("---", lines.indexOf("one"))).toBeGreaterThan(lines.indexOf("one"));
-    expect(lines.indexOf("---", lines.indexOf("one"))).toBeLessThan(lines.indexOf("## 2. Second"));
+    expect(lines.indexOf("---", lines.indexOf("one"))).toBeLessThan(lines.indexOf("## 6. Second"));
   });
 
   it("writes a link with the words that were given for it", () => {
@@ -448,8 +448,8 @@ describe("a question that opens other questions", () => {
       }),
       template,
     );
-    expect(brief).toContain("## 2. Are there people on camera?");
-    expect(brief).toContain("## 2a. Who is arranging consent?");
+    expect(brief).toContain("## 6. Are there people on camera?");
+    expect(brief).toContain("## 6a. Who is arranging consent?");
     expect(brief).toContain("Thao, by Friday");
     // An answer to the other branch was sent anyway; the brief is what the form
     // asked, so it is not in it.
@@ -538,10 +538,13 @@ describe("what a step will not let a stakeholder past", () => {
       services: template.services.map((s) => (s.id === "svc-design" ? { ...s, blocks: [...s.blocks, { id: "design-where", kind: "link", label: "Where are the assets?", description: null, required: false }] } : s)),
     };
     const answer = (url: string): BookingRequest => request({ answers: { ...DESIGN_ANSWERS, "design-where": { kind: "link", url, label: "" } } });
-    expect(validateBookingStep("brief", answer("not a url"), withLink)).toEqual({ "design-where": "That doesn't look like a link" });
-    expect(validateBookingStep("brief", answer("javascript:alert(1)"), withLink)).toEqual({ "design-where": "That doesn't look like a link" });
+    const bad = { "design-where": "That isn't a valid link. Use a full address, like example.com/page" };
+    expect(validateBookingStep("brief", answer("not a url"), withLink)).toEqual(bad);
+    expect(validateBookingStep("brief", answer("javascript:alert(1)"), withLink)).toEqual(bad);
+    // A word alone, or a host with no proper ending, is not an address (v0.206.0).
+    for (const word of ["hello", "https://hello", "http://brief/", "www", "https://exa mple.com"]) expect(validateBookingStep("brief", answer(word), withLink), word).toEqual(bad);
     // Without a scheme it is taken as https, and an optional one left blank is fine.
-    expect(validateBookingStep("brief", answer("example.com/brief"), withLink)).toEqual({});
+    for (const ok of ["example.com/brief", "https://drive.google.com/drive/folders/abc?usp=sharing", "http://localhost:3000/x", "www.rmit.edu.vn", "https://192.168.1.10/files"]) expect(validateBookingStep("brief", answer(ok), withLink), ok).toEqual({});
     expect(validateBookingStep("brief", answer(""), withLink)).toEqual({});
   });
 
@@ -685,7 +688,7 @@ describe("booking a task", () => {
     expect(lines[1]!.assetType).toBe("Print");
     expect(receipt.assetCount).toBe(2);
     expect(await briefText(services, item.id)).toMatch(/^Design$/m);
-    expect(await briefText(services, item.id)).toContain("1. What are you asking for?");
+    expect(await briefText(services, item.id)).toContain("5. What are you asking for?");
 
     const columns = await services.repos.boards.listColumns(board.id);
     const values = await services.repos.items.listValuesByItem(item.id);
@@ -1126,11 +1129,11 @@ describe("shaping the booking form", () => {
     });
     const brief = await briefText(services, receipt.itemId);
     expect(brief).toMatch(/^Web$/m);
-    expect(brief).toContain("1. Which page?");
+    expect(brief).toContain("5. Which page?");
     // The words given for the link are what the brief shows; the address is
     // behind them (see composeBrief).
     expect(brief).toContain("Open Day");
-    expect(brief).toContain("2. Who is it for?");
+    expect(brief).toContain("6. Who is it for?");
   });
 
   it("keeps forms by name with what they are for, replaces on the same name, and swaps them back in", async () => {
@@ -1199,7 +1202,8 @@ describe("shaping the booking form", () => {
     const copy = await services.booking.duplicateSavedBlock(SEED_WORKSPACE_ID, saved.id, owner);
     expect(copy.id).not.toBe(saved.id);
     expect(copy.name).toBe("Brand history (copy)");
-    expect(copy.block).toMatchObject({ kind: "single", label: "Has this been through brand?" });
+    // A saved block goes by its question, so the copy's question says it is one (v0.206.0).
+    expect(copy.block).toMatchObject({ kind: "single", label: "Has this been through brand? (copy)" });
     expect(copy.block.id).not.toBe(saved.block.id);
     // A second copy takes the next free name.
     expect((await services.booking.duplicateSavedBlock(SEED_WORKSPACE_ID, saved.id, owner)).name).toBe("Brand history (copy 2)");

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, Copy, ExternalLink, LoaderCircle } from "lucide-react";
+import { ArrowLeft, ExternalLink, LoaderCircle, Settings2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as React from "react";
@@ -9,6 +9,9 @@ import { toast } from "sonner";
 import { ErrorState } from "@/components/shared/error-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Switch } from "@/components/ui/switch";
+import { setEditorSetting, useEditorSettings } from "@/features/booking/editor/editor-settings";
 import type { BookingBlock, BookingFormSchedule, BookingFormTemplate, BookingSavedBlock, BookingSavedService, BookingServiceType, BookingTemplate } from "@/domain";
 import { resolveBookingTemplate } from "@/services/booking";
 import { BookingFormEditor } from "@/features/booking/editor/booking-form-editor";
@@ -327,20 +330,9 @@ export function BookTaskPage({ view = "links" }: { view?: "links" | "editor" }) 
 /** The public link and where bookings arrive: admins only. */
 function AdminAside({ editorSlot }: { editorSlot: (node: HTMLDivElement | null) => void }) {
   const ws = useWorkspace();
-  const [copied, setCopied] = React.useState(false);
   // The one external form, at its short address. The origin is only known in the browser.
   const origin = React.useSyncExternalStore(subscribeNever, () => window.location.origin, () => "");
   const publicUrl = origin ? `${origin}${routes.workspaceBooking(ws.slug)}` : "";
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(publicUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
-    } catch {
-      toast.error("Could not copy the link.");
-    }
-  };
 
   return (
     <aside className="scrollbar-thin space-y-3 lg:min-h-0 lg:overflow-y-auto">
@@ -348,9 +340,7 @@ function AdminAside({ editorSlot }: { editorSlot: (node: HTMLDivElement | null) 
       {/* The public form: two buttons, nothing to read. */}
       <div className="grid gap-2" data-testid="booking-share">
         <div className="grid grid-cols-2 gap-2">
-          <Button type="button" variant="outline" onClick={() => void copy()} disabled={!publicUrl} data-testid="booking-copy-link">
-            {copied ? <Check className="text-green-600" /> : <Copy />} {copied ? "Copied" : "Copy link"}
-          </Button>
+          <EditorSettingsButton />
           <Button asChild variant="outline" disabled={!publicUrl}>
             <a href={publicUrl || undefined} target="_blank" rel="noreferrer" data-testid="booking-public-link">
               <ExternalLink /> Open form
@@ -359,6 +349,57 @@ function AdminAside({ editorSlot }: { editorSlot: (node: HTMLDivElement | null) 
         </div>
       </div>
     </aside>
+  );
+}
+
+/** How the editor behaves for whoever is using it, kept in this browser. */
+function EditorSettingsButton() {
+  const settings = useEditorSettings();
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button type="button" variant="outline" data-testid="booking-editor-settings">
+          <Settings2 /> Editor settings
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" side="top" className="w-80 space-y-3 p-3" data-testid="booking-editor-settings-panel">
+        <p className="label-quiet">Editor settings</p>
+        <SettingRow label="Fade other blocks" hint="While you type in one, the rest fade back." checked={settings.fadeOthers} onChange={(on) => setEditorSetting("fadeOthers", on)} testId="editor-setting-fade" />
+        <div className={cn("flex items-center justify-between gap-3 pl-3 text-[13px]", !settings.fadeOthers && "opacity-50")}>
+          <span className="text-muted-foreground">Fade strength</span>
+          <div role="radiogroup" aria-label="Fade strength" className="inline-flex rounded-lg border border-border/70 bg-surface p-0.5">
+            {(["light", "strong"] as const).map((level) => (
+              <button
+                key={level}
+                type="button"
+                role="radio"
+                aria-checked={settings.fadeStrength === level}
+                disabled={!settings.fadeOthers}
+                onClick={() => setEditorSetting("fadeStrength", level)}
+                className={cn("rounded-md px-2.5 py-1 text-xs font-medium capitalize transition-colors", settings.fadeStrength === level ? "state-on" : "text-muted-foreground hover:text-foreground")}
+                data-testid={`editor-setting-fade-${level}`}
+              >
+                {level}
+              </button>
+            ))}
+          </div>
+        </div>
+        <SettingRow label="Ask before deleting" hint="A block, or a follow-up, goes only after you confirm." checked={settings.confirmDelete} onChange={(on) => setEditorSetting("confirmDelete", on)} testId="editor-setting-confirm-delete" />
+        <SettingRow label="Show question numbers" hint="The numbers the form and the brief use." checked={settings.showNumbers} onChange={(on) => setEditorSetting("showNumbers", on)} testId="editor-setting-numbers" />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function SettingRow({ label, hint, checked, onChange, testId }: { label: string; hint: string; checked: boolean; onChange: (on: boolean) => void; testId: string }) {
+  return (
+    <label className="flex items-start justify-between gap-3 text-[13px]">
+      <span className="min-w-0">
+        {label}
+        <span className="block text-2xs text-muted-foreground">{hint}</span>
+      </span>
+      <Switch checked={checked} onCheckedChange={onChange} aria-label={label} data-testid={testId} />
+    </label>
   );
 }
 

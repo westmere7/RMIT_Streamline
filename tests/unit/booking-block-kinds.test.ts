@@ -108,7 +108,7 @@ describe("a question answered with formatting", () => {
 
   it("keeps the formatting in the brief", () => {
     const brief = composeBrief(request, withQuestion(true));
-    expect(brief).toContain("## 1. What do you need?\n**Six posters**, A1 portrait\n\n- Brunswick\n- City\n\nSee [the guide](https://brand.example.edu)");
+    expect(brief).toContain("## 5. What do you need?\n**Six posters**, A1 portrait\n\n- Brunswick\n- City\n\nSee [the guide](https://brand.example.edu)");
   });
 
   it("escapes it on a plain question, as before", () => {
@@ -167,6 +167,6 @@ describe("an acknowledgement", () => {
     expect(validateBookingStep("brief", request({ "ack-logo": { kind: "ack", agreed: false } }), template)).toEqual({ "ack-logo": "Tick “The logo files are the approved ones” to go on" });
     const ticked = request({ "ack-logo": { kind: "ack", agreed: true } });
     expect(validateBookingStep("brief", ticked, template)).toEqual({});
-    expect(composeBrief(ticked, template)).toContain("## 1. The logo files are the approved ones\nConfirmed");
+    expect(composeBrief(ticked, template)).toContain("## 5. The logo files are the approved ones\nConfirmed");
   });
 });

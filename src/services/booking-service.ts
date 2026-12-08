@@ -934,7 +934,12 @@ export class BookingService {
     };
     let n = 1;
     while (taken.has(named(n).toLowerCase())) n += 1;
-    return this.repos.bookingSavedBlocks.create({ workspaceId, name: named(n), block: copyBlockWithNewIds(readBookingBlock(source.block)), createdBy: actorId });
+    // A saved block goes by its question, so the copy's question says it is a copy.
+    const block = copyBlockWithNewIds(readBookingBlock(source.block));
+    const suffix = n === 1 ? " (copy)" : ` (copy ${n})`;
+    if (isQuestionBlock(block)) block.label = `${block.label}${suffix}`;
+    else if (block.kind === "text") block.text = `${block.text}${suffix}`;
+    return this.repos.bookingSavedBlocks.create({ workspaceId, name: named(n), block, createdBy: actorId });
   }
 
   async deleteSavedBlock(id: EntityId): Promise<void> {

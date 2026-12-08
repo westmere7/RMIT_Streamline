@@ -3,7 +3,7 @@ import { fixtureBookingFormTemplate } from "./helpers/booking-fixture";
 import { createLocalRepositories } from "@/data/local";
 import { SEED_WORKSPACE_ID } from "@/data/seed/seed-data";
 import type { BookingBlock, BookingFormTemplate, BookingRequest } from "@/domain";
-import { basicsEntryId, basicsLayout, templateQuestionCount } from "@/domain";
+import { basicsEntryId, basicsLayout, bookingQuestionNumbers, overviewQuestionCount, templateQuestionCount } from "@/domain";
 import { richTextToPlain } from "@/lib/rich-text";
 import { createServices } from "@/services";
 import { bookingFormTemplateSchema, composeBrief, normaliseBookingTemplate, validateBookingStep } from "@/services/booking";
@@ -74,8 +74,29 @@ describe("step one's layout", () => {
   });
 });
 
+describe("the form's numbers (v0.206.0)", () => {
+  it("numbers every part that asks for something, in the form's order, and carries on through Details and Assets", () => {
+    const template = withStepOne();
+    const design = template.services.find((s) => s.id === "svc-design")!;
+    const numbers = bookingQuestionNumbers(template, design);
+    expect(["@who", "@service", "b-budget", "@title", "@timing"].map((id) => numbers.get(id))).toEqual(["1", "2", "3", "4", "5"]);
+    // A note asks nothing: no number.
+    expect(numbers.has("b-note")).toBe(false);
+    expect(numbers.get("design-what")).toBe("6");
+    // Assets after Details' last question.
+    const lastDetails = Math.max(...design.blocks.flatMap((b) => (numbers.get(b.id) ? [Number.parseInt(numbers.get(b.id)!, 10)] : [])));
+    expect(numbers.get("@assets-list")).toBe(String(lastDetails + 1));
+    // Needed by with urgency is not counted when neither is asked.
+    const quiet = withStepOne();
+    quiet.basics.fields = quiet.basics.fields.filter((f) => f.key !== "dueDate" && f.key !== "priority");
+    const fewer = bookingQuestionNumbers(quiet, null);
+    expect(fewer.has("@timing")).toBe(false);
+    expect(overviewQuestionCount(quiet)).toBe(4);
+  });
+});
+
 describe("answering step one's own questions", () => {
-  it("asks for them on Overview and appends them to the brief", () => {
+  it("asks for them on Overview and writes them into the brief in the form's order and numbering", () => {
     const template = withStepOne();
     expect(validateBookingStep("basics", request(DESIGN_ANSWERS), template)["b-budget"]).toBe("Budget code is required");
     const answered = request({ ...DESIGN_ANSWERS, "b-budget": { kind: "text", text: "MKT-204" } });
@@ -83,9 +104,11 @@ describe("answering step one's own questions", () => {
     const brief = richTextToPlain(composeBrief(answered, template));
     expect(brief).toContain("Budget code");
     expect(brief).toContain("MKT-204");
-    // Unnumbered, as the form shows it, and appended after the service's own numbered questions.
-    expect(brief).not.toMatch(/\d\. Budget code/);
-    expect(brief.indexOf("MKT-204")).toBeGreaterThan(brief.indexOf("1. "));
+    // In the form's order and numbering: Who is asking 1, the service 2, Budget code 3, the task
+    // name 4, Needed by 5; Details carries on from 6.
+    expect(brief).toContain("3. Budget code");
+    expect(brief).toContain("6. What are you asking for?");
+    expect(brief.indexOf("MKT-204")).toBeLessThan(brief.indexOf("6. What are you asking for?"));
     // A note to whoever fills the form in is not part of the brief.
     expect(brief).not.toContain("Tell us early.");
   });

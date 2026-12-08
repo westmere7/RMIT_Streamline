@@ -320,12 +320,12 @@ function letterSuffix(index: number): string {
  * them is numbered, not only the ones the current answer opens, so the number
  * on a question is the same number whatever anybody answered.
  */
-export function numberedQuestions(blocks: readonly BookingBlock[]): NumberedQuestion[] {
+export function numberedQuestions(blocks: readonly BookingBlock[], start = 0): NumberedQuestion[] {
   const out: NumberedQuestion[] = [];
   const walk = (list: readonly BookingBlock[], prefix: string | null, depth: number) => {
     // One counter per level. Furniture never touches it: a heading counted as a
     // question would put the fourth badge beside the seventh question.
-    let n = 0;
+    let n = prefix === null ? start : 0;
     for (const block of list) {
       let number: string | null = null;
       if (isQuestionBlock(block)) {
@@ -349,6 +349,47 @@ export function questionNumber(blocks: readonly BookingBlock[], blockId: string)
 /** Every question's number, keyed by block id: what a form and a brief look numbers up in. */
 export function questionNumbers(blocks: readonly BookingBlock[]): Map<string, string> {
   return new Map(numberedQuestions(blocks).map((q) => [q.block.id, q.number]));
+}
+
+/**
+ * The form's numbering, one count across its steps. On Overview every part is
+ * a question: Who is asking, then everything under it in the form's order (the
+ * task name, Needed by with urgency when either is asked, the service with its
+ * work types as one question, and Overview's own questions). Details carries on
+ * after. Keyed by block id, and by "@who" and the fixed parts' ids. The form
+ * shows these numbers and the brief uses them.
+ */
+export function bookingQuestionNumbers(template: { basics: BookingBasicsStep; assets?: BookingAssetsStep } | null | undefined, service: { blocks: BookingBlock[] } | null | undefined): Map<string, string> {
+  const out = new Map<string, string>();
+  let n = 0;
+  const basics = template?.basics;
+  if (basics) {
+    const asks = (keys: readonly BookingStandardKey[]) => basics.fields.some((f) => keys.includes(f.key));
+    if (asks(BOOKING_REQUESTER_KEYS)) out.set("@who", String(++n));
+    for (const entry of basicsLayout(basics)) {
+      if (entry.kind === "block") {
+        for (const q of numberedQuestions([entry.block], n)) out.set(q.block.id, q.number);
+        if (isQuestionBlock(entry.block)) n += 1;
+      } else if (entry.slot === "@service") out.set("@service", String(++n));
+      else if (asks(BASICS_SLOT_KEYS[entry.slot])) out.set(entry.slot, String(++n));
+    }
+  }
+  const details = numberedQuestions(service?.blocks ?? [], n);
+  for (const q of details) out.set(q.block.id, q.number);
+  n += details.filter((q) => q.depth === 0).length;
+  // The Assets step, after the service's questions: the list, its types, the link.
+  const assets = template?.assets;
+  if (assets?.enabled) {
+    out.set("@assets-list", String(++n));
+    if (assets.askAssetTypes) out.set("@asset-types", String(++n));
+    if (assets.askLink) out.set("@assets-link", String(++n));
+  }
+  return out;
+}
+
+/** The last number Overview uses: where Details starts counting from. */
+export function overviewQuestionCount(template: { basics: BookingBasicsStep; assets?: BookingAssetsStep } | null | undefined): number {
+  return Math.max(0, ...[...bookingQuestionNumbers(template ? { basics: template.basics } : null, null).values()].map((v) => Number.parseInt(v, 10)).filter(Number.isFinite));
 }
 
 // ---- what a stakeholder answers ---------------------------------------------
@@ -924,6 +965,26 @@ export function copyServiceWithNewIds(service: BookingServiceType): BookingServi
   return copy;
 }
 
+/**
+ * A text block as rich text, whatever level it was saved at. Text blocks are
+ * one rich text box now (headings, lists, links in the text itself); one saved
+ * as a heading or subheading reads as that heading line, so nothing changes
+ * for forms built before.
+ */
+export function textBlockBody(block: Pick<BookingTextBlock, "level" | "text">): string {
+  const text = block.text.trim();
+  if (!text || block.level === "body") return text;
+  return `${block.level === "heading" ? "#" : "##"} ${text.replace(/\s*\n+\s*/g, " ")}`;
+}
+
+/** The heading lines of a text block, "# …" or "## …": what of it goes into the brief. */
+export function textBlockHeadings(block: Pick<BookingTextBlock, "level" | "text">): string[] {
+  return textBlockBody(block)
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => /^#{1,2}\s+\S/.test(line));
+}
+
 /** A fresh block of `kind`, with sensible blanks, ready for the editor. */
 export function newBookingBlock(kind: BookingBlockKind): BookingBlock {
   // Required unless someone says otherwise: an optional question is the one
@@ -947,7 +1008,7 @@ export function newBookingBlock(kind: BookingBlockKind): BookingBlock {
     case "separator":
       return { id: base.id, kind };
     case "text":
-      return { id: base.id, kind, level: "subheading", text: "A note for whoever is filling this in" };
+      return { id: base.id, kind, level: "body", text: "A note for whoever is filling this in" };
   }
 }
 

@@ -21,6 +21,8 @@ import type {
 import {
   BASICS_SLOTS,
   BOOKING_BLOCK_KINDS,
+  bookingQuestionNumbers,
+  textBlockHeadings,
   basicsEntryId,
   basicsLayout,
   dateAnswerProblem,
@@ -41,7 +43,6 @@ import {
   isQuestionBlock,
   isRequesterKey,
   openFollowUps,
-  questionNumbers,
   serviceById,
   visibleBlocks,
 } from "@/domain";
@@ -76,11 +77,26 @@ function isRealDay(value: string): boolean {
 
 /** Trims, lowercases and rejects anything that is not an email or a URL, respectively. */
 const email = z.email("Enter a valid email address").trim().toLowerCase().max(200);
+/**
+ * A web address someone could open: http or https, and a host that is a real
+ * name (a dot and a proper ending, e.g. example.com), localhost or an IP
+ * address. "https://hello" or "my brief" is not a link.
+ */
+export function isWebLink(value: string): boolean {
+  if (!/^https?:\/\/\S+$/i.test(value)) return false;
+  try {
+    const { hostname } = new URL(value);
+    return hostname === "localhost" || /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname) || /^([a-z0-9-]+\.)+([a-z]{2,}|xn--[a-z0-9-]+)$/i.test(hostname);
+  } catch {
+    return false;
+  }
+}
+
 const url = z
   .string()
   .trim()
   .max(2000)
-  .refine((v) => v === "" || /^https?:\/\/\S+$/i.test(v), "Links need to start with http:// or https://");
+  .refine((v) => v === "" || isWebLink(v), "That isn't a valid link. Use a full address, like https://example.com/page");
 
 /**
  * A link typed as an answer. "example.com/brief" is taken as https; a link of
@@ -91,7 +107,7 @@ const answerUrl = z
   .trim()
   .max(2000)
   .transform((v) => (v === "" || /^[a-z][a-z0-9+.-]*:/i.test(v) ? v : `https://${v}`))
-  .refine((v) => v === "" || /^https?:\/\/\S+$/i.test(v), "Links need to start with http:// or https://");
+  .refine((v) => v === "" || isWebLink(v), "That isn't a valid link. Use a full address, like example.com/page");
 
 /** "YYYY-MM-DD" or "YYYY-MM-DDTHH:mm", or nothing. */
 const answerDate = z
@@ -594,7 +610,7 @@ function blockErrors(blocks: readonly BookingBlock[], answers: Record<string, Bo
     const answer = usableAnswer(block, answers[block.id]);
     if (block.required && isAnswerEmpty(answer)) errors[block.id] = block.kind === "ack" ? `Tick “${plainLabel(block.label)}” to go on` : `${plainLabel(block.label)} is required`;
     // Caught here, under the question, not at the end, where the server's check would send the reader looking for it.
-    else if (answer?.kind === "link" && answer.url.trim() && !answerUrl.safeParse(answer.url).success) errors[block.id] = "That doesn't look like a link";
+    else if (answer?.kind === "link" && answer.url.trim() && !answerUrl.safeParse(answer.url).success) errors[block.id] = "That isn't a valid link. Use a full address, like example.com/page";
     // A range with one end, a time left out, an end before the start.
     else if (block.kind === "date" && answer?.kind === "date") {
       const problem = dateAnswerProblem(block, answer);
@@ -691,8 +707,11 @@ export function composeBrief(request: BookingRequest, template: BookingFormTempl
       }
       if (block.kind === "text") {
         // A note to whoever was filling the form in is not part of the answer.
-        if (block.level === "body") continue;
-        lines.push("", `${pad(depth)}${block.level === "heading" ? "#" : "##"} ${plain(block.text.trim())}`);
+        // Its headings head that part of the brief; the rest was for whoever filled the form in.
+        for (const heading of textBlockHeadings(block)) {
+          const [, marks, words] = /^(#{1,2})\s+(.*)$/.exec(heading)!;
+          lines.push("", `${pad(depth)}${marks} ${plain(plainLabel(words!))}`);
+        }
         continue;
       }
       const answer = isQuestionBlock(block) ? usableAnswer(block, request.answers[block.id]) : undefined;
@@ -711,9 +730,10 @@ export function composeBrief(request: BookingRequest, template: BookingFormTempl
       walk(openFollowUps(block, answer), Math.min(MAX_INDENT, depth + 1), numbers);
     }
   };
-  // The service's questions, then Overview's own appended after them, unnumbered as the form shows them.
-  walk(service?.blocks ?? [], 0, questionNumbers(service?.blocks ?? []));
-  walk(template.basics.blocks ?? [], 0, new Map());
+  // In the form's order and with its numbers: Overview's own questions, then the service's.
+  const numbers = bookingQuestionNumbers(template, service);
+  walk(template.basics.blocks ?? [], 0, numbers);
+  walk(service?.blocks ?? [], 0, numbers);
   return lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 

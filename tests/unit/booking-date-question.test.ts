@@ -74,7 +74,7 @@ describe("a date question", () => {
     expect(formatBookingAnswer({ kind: "date", start: "2026-12-12T09:00", end: "2026-12-14T17:30" })).toBe("12 Dec 2026, 9:00 am – 14 Dec 2026, 5:30 pm");
     const template = formWith(question({ range: true }));
     const brief = composeBrief(request({ kind: "date", start: "2026-12-12", end: "2026-12-14" }), template);
-    expect(brief).toContain("## 1. When is the shoot?\n12 Dec 2026 – 14 Dec 2026");
+    expect(brief).toContain("## 5. When is the shoot?\n12 Dec 2026 – 14 Dec 2026");
   });
 
   it("counts as unanswered only with neither end, and the server takes nothing but dates", () => {

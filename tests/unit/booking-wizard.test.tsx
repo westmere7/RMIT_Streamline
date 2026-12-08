@@ -166,9 +166,10 @@ describe("the booking wizard", { timeout: 15_000 }, () => {
     await user.click(screen.getByTestId("booking-next"));
     await screen.findByTestId("booking-step-brief");
     // Design: two long questions, a single choice, a separator, then a link —
-    // so the link is the fourth question, not the fifth block.
+    // so the link is the fourth question of Details, not the fifth block. The
+    // count carries on from Overview's four parts (v0.206.0): it wears 8.
     const link = screen.getByTestId("booking-answer-design-assets").closest("div.grid")!.parentElement!;
-    expect(within(link).getByText("4")).toBeInTheDocument();
+    expect(within(link).getByText("8")).toBeInTheDocument();
   });
 
   it("puts help text under the question, and asks a dropdown single choice as a select", async () => {
@@ -336,7 +337,7 @@ describe("the booking wizard", { timeout: 15_000 }, () => {
     // Composed as rich text, so it arrives formatted wherever it is read.
     expect(sent.brief).toContain("# Design");
     expect(sent.brief).toContain("**Work types:** Digital / Social, Print");
-    expect(sent.brief).toContain("## 1. What are you asking for?");
+    expect(sent.brief).toContain("## 5. What are you asking for?");
     expect(sent.brief).toContain("Six A1 posters for Brunswick.");
   });
 

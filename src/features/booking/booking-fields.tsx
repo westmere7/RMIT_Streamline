@@ -17,7 +17,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import type { AssetComposerRow } from "@/features/assets/asset-composer";
 import type { BookingAnswer, BookingFieldWidth, BookingForm as BookingFormData, BookingQuestionBlock, BookingRequest, BookingStandardField, BookingTextBlock, ColorToken, TagOption } from "@/domain";
-import { MAX_OWN_CHOICES, MAX_OWN_CHOICE_LENGTH, allowsOwnChoices, emptyAnswerFor, isRichTextQuestion, priorityStrength, usableAnswer } from "@/domain";
+import { MAX_OWN_CHOICES, MAX_OWN_CHOICE_LENGTH, allowsOwnChoices, emptyAnswerFor, isRichTextQuestion, priorityStrength, textBlockBody, usableAnswer } from "@/domain";
+import { RichText } from "@/components/shared/rich-text";
 import { todayISO } from "@/lib/dates/dates";
 import { colorClasses } from "@/lib/colors";
 import { cn } from "@/lib/utils";
@@ -127,7 +128,7 @@ export function Field({ id, label, required, description, error, number, hideLab
 /** Which question of the brief this is: quiet, round, and never in the way of the words. */
 export function NumberBadge({ n }: { n: number | string }) {
   return (
-    <span aria-hidden className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-surface px-1.5 text-2xs font-semibold text-muted-foreground ring-1 ring-border/60 tabular">
+    <span aria-hidden className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-accent-soft px-1.5 text-2xs font-semibold text-accent-soft-foreground ring-1 ring-accent-soft-foreground/20 tabular">
       {n}
     </span>
   );
@@ -149,6 +150,8 @@ export interface StandardFieldProps {
   error?: string;
   /** The editor's preview: disabled, with ids kept apart from the live form's and no test ids. */
   preview?: boolean;
+  /** The form's number for the part this question opens, beside its label. */
+  number?: string | null;
   /**
    * Filled in by the app and not to be typed over.
    *
@@ -164,10 +167,10 @@ export interface StandardFieldProps {
 }
 
 /** One of the fixed questions, worded by the template, with the control it calls for. */
-export function StandardField({ field, form, draft, onChange, error, preview, readOnly, hideLabel, tall, emailCheck }: StandardFieldProps) {
+export function StandardField({ field, form, draft, onChange, error, preview, readOnly, hideLabel, tall, emailCheck, number }: StandardFieldProps) {
   const id = (base: string) => (preview ? `preview-${base}` : base);
   const tid = (base: string) => (preview ? undefined : base);
-  const shell = { label: field.label, required: field.required, description: field.description, error, hideLabel };
+  const shell = { label: field.label, required: field.required, description: field.description, error, hideLabel, number: number ?? undefined };
   // The three about the requester share one row, so they share one height.
   const locked = readOnly ? { readOnly: true as const, className: "h-11 text-muted-foreground" } : { className: "h-11" };
   switch (field.key) {
@@ -593,14 +596,13 @@ export function BlockField({ block, number, value, onChange, error, preview, hid
 
 /** A heading or a note the team wrote into the middle of a brief. */
 export function TextBlockView({ block }: { block: BookingTextBlock }) {
-  const text = block.text.trim();
+  const text = textBlockBody(block);
   if (!text) return null;
-  if (block.level === "heading") return <h3 className="text-[15px] font-semibold tracking-tight">{text}</h3>;
-  if (block.level === "subheading") return <h4 className="text-[13px] font-semibold tracking-tight">{text}</h4>;
+  // As rich as it was written: headings, paragraphs, lists, links.
   return (
-    <p className="text-[13px] text-muted-foreground">
-      <InlineRichText text={text} />
-    </p>
+    <div className="text-[13px]">
+      <RichText body={text} />
+    </div>
   );
 }
 

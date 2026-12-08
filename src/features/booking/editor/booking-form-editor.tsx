@@ -29,6 +29,7 @@ import { format, parseISO } from "date-fns";
 import {
   BASICS_SLOT_KEYS,
   BOOKING_STANDARD_KEY_LABELS,
+  bookingQuestionNumbers,
   basicsEntryId,
   basicsLayout,
   copyServiceWithNewIds,
@@ -44,7 +45,7 @@ import {
 import { colorClasses } from "@/lib/colors";
 import { cn } from "@/lib/utils";
 import { bookingFormTemplateSchema, normaliseBookingTemplate } from "@/services/booking";
-import { AssetList, AssetTypePicker, Chip, ChipGroup, SPAN, ServiceCardShell, StandardField, slug } from "../booking-fields";
+import { AssetList, AssetTypePicker, Chip, ChipGroup, NumberBadge, SPAN, ServiceCardShell, StandardField, slug } from "../booking-fields";
 import { PastBookingsList, samplePastBookings } from "../wizard/booking-wizard";
 import { RmitPixel } from "@/features/auth/components/auth-shell";
 import { emptyBookingRequest } from "@/services/booking";
@@ -55,6 +56,7 @@ import { RoutingDialog } from "./routing-dialog";
 import { PastFormsButton, PublishDialog, PublishedFormCard, ScheduledFormCard, type PublishedFormInfo } from "./published-form";
 import { DragHandle, EDITOR_HOVER_OUTLINE, EditorSection, Handle, TextBox } from "./editor-controls";
 import { TemplatesPanel } from "./templates-menu";
+import { useEditorSettings } from "./editor-settings";
 import { SavedFormsDialog, type SavedFormsActions } from "./saved-forms-dialog";
 import Link from "next/link";
 import { useWorkspace } from "@/features/workspace/workspace-context";
@@ -192,6 +194,7 @@ export function BookingFormEditor({
   panelContainer,
 }: BookingFormEditorProps) {
   const ws = useWorkspace();
+  const editorSettings = useEditorSettings();
   const [draft, setDraft] = React.useState<BookingFormTemplate>(() => clone(initial));
   /**
    * What was last written down, as far as this editor is concerned.
@@ -362,6 +365,12 @@ export function BookingFormEditor({
     const fresh = newServiceType("New service");
     update((t) => t.services.push(fresh));
     setSelectedService(fresh.id);
+  };
+  // From Details: a service is set up on Overview, so go there with it picked and its settings in view.
+  const addServiceOnOverview = () => {
+    addService();
+    openStep("basics");
+    window.setTimeout(() => document.querySelector('[data-testid^="editor-service-panel-"]')?.scrollIntoView({ block: "center", behavior: "smooth" }), 80);
   };
   const duplicateService = (id: string) =>
     update((t) => {
@@ -624,7 +633,7 @@ export function BookingFormEditor({
   );
 
   return (
-    <div ref={rootRef} className="space-y-5" data-testid="booking-editor">
+    <div ref={rootRef} className="space-y-6" data-testid="booking-editor" data-focus-fade={editorSettings.fadeOthers ? "on" : undefined} data-fade-strength={editorSettings.fadeStrength}>
       {panelContainer ? createPortal(panel, panelContainer) : panel}
       {savedFormActions && (
         <SavedFormsDialog
@@ -645,7 +654,7 @@ export function BookingFormEditor({
           of the same thing. */}
       <div className="sticky top-0 z-10 flex pt-1 pb-1 before:absolute before:-inset-x-10 before:-top-8 before:bottom-0 before:-z-10 before:bg-card">
         <div role="tablist" aria-label="The steps of the form" className="grid w-full grid-cols-2 gap-1 rounded-xl border border-border/70 bg-surface p-1 sm:grid-cols-4">
-          {STEP_TABS.map(({ key, label }, index) => {
+          {STEP_TABS.map(({ key, label }) => {
             const active = tab === key;
             return (
               <button
@@ -661,7 +670,6 @@ export function BookingFormEditor({
                 )}
                 data-testid={`editor-tab-${key}`}
               >
-                <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-full text-xs tabular", active ? "bg-background/30" : "bg-muted text-muted-foreground")}>{index + 1}</span>
                 <span className="truncate">{label}</span>
               </button>
             );
@@ -702,21 +710,21 @@ export function BookingFormEditor({
               services={draft.services}
               selected={service}
               onSelect={setSelectedService}
-              onAdd={addService}
+              onAdd={addServiceOnOverview}
               onRemove={(id) => setRemovingService(id)}
               menu={serviceMenu}
             />
           )}
 
           {service ? (
-            <BriefBuilder service={service} onPatch={(patch) => patchService(service.id, patch)} savedBlocks={savedBlocks} onSaveBlock={onSaveBlock} onDeleteSavedBlock={onDeleteSavedBlock} onUpdateSavedBlock={onUpdateSavedBlock} onDuplicateSavedBlock={onDuplicateSavedBlock} />
+            <BriefBuilder service={service} numbers={bookingQuestionNumbers(draft, service)} onPatch={(patch) => patchService(service.id, patch)} savedBlocks={savedBlocks} onSaveBlock={onSaveBlock} onDeleteSavedBlock={onDeleteSavedBlock} onUpdateSavedBlock={onUpdateSavedBlock} onDuplicateSavedBlock={onDuplicateSavedBlock} />
           ) : (
             <p className="text-[13px] text-muted-foreground">Add a service first.</p>
           )}
         </div>
       )}
 
-      {tab === "assets" && <AssetsPane form={form} draft={draft} update={update} />}
+      {tab === "assets" && <AssetsPane form={form} draft={draft} update={update} numbers={bookingQuestionNumbers(draft, service)} />}
       {tab === "review" && <ReviewPane draft={draft} update={update} ticketPrefix={form.ticketPrefix} />}
 
       <ConfirmDialog
@@ -832,6 +840,7 @@ function BasicsPane({
   onDeleteStashed: (saved: BookingSavedService) => Promise<void>;
   savedBlockActions: SavedBlockActions;
 }) {
+  const { showNumbers } = useEditorSettings();
   const previewRequest = React.useMemo(() => emptyBookingRequest(), []);
   // The three about the requester are one block; everything else on this step
   // is a question in its own right.
@@ -1012,7 +1021,15 @@ function BasicsPane({
       {/* Who is asking: one block, three boxes, nothing to explain and nothing
           to turn off. Only its wording is anybody's to change. */}
       {requester.length > 0 && (
-        <EditorSection hoverOutline title="Who is asking" aside={<span className="text-2xs text-muted-foreground">Always asked, always required</span>} testId="editor-requester-block">
+        <EditorSection
+          hoverOutline
+          title={
+            <>
+              {showNumbers && bookingQuestionNumbers(draft, null).get("@who") && <NumberBadge n={bookingQuestionNumbers(draft, null).get("@who")!} />}
+              Who is asking
+            </>
+          }
+          aside={<span className="text-2xs text-muted-foreground">Always asked, always required</span>} testId="editor-requester-block">
           <div className="grid gap-3 sm:grid-cols-3">
             {requester.map((field) => (
               <div key={field.id} className="min-w-0 grid gap-1.5">
@@ -1041,7 +1058,8 @@ function BasicsPane({
             t.basics.order = order;
           })
         }
-        numbered={false}
+        numbered
+        numbers={bookingQuestionNumbers(draft, null)}
         testIdPrefix="basics"
         {...savedBlockActions}
       />
@@ -1568,7 +1586,10 @@ function WorkTypeToggles({ selected, onChange, testIdPrefix }: { selected: reado
 
 // ---- steps three and four ---------------------------------------------------
 
-function AssetsPane({ form, draft, update }: { form: BookingFormData; draft: BookingFormTemplate; update: (fn: (t: BookingFormTemplate) => void) => void }) {
+/** Numbered on from the picked service's questions, as the form counts them. */
+function AssetsPane({ form, draft, update, numbers }: { form: BookingFormData; draft: BookingFormTemplate; update: (fn: (t: BookingFormTemplate) => void) => void; numbers: Map<string, string> }) {
+  const { showNumbers } = useEditorSettings();
+  const badge = (id: string) => (showNumbers && numbers.get(id) ? <NumberBadge n={numbers.get(id)!} /> : null);
   const step = draft.assets;
   return (
     <div className="space-y-4">
@@ -1581,7 +1602,12 @@ function AssetsPane({ form, draft, update }: { form: BookingFormData; draft: Boo
       <div className={cn("space-y-4", !step.enabled && "pointer-events-none opacity-50")}>
         <EditorSection
           hoverOutline
-          title="Heading of this step"
+          title={
+            <>
+              {badge("@assets-list")}
+              The deliverables
+            </>
+          }
           aside={
             <span className="inline-flex items-center gap-1.5 text-2xs text-muted-foreground">
               <SkipForward className="size-3.5" aria-hidden /> Always skippable
@@ -1603,7 +1629,12 @@ function AssetsPane({ form, draft, update }: { form: BookingFormData; draft: Boo
 
         <EditorSection
           hoverOutline
-          title="Asset types"
+          title={
+            <>
+              {badge("@asset-types")}
+              Asset types
+            </>
+          }
           aside={
             <label className="flex items-center gap-1.5 text-2xs text-muted-foreground">
               <Switch size="sm" checked={step.askAssetTypes} aria-label="Ask for asset types" onCheckedChange={(on) => update((t) => (t.assets.askAssetTypes = on))} data-testid="editor-assets-types-toggle" />
@@ -1623,7 +1654,7 @@ function AssetsPane({ form, draft, update }: { form: BookingFormData; draft: Boo
           hoverOutline
           title={
             <>
-              <Link2 className="size-3" aria-hidden /> A link instead
+              {badge("@assets-link") ?? <Link2 className="size-3" aria-hidden />} A link instead
             </>
           }
           aside={

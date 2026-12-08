@@ -1,6 +1,6 @@
 import type { jsPDF as JsPdf } from "jspdf";
 import type { BookingBlock, BookingForm, BookingFormTemplate, BookingServiceType } from "@/domain";
-import { BASICS_SLOT_KEYS, basicsLayout, bookingHeaderOf, BOOKING_STANDARD_KEY_LABELS, isRequesterKey } from "@/domain";
+import { BASICS_SLOT_KEYS, basicsLayout, bookingHeaderOf, bookingQuestionNumbers, BOOKING_STANDARD_KEY_LABELS, isQuestionBlock, isRequesterKey, overviewQuestionCount, textBlockBody } from "@/domain";
 import { loadPng } from "@/features/dashboard/export-pdf";
 import { plainLabel } from "@/lib/rich-text";
 import { fetchFont, INK, MARGIN, MUTED, NAVY, PAGE_H, PAGE_W, PdfWriter, RED, registerFont, RULE, slugOf, type PdfImage, type Run } from "./pdf-writer";
@@ -95,7 +95,7 @@ class BookingFormPdf extends PdfWriter {
     this.step(1, plain(basics.title) || "About you and your request", plain(basics.hint));
     // Who is asking first, then the rest in the form's own order, its own questions among them.
     const fieldsOf = (keys: readonly string[]) => basics.fields.filter((f) => keys.includes(f.key));
-    const askField = (field: (typeof basics.fields)[number]) => {
+    const askField = (field: (typeof basics.fields)[number], number: string | null = null) => {
       const label = plain(field.label) || BOOKING_STANDARD_KEY_LABELS[field.key];
       const answer =
         field.key === "department"
@@ -111,21 +111,24 @@ class BookingFormPdf extends PdfWriter {
               : field.key === "requesterEmail"
                 ? "An email address"
                 : "A short answer";
-      this.question(null, label, field.required, plain(field.description), answer, 0);
+      this.question(number ? `${number}.` : null, label, field.required, plain(field.description), answer, 0);
     };
-    basics.fields.filter((f) => isRequesterKey(f.key)).forEach(askField);
+    // The form's numbers: one to each part, on its first question; Details carries on after Overview.
+    const numbers = bookingQuestionNumbers(template, null);
+    const numberOf = (id: string) => numbers.get(id) ?? null;
+    basics.fields.filter((f) => isRequesterKey(f.key)).forEach((f, i) => askField(f, i === 0 ? numberOf("@who") : null));
     for (const entry of basicsLayout(basics)) {
-      if (entry.kind === "block") this.block(entry.block, 0, 0, false);
-      else if (entry.slot !== "@service") fieldsOf(BASICS_SLOT_KEYS[entry.slot]).forEach(askField);
+      if (entry.kind === "block") this.block(entry.block, Number(numberOf(entry.block.id) ?? 1) - 1, 0, isQuestionBlock(entry.block));
+      else if (entry.slot !== "@service") fieldsOf(BASICS_SLOT_KEYS[entry.slot]).forEach((f, i) => askField(f, i === 0 ? numberOf(entry.slot) : null));
       else {
-        this.question(null, plain(basics.serviceLabel) || "What kind of work is this?", true, plain(basics.serviceHint), "Choose one of the services below", 0);
+        this.question(numberOf("@service") ? `${numberOf("@service")}.` : null, plain(basics.serviceLabel) || "What kind of work is this?", true, plain(basics.serviceHint), "Choose one of the services below", 0);
         for (const service of template.services) this.listItem("circle", [{ text: service.name, bold: true }, ...(plain(service.description) ? [{ text: ` — ${plain(service.description)}` }] : [])], 6);
       }
     }
 
     // ---- 2. The brief, service by service -----------------------------------------
     this.step(2, "The brief, by service", "The questions depend on the service chosen in step 1.");
-    template.services.forEach((service, i) => this.service(service, i, form));
+    template.services.forEach((service, i) => this.service(service, i, form, overviewQuestionCount(template)));
 
     // ---- 3. Assets ---------------------------------------------------------------
     let number = 3;
@@ -172,7 +175,7 @@ class BookingFormPdf extends PdfWriter {
     this.y += 1.5;
   }
 
-  private service(service: BookingServiceType, index: number, form: BookingFormPdfInput["form"]) {
+  private service(service: BookingServiceType, index: number, form: BookingFormPdfInput["form"], numberFrom = 0) {
     this.y += 5;
     this.ensure(22);
     // A coloured bar down the service's title, in RMIT red.
@@ -196,7 +199,7 @@ class BookingFormPdf extends PdfWriter {
       if (plain(service.briefHint)) this.paragraph([{ text: plain(service.briefHint) }], { x: MARGIN + 4, size: 9.5, colour: MUTED });
       this.y += 1;
     }
-    let n = 0;
+    let n = numberFrom;
     for (const block of service.blocks) n = this.block(block, n, 4);
     if (!service.blocks.length && !service.subServices.length) this.paragraph([{ text: "No further questions." }], { x: MARGIN + 4, size: 9.5, colour: MUTED });
   }
@@ -212,11 +215,16 @@ class BookingFormPdf extends PdfWriter {
         this.y += 3;
         return n;
       case "text": {
-        const text = plain(block.text);
-        if (!text) return n;
-        const size = block.level === "heading" ? 11.5 : block.level === "subheading" ? 10.5 : 9.5;
-        this.y += block.level === "body" ? 0.5 : 2;
-        this.paragraph([{ text, bold: block.level !== "body" }], { x: MARGIN + indent, size, colour: block.level === "body" ? MUTED : NAVY });
+        // Line by line: a heading bold, the rest as the note it is.
+        const lines = textBlockBody(block).split("\n").map((line) => line.trim()).filter(Boolean);
+        if (!lines.length) return n;
+        for (const line of lines) {
+          const heading = /^(#{1,2})\s+(.*)$/.exec(line);
+          const text = plain(heading ? heading[2] : line.replace(/^[-*]\s+|^\d+\.\s+/, "• "));
+          if (!text) continue;
+          this.y += heading ? 2 : 0.5;
+          this.paragraph([{ text, bold: !!heading }], { x: MARGIN + indent, size: heading ? (heading[1]!.length === 1 ? 11.5 : 10.5) : 9.5, colour: heading ? NAVY : MUTED });
+        }
         this.y += 1;
         return n;
       }

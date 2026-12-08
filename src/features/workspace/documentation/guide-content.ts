@@ -635,7 +635,12 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
       ], bullets: [
         "A Date asks for one date or a date range. Include a time adds a time of day to each. A range won't take an end before its start.",
         "Right-click a service, on Overview or in the Details step's list, for Rename, Duplicate, Stash and Delete; or the settings icon beside a card's grip. Delete asks first.",
-        "Overview takes questions and notes of its own, as Details does, saved blocks included. Their answers go at the end of the brief.",
+        "Overview takes questions and notes of its own, as Details does, saved blocks included. The brief keeps the form's order: Overview's answers first, then Details'.",
+        "Every part that asks for something is numbered, one count across Overview, Details and Assets; the brief uses the same numbers. Headings and notes have none.",
+        "A link answer must be a full web address, like example.com/page.",
+        "Editor settings, beside Open form, kept in this browser: Fade other blocks (Light or Strong), Ask before deleting, Show question numbers.",
+        "Saved blocks go by their question. Save as a block saves at once.",
+        "A text block is rich text: headings, lists, colours, links. Its headings head that part of the brief.",
         "Under Who is asking, drag anything into the order you want: the task name, Needed by with urgency, the service question, and your own blocks. The first three move but can't be duplicated or removed.",
         "To move something from the keyboard, focus its grip and press the up or down arrow.",
         "Right-click almost anything in the editor for what it can do: a block, a fixed part, a choice, a routing rule, a saved block, a stashed service. A text box you're typing in keeps the browser's menu.",

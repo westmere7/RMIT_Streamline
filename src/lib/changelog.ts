@@ -18,6 +18,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.206.0",
+    date: "2026-12-08",
+    title: "Every question numbered, in the brief's order too",
+    changes: [
+      "Every part of the form that asks for something has a number, one count across the steps: Who is asking, the task name, Needed by with urgency, the service with its work types as one question, Overview's own questions, then Details, then Assets. Headings, notes and separators have none.",
+      "The brief follows the form: Overview's own answers first, then Details', each with the form's number. Briefs booked from now on start their Details questions after Overview's (for example at 5).",
+      "Number badges are tinted so they stand out.",
+      "A link answer must be a real web address (a name with a proper ending, like example.com/page). A word on its own is refused, under the question.",
+      "Editor settings, where Copy link was, kept in this browser: Fade other blocks (on; Light or Strong), so that while you type in one block the rest fade back; Ask before deleting (on), for blocks and follow-ups; Show question numbers (on).",
+      "Saved blocks go by their question: Save as a block saves at once, editing one has no name to type, and the list is one compact line a block. A duplicate's question says (copy).",
+      "A text block is one rich text box (headings, lists, colours, links), with no level to pick. Headings written in it head that part of the brief; the rest stays a note for whoever fills the form in. Older heading blocks read as before.",
+      "Each kind of block says what it is for in an instant tip, in the add row and in the plus between blocks.",
+      "More room between blocks in the editor, and its step tabs drop their numbers.",
+      "Add a service, from the Details step's service list, takes you to Overview with the new service picked and its settings open.",
+    ],
+  },
+  {
     version: "0.205.0",
     date: "2026-12-08",
     title: "Right-click menus across the form editor",

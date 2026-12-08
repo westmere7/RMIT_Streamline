@@ -145,7 +145,7 @@ export function EditorSection({
   hoverOutline?: boolean;
 }) {
   return (
-    <section ref={innerRef} style={style} className={cn("rounded-xl border border-border/70 bg-card", hoverOutline && EDITOR_HOVER_OUTLINE, className)} data-testid={testId}>
+    <section ref={innerRef} style={style} className={cn("rounded-xl border border-border/70 bg-card", hoverOutline && EDITOR_HOVER_OUTLINE, className)} data-testid={testId} data-fade-unit={hoverOutline ? "" : undefined}>
       {(title || aside) && (
         <header className={cn("flex min-h-9 items-center gap-2 rounded-t-xl border-b border-border/60 bg-surface/40 px-2.5 py-1", headerClassName)}>
           <div className="flex min-w-0 flex-1 items-center gap-1.5 label-quiet">{title}</div>

@@ -184,7 +184,8 @@ test.describe("task booking", () => {
     const panel = page.getByTestId("item-panel");
     // The brief is the description, composed from the service and the answers.
     await expect(panel).toContainText(/Design (Work types|Booked by)/);
-    await expect(panel).toContainText("1. What are you asking for?");
+    // Numbered on from Overview's four parts (v0.206.0).
+    await expect(panel).toContainText("5. What are you asking for?");
     await panel.getByTestId("tab-assets").click();
     await expect(panel.getByTestId("asset-line")).toHaveCount(2, { timeout: 20_000 });
     await expect(panel.locator('[data-testid="asset-line"][data-asset-name="A1 poster"]')).toBeVisible();
@@ -432,43 +433,44 @@ test.describe("task booking", () => {
     await expect(page.getByTestId("item-panel")).toContainText("14 Dec 2026, 9:00 am – 15 Dec 2026, 5:30 pm");
   });
 
-  test("saved blocks are duplicated, and edited in a pop-up with Save and Discard (v0.202)", async ({ page }) => {
+  test("saved blocks go by their question: saved at once, duplicated, and edited in a pop-up with Save and Discard (v0.206.0)", async ({ page }) => {
     await signInAs(page, "Danh");
     await openBookPage(page);
     await page.getByTestId("editor-tab-brief").click();
+    // Saved at once, under the question itself: nothing to name.
+    const question = (await page.getByTestId("brief-blocks").getByLabel("Question", { exact: true }).first().innerText()).trim();
     await page.locator('[data-testid^="editor-block-save-"]').first().click();
-    await page.getByTestId("save-block-name").fill("Audience");
-    await page.getByTestId("save-block-submit").click();
-    await expect(page.getByTestId("save-block-dialog")).toHaveCount(0);
+    await expect(page.getByText(`Saved “${question}”`)).toBeVisible();
 
     const menu = page.getByTestId("brief-saved-blocks-menu");
     await page.getByTestId("brief-saved-blocks").click();
-    await menu.getByRole("button", { name: "Duplicate saved block Audience" }).click();
-    await expect(menu.getByRole("button", { name: "Edit saved block Audience (copy)" })).toBeVisible();
+    // One line a row: the question, and nothing under it.
+    await expect(menu.getByTestId(/^saved-block-insert-/).first()).toHaveText(question);
+    await menu.getByRole("button", { name: `Duplicate saved block ${question}` }).click();
+    await expect(menu.getByRole("button", { name: `Edit saved block ${question} (copy)` })).toBeVisible();
 
-    // Edited in a pop-up that holds open over unsaved changes; Discard drops them and the menu comes back.
-    await menu.getByRole("button", { name: "Edit saved block Audience (copy)" }).click();
+    // Edited in a pop-up with no name field, that holds open over unsaved changes; Discard drops them and the menu comes back.
+    await menu.getByRole("button", { name: `Edit saved block ${question} (copy)` }).click();
     const dialog = page.getByTestId("saved-block-edit-dialog");
     await expect(dialog).toBeVisible();
     await expect(menu).toHaveCount(0);
-    const name = dialog.getByRole("textbox", { name: "Name" });
-    await expect(name).toHaveValue("Audience (copy)");
-    await name.fill("Timing");
+    await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveCount(0);
+    const label = dialog.getByRole("textbox", { name: "Question" });
+    await label.fill("When does it go out?");
     await page.keyboard.press("Escape");
     await expect(page.getByText("Save or discard the changes first")).toBeVisible();
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "Discard" }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(menu.getByRole("button", { name: "Edit saved block Audience (copy)" })).toBeVisible();
+    await expect(menu.getByRole("button", { name: `Edit saved block ${question} (copy)` })).toBeVisible();
 
-    // Saved, under its new name and question.
-    await menu.getByRole("button", { name: "Edit saved block Audience (copy)" }).click();
-    await name.fill("Timing");
-    await dialog.getByRole("textbox", { name: "Question" }).fill("When does it go out?");
+    // Saved: the row goes by the new question.
+    await menu.getByRole("button", { name: `Edit saved block ${question} (copy)` }).click();
+    await label.fill("When does it go out?");
     await dialog.getByRole("button", { name: "Save" }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(menu.getByTestId(/^saved-block-insert-/).filter({ hasText: "Timing" })).toContainText("When does it go out?");
-    await expect(menu.getByRole("button", { name: "Edit saved block Audience" })).toBeVisible();
+    await expect(menu.getByRole("button", { name: "Edit saved block When does it go out?" })).toBeVisible();
+    await expect(menu.getByRole("button", { name: `Edit saved block ${question}`, exact: true })).toBeVisible();
     await expect(page.getByTestId("brief-saved-blocks")).toContainText("2");
   });
 
@@ -591,9 +593,7 @@ test.describe("task booking", () => {
     // Saved blocks work on both steps: saved on Details, added on Overview, then removed again.
     await page.getByTestId("editor-tab-brief").click();
     await page.locator('[data-testid^="editor-block-save-"]').first().click();
-    await page.getByTestId("save-block-name").fill("Audience");
-    await page.getByTestId("save-block-submit").click();
-    await expect(page.getByTestId("save-block-dialog")).toHaveCount(0);
+    await expect(page.getByText(/^Saved “/)).toBeVisible();
     await page.getByTestId("editor-tab-basics").click();
     await expect.poll(order).toEqual(["editor-title-block", `editor-block-${blockId}`, "editor-service-question", "editor-request-block"]);
     await page.getByTestId("basics-saved-blocks").click();
@@ -601,6 +601,8 @@ test.describe("task booking", () => {
     await expect.poll(async () => (await order()).length).toBe(5);
     const inserted = (await order())[4]!;
     await page.getByTestId(inserted.replace("editor-block-", "editor-block-remove-")).click();
+    // Deleting asks first (Editor settings, on by default).
+    await page.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click();
     await expect.poll(order).toEqual(["editor-title-block", `editor-block-${blockId}`, "editor-service-question", "editor-request-block"]);
 
     // The preview runs it in that order, the service set apart.
@@ -650,7 +652,10 @@ test.describe("task booking", () => {
     const panel = page.getByTestId("item-panel");
     await expect(panel).toContainText("MKT-204");
     const text = await panel.innerText();
-    expect(text.indexOf("Budget code")).toBeGreaterThan(text.indexOf("1. What are you asking for?"));
+    // The form's order and numbering: Who is asking 1, task name 2, Budget code 3, service 4,
+    // Needed by 5 (moved below it); Details carries on from 6.
+    expect(text).toContain("3. Budget code");
+    expect(text.indexOf("3. Budget code")).toBeLessThan(text.indexOf("6. What are you asking for?"));
   });
 
   test("right-click menus across the form editor: blocks, fixed parts, choices, saved blocks and stashed services (v0.205.0)", async ({ page }) => {
@@ -686,12 +691,11 @@ test.describe("task booking", () => {
     await expect.poll(async () => (await blockIds()).length).toBe(3);
     await rightClick(`editor-block-${a}`);
     await menu.getByTestId("block-menu-save").click();
-    await page.getByTestId("save-block-name").fill("First question");
-    await page.getByTestId("save-block-submit").click();
-    await expect(page.getByTestId("save-block-dialog")).toHaveCount(0);
+    await expect(page.getByText("Saved “First”")).toBeVisible();
     const copy = (await blockIds())[2]!;
     await rightClick(`editor-block-${copy}`);
     await menu.getByTestId("block-menu-delete").click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click();
     await expect.poll(blockIds).toEqual([b, a]);
 
     // A text box being typed in keeps the browser's own menu, for paste.
@@ -746,6 +750,107 @@ test.describe("task booking", () => {
     await page.getByTestId("stashed-service-brand").click({ button: "right" });
     await menu.getByTestId("stashed-menu-add").click();
     await expect(page.getByTestId("editor-service-brand-2")).toBeVisible();
+  });
+
+  test("Editor settings fade the other blocks while one is edited, and every part that asks something wears a number (v0.206.0)", async ({ page }) => {
+    await signInAs(page, "Danh");
+    await openBookPage(page);
+    // The copy-link button gave way to Editor settings.
+    await expect(page.getByTestId("booking-copy-link")).toHaveCount(0);
+    // Each kind says what it is for, at once, on hover: in the add row and in the plus between blocks.
+    await page.getByTestId("basics-add-long").hover();
+    await expect(page.getByRole("tooltip")).toContainText("A paragraph or more");
+    await page.getByTestId("basics-insert-1-button").hover();
+    await page.getByTestId("basics-insert-1-button").click();
+    await page.getByTestId("basics-insert-1-date").hover();
+    await expect(page.getByRole("tooltip").filter({ hasText: "One date or a range" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.getByTestId("basics-add-short").click();
+    const added = page.getByTestId("basics-blocks").locator('[data-testid^="editor-block-b-"]').last();
+    // Numbers: Who is asking 1, task name 2, Needed by 3, Service 4, the new question 5.
+    await expect(page.getByTestId("editor-requester-block")).toContainText("1");
+    await expect(page.getByTestId("editor-title-block")).toContainText("2");
+    await expect(page.getByTestId("editor-service-question").locator("header, div").first()).toContainText("4");
+    await expect(added).toContainText("5");
+    // Details carries on: its first question is 6.
+    await page.getByTestId("editor-tab-brief").click();
+    await expect(page.locator('[data-testid^="editor-block-"]').first()).toContainText("6");
+    await page.getByTestId("editor-tab-basics").click();
+
+    // On by default: editing one block fades the rest.
+    const title = page.getByTestId("editor-title-block").locator("xpath=ancestor::*[@data-fade-unit][1]");
+    await added.getByLabel("Question", { exact: true }).click();
+    await expect(title).toHaveCSS("opacity", "0.4");
+    await expect(added.locator("xpath=ancestor::*[@data-fade-unit][1]")).toHaveCSS("opacity", "1");
+    // Switched off, nothing fades; kept in this browser after a reload.
+    await page.getByTestId("booking-editor-settings").click();
+    await expect(page.getByTestId("editor-setting-fade")).toHaveAttribute("aria-checked", "true");
+    await page.getByTestId("editor-setting-fade").click();
+    await page.keyboard.press("Escape");
+    await added.getByLabel("Question", { exact: true }).click();
+    await expect(title).toHaveCSS("opacity", "1");
+    await page.reload();
+    await expect(page.getByTestId("booking-editor")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("booking-editor")).not.toHaveAttribute("data-focus-fade", "on");
+
+    const settings = async () => {
+      await page.getByTestId("booking-editor-settings").click();
+      return page.getByTestId("booking-editor-settings-panel");
+    };
+    // Fade strength: Light is gentler than Strong.
+    let panel = await settings();
+    await panel.getByTestId("editor-setting-fade").click();
+    await panel.getByTestId("editor-setting-fade-light").click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("booking-editor")).toHaveAttribute("data-fade-strength", "light");
+    // The reload dropped the unsaved block: a new one to type in.
+    await page.getByTestId("basics-add-short").click();
+    const fresh = page.getByTestId("basics-blocks").locator('[data-testid^="editor-block-b-"]').last();
+    await fresh.getByLabel("Question", { exact: true }).click();
+    await expect(page.getByTestId("editor-title-block").locator("xpath=ancestor::*[@data-fade-unit][1]")).toHaveCSS("opacity", "0.7");
+
+    // Show question numbers off: no badges in the editor.
+    panel = await settings();
+    await panel.getByTestId("editor-setting-numbers").click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("editor-title-block")).not.toContainText(/^2\s*Task name/);
+    await expect(page.getByTestId("editor-title-block")).toContainText(/^Task name/);
+
+    const freshId = (await fresh.getAttribute("data-testid"))!.replace("editor-block-", "");
+
+    // Ask before deleting: on by default; Cancel keeps it, off deletes at once.
+    await page.getByTestId(`editor-block-remove-${freshId}`).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click();
+    await expect(fresh).toBeVisible();
+    panel = await settings();
+    await panel.getByTestId("editor-setting-confirm-delete").click();
+    await page.keyboard.press("Escape");
+    await page.getByTestId(`editor-block-remove-${freshId}`).click();
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    await expect(page.getByTestId(`editor-block-${freshId}`)).toHaveCount(0);
+  });
+
+  test("a text block is rich text: no level to pick, and its headings head that part of the brief (v0.206.0)", async ({ page }) => {
+    await signInAs(page, "Danh");
+    await openBookPage(page);
+    await page.getByTestId("editor-tab-brief").click();
+    await page.getByTestId("brief-add-text").click();
+    const block = page.getByTestId("brief-blocks").locator('[data-testid^="editor-block-b-"]').last();
+    const id = (await block.getAttribute("data-testid"))!.replace("editor-block-", "");
+    await expect(page.getByTestId(`editor-block-level-${id}`)).toHaveCount(0);
+    // The app's rich text editor, with its toolbar.
+    const editor = page.getByTestId(`editor-block-text-${id}`);
+    await expect(editor).toBeVisible();
+    await editor.click();
+    await page.keyboard.press("Control+A");
+    await page.keyboard.type("Sign-off notes");
+    await expect(editor).toContainText("Sign-off notes");
+
+    // Add a service, from Details' picker, sets it up on Overview: there, picked, its settings open.
+    await page.getByTestId("editor-brief-service-picker").click();
+    await page.getByTestId("editor-brief-add-service").click();
+    await expect(page.getByTestId("editor-tab-basics")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("editor-service-panel-new-service")).toBeVisible();
   });
 
   test("an admin keeps forms as templates, with a word about what each is for", async ({ page }) => {
