@@ -472,6 +472,69 @@ test.describe("task booking", () => {
     await expect(page.getByTestId("brief-saved-blocks")).toContainText("2");
   });
 
+  test("a service's right-click menu renames, duplicates, stashes and deletes it, asking first (v0.203.0)", async ({ page }) => {
+    await signInAs(page, "Danh");
+    await openBookPage(page);
+    await page.getByTestId("editor-add-service").click();
+
+    // Rename, in a small pop-up; Enter saves.
+    await page.getByTestId("editor-service-new-service").click({ button: "right" });
+    await page.getByTestId("service-menu-rename").click();
+    const rename = page.getByTestId("rename-service-dialog");
+    await rename.getByTestId("rename-service-input").fill("Motion");
+    await page.keyboard.press("Enter");
+    await expect(rename).toHaveCount(0);
+    const motion = page.getByTestId("editor-service-motion");
+    await expect(motion).toBeVisible();
+
+    await motion.click({ button: "right" });
+    await page.getByTestId("service-menu-duplicate").click();
+    await expect(page.getByTestId("editor-service-motion-copy")).toBeVisible();
+
+    // Stashed: the Stashed list appears beside Add a service.
+    await expect(page.getByTestId("editor-stashed-services")).toHaveCount(0);
+    await motion.click({ button: "right" });
+    await page.getByTestId("service-menu-stash").click();
+    await expect(page.getByText("Stashed “Motion”")).toBeVisible();
+    await expect(page.getByTestId("editor-stashed-services")).toContainText("1");
+
+    // Delete asks first, and Cancel keeps it.
+    await motion.click({ button: "right" });
+    await page.getByTestId("service-menu-delete").click();
+    const ask = page.getByRole("alertdialog");
+    await expect(ask).toContainText("Delete Motion?");
+    await ask.getByRole("button", { name: "Cancel" }).click();
+    await expect(motion).toBeVisible();
+    await motion.click({ button: "right" });
+    await page.getByTestId("service-menu-delete").click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Delete service" }).click();
+    await expect(motion).toHaveCount(0);
+
+    // Back from the stash, as a copy.
+    await page.getByTestId("editor-stashed-services").click();
+    await page.getByTestId("stashed-service-motion").click();
+    await expect(page.getByTestId("editor-service-motion")).toBeVisible();
+
+    // The same menu in step two's service picker.
+    await page.getByTestId("editor-tab-brief").click();
+    await page.getByTestId("editor-brief-service-picker").click();
+    await page.getByTestId("editor-brief-service-motion").click({ button: "right" });
+    await page.getByTestId("service-menu-rename").click();
+    await rename.getByTestId("rename-service-input").fill("Motion graphics");
+    await rename.getByTestId("rename-service-save").click();
+    await expect(page.getByTestId("editor-brief-service-picker")).toContainText("Motion graphics");
+
+    // Deleting from the stash asks first too.
+    await page.getByTestId("editor-tab-basics").click();
+    await page.getByTestId("editor-stashed-services").click();
+    await page.getByTestId("stashed-service-delete-motion").click();
+    const askStash = page.getByRole("alertdialog");
+    await expect(askStash).toContainText("Forms already using it keep their copy");
+    await askStash.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(page.getByTestId("editor-stashed-services")).toHaveCount(0);
+    await expect(page.getByTestId("editor-service-motion-graphics")).toBeVisible();
+  });
+
   test("an admin keeps forms as templates, with a word about what each is for", async ({ page }) => {
     await signInAs(page, "Danh");
     await openBookPage(page);

@@ -198,6 +198,7 @@ export class LocalWorkspaceRepository implements WorkspaceRepository {
       ["boardTemplates", "createdBy"],
       ["savedViews", "createdBy"],
       ["bookingSavedBlocks", "createdBy"],
+      ["bookingSavedServices", "createdBy"],
       ["automationRules", "createdBy"],
       ["boardShares", "createdBy"],
       ["itemShares", "createdBy"],

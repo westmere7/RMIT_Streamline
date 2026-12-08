@@ -595,6 +595,7 @@ export async function removePerson(workspaceId: string, userId: string, caller: 
         ["booking_templates", "created_by"],
         ["board_templates", "created_by"],
         ["booking_saved_blocks", "created_by"],
+        ["booking_saved_services", "created_by"],
         ["automation_rules", "created_by"],
         ["board_shares", "created_by"],
         ["item_shares", "created_by"],

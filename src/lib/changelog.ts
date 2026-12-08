@@ -18,6 +18,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.203.0",
+    date: "2026-12-08",
+    title: "A right-click menu on services, and stashed services",
+    changes: [
+      "Right-click a service in the form editor, on Essentials or in the Brief step's service list, for Rename, Duplicate, Stash and Delete. Delete asks first.",
+      "Stash keeps a copy of the whole service (card, work types, routing and brief) for the workspace. Stashed, beside Add a service, adds it back to any form or deletes it, after asking.",
+      "Duplicate now gives the copy's questions ids of their own, so its answers never mix with the original's.",
+    ],
+  },
+  {
     version: "0.202.6",
     date: "2026-12-08",
     title: "A QR code for the booking link",

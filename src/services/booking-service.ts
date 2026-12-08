@@ -9,6 +9,8 @@ import type {
   BookingRequest,
   BookingTeamOption,
   BookingSavedBlock,
+  BookingSavedService,
+  BookingServiceType,
   BookingTemplate,
   BookingFormPublication,
   BookingFormPublicationInput,
@@ -34,6 +36,7 @@ import {
   mapBookingToColumns,
   normaliseBookingTemplate,
   readBookingBlock,
+  readBookingService,
   readBookingTemplate,
   resolveBookingDraft,
   resolveBookingTemplate,
@@ -936,6 +939,37 @@ export class BookingService {
 
   async deleteSavedBlock(id: EntityId): Promise<void> {
     await this.repos.bookingSavedBlocks.delete(id);
+  }
+
+  // ---- stashed services -------------------------------------------------------
+
+  /** The workspace's stashed services, each checked against the current shape; one that no longer reads is left out. */
+  async listSavedServices(workspaceId: EntityId): Promise<BookingSavedService[]> {
+    const rows = await this.repos.bookingSavedServices.listByWorkspace(workspaceId);
+    return rows.flatMap((row) => {
+      try {
+        return [{ ...row, service: readBookingService(row.service) }];
+      } catch {
+        return [];
+      }
+    });
+  }
+
+  /**
+   * Keeps a copy of a service for the workspace, under the service's name. A
+   * stashed service of the same name (whatever its case) is replaced, as a
+   * saved block is. `replaced` says whether one was.
+   */
+  async stashService(workspaceId: EntityId, input: BookingServiceType, actorId: EntityId): Promise<{ saved: BookingSavedService; replaced: boolean }> {
+    const service = readBookingService(input);
+    const name = service.name.trim();
+    const existing = (await this.repos.bookingSavedServices.listByWorkspace(workspaceId)).find((s) => s.name.trim().toLowerCase() === name.toLowerCase());
+    if (existing) return { saved: await this.repos.bookingSavedServices.update(existing.id, { name, service }), replaced: true };
+    return { saved: await this.repos.bookingSavedServices.create({ workspaceId, name, service, createdBy: actorId }), replaced: false };
+  }
+
+  async deleteSavedService(id: EntityId): Promise<void> {
+    await this.repos.bookingSavedServices.delete(id);
   }
 
   // ---- allocation ----------------------------------------------------------

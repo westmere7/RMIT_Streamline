@@ -61,7 +61,7 @@ import type {
 } from "@/domain";
 import type { ActivityEventType, LastActivity } from "@/domain";
 import type { CalendarFeed, CalendarKeyDate, CalendarKeyDateInput, CalendarKeyDatePatch, CalendarTaskRow, ISODate, LeaveEntry, LeaveEntryInput, LeaveEntryPatch, WorkspaceHoliday, WorkspaceHolidayInput, WorkspaceHolidayPatch } from "@/domain";
-import type { ArchivePage, ArchiveQuery, ItemBaseline, ItemBaselineInput, BoardShare, BoardShareInput, SavedBoardTemplate, SavedBoardTemplateInput, SavedBoardView, SavedBoardViewInput, SavedBoardViewPatch, ItemShare, ItemShareInput, ItemSharePatch, BoardViewKind, BookingSavedBlock, BookingSavedBlockInput, BookingTemplate, BookingTemplateInput, BookingFormPublication, BookingFormPublicationInput, BookingFormSchedule, BookingFormScheduleInput, BookingFormSchedulePatch, DashboardShare, DashboardShareInput, ItemAsset, ItemAssetInput, ItemAssetPatch, WorkspaceListKey, WorkspaceListOption, WorkspaceListOptionInput, StakeholderPortal, StakeholderPortalInput, PortalPatch, PortalRequest, PortalRequestInput, PortalSubmission, StakeholderDepartment, StakeholderDepartmentInput, SelfJoinInput, SelfJoinPreview, Subscription, SubscriptionInput } from "@/domain";
+import type { ArchivePage, ArchiveQuery, ItemBaseline, ItemBaselineInput, BoardShare, BoardShareInput, SavedBoardTemplate, SavedBoardTemplateInput, SavedBoardView, SavedBoardViewInput, SavedBoardViewPatch, ItemShare, ItemShareInput, ItemSharePatch, BoardViewKind, BookingSavedBlock, BookingSavedBlockInput, BookingSavedService, BookingSavedServiceInput, BookingTemplate, BookingTemplateInput, BookingFormPublication, BookingFormPublicationInput, BookingFormSchedule, BookingFormScheduleInput, BookingFormSchedulePatch, DashboardShare, DashboardShareInput, ItemAsset, ItemAssetInput, ItemAssetPatch, WorkspaceListKey, WorkspaceListOption, WorkspaceListOptionInput, StakeholderPortal, StakeholderPortalInput, PortalPatch, PortalRequest, PortalRequestInput, PortalSubmission, StakeholderDepartment, StakeholderDepartmentInput, SelfJoinInput, SelfJoinPreview, Subscription, SubscriptionInput } from "@/domain";
 
 /**
  * Repository interfaces. Each has a Local (IndexedDB) implementation today and a
@@ -741,6 +741,14 @@ export interface BookingSavedBlockRepository {
   delete(id: EntityId): Promise<void>;
 }
 
+/** Services stashed for the workspace, to add to any form later. */
+export interface BookingSavedServiceRepository {
+  listByWorkspace(workspaceId: EntityId): Promise<BookingSavedService[]>;
+  create(input: BookingSavedServiceInput): Promise<BookingSavedService>;
+  update(id: EntityId, patch: Partial<Pick<BookingSavedService, "name" | "service">>): Promise<BookingSavedService>;
+  delete(id: EntityId): Promise<void>;
+}
+
 export interface CommentRepository {
   listByItem(itemId: EntityId): Promise<Comment[]>;
   /** Every update on any of the items, for per-item counts across a board. */
@@ -968,6 +976,7 @@ export interface Repositories {
   savedViews: SavedViewRepository;
   baselines: BaselineRepository;
   bookingSavedBlocks: BookingSavedBlockRepository;
+  bookingSavedServices: BookingSavedServiceRepository;
   subscriptions: SubscriptionRepository;
   itemFavourites: ItemFavouriteRepository;
   boardShares: BoardShareRepository;

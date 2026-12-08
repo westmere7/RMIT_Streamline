@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { ErrorState } from "@/components/shared/error-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
-import type { BookingBlock, BookingFormSchedule, BookingFormTemplate, BookingSavedBlock, BookingTemplate } from "@/domain";
+import type { BookingBlock, BookingFormSchedule, BookingFormTemplate, BookingSavedBlock, BookingSavedService, BookingServiceType, BookingTemplate } from "@/domain";
 import { resolveBookingTemplate } from "@/services/booking";
 import { BookingFormEditor } from "@/features/booking/editor/booking-form-editor";
 import { useServices } from "@/features/data/data-context";
@@ -67,6 +67,7 @@ export function BookTaskPage({ view = "links" }: { view?: "links" | "editor" }) 
       { table: "booking_templates", filter: `workspace_id=eq.${ws.workspace.id}`, keys: [queryKeys.bookingTemplates(ws.workspace.id)] },
       { table: "booking_form_schedules", filter: `workspace_id=eq.${ws.workspace.id}`, keys: [queryKeys.bookingSchedules(ws.workspace.id), ["booking-form", ws.slug]] },
       { table: "booking_saved_blocks", filter: `workspace_id=eq.${ws.workspace.id}`, keys: [queryKeys.bookingSavedBlocks(ws.workspace.id)] },
+      { table: "booking_saved_services", filter: `workspace_id=eq.${ws.workspace.id}`, keys: [queryKeys.bookingSavedServices(ws.workspace.id)] },
     ],
     [ws.workspace.id, ws.slug],
   );
@@ -91,6 +92,11 @@ export function BookTaskPage({ view = "links" }: { view?: "links" | "editor" }) 
   const savedBlocks = useQuery({
     queryKey: queryKeys.bookingSavedBlocks(ws.workspace.id),
     queryFn: () => services.booking.listSavedBlocks(ws.workspace.id),
+    enabled: manager,
+  });
+  const savedServices = useQuery({
+    queryKey: queryKeys.bookingSavedServices(ws.workspace.id),
+    queryFn: () => services.booking.listSavedServices(ws.workspace.id),
     enabled: manager,
   });
   // What the editor opens on. Separate from the form above because they are
@@ -180,6 +186,19 @@ export function BookTaskPage({ view = "links" }: { view?: "links" | "editor" }) 
   const updateSavedBlock = async (saved: BookingSavedBlock, input: { name: string; block: BookingBlock }) => {
     await services.booking.updateSavedBlock(ws.workspace.id, saved.id, input);
     await savedBlocksChanged();
+  };
+  const savedServicesChanged = () => {
+    publishDataChange({ kinds: ["settings"] });
+    return queryClient.invalidateQueries({ queryKey: queryKeys.bookingSavedServices(ws.workspace.id) });
+  };
+  const stashService = async (service: BookingServiceType) => {
+    const { replaced } = await services.booking.stashService(ws.workspace.id, service, ws.currentUser.id);
+    await savedServicesChanged();
+    return { replaced };
+  };
+  const deleteSavedService = async (saved: BookingSavedService) => {
+    await services.booking.deleteSavedService(saved.id);
+    await savedServicesChanged();
   };
   const duplicateSavedBlock = async (saved: BookingSavedBlock) => {
     const copy = await services.booking.duplicateSavedBlock(ws.workspace.id, saved.id, ws.currentUser.id);
@@ -290,6 +309,9 @@ export function BookTaskPage({ view = "links" }: { view?: "links" | "editor" }) 
                 onDeleteSavedBlock={deleteSavedBlock}
                 onUpdateSavedBlock={updateSavedBlock}
                 onDuplicateSavedBlock={duplicateSavedBlock}
+                savedServices={savedServices.data ?? []}
+                onStashService={stashService}
+                onDeleteSavedService={deleteSavedService}
                 panelContainer={isMobile ? null : editorPanel}
               />
             )}

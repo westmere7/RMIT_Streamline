@@ -17,6 +17,7 @@ import type {
   BoardGroup,
   BoardMember,
   BookingSavedBlock,
+  BookingSavedService,
   BookingTemplate,
   SavedBoardTemplate,
   SavedBoardView,
@@ -117,6 +118,7 @@ export interface StreamlineDB extends DBSchema {
   boardTemplates: { key: string; value: SavedBoardTemplate; indexes: { byWorkspace: string } };
   savedViews: { key: string; value: SavedBoardView; indexes: { byBoard: string } };
   bookingSavedBlocks: { key: string; value: BookingSavedBlock; indexes: { byWorkspace: string } };
+  bookingSavedServices: { key: string; value: BookingSavedService; indexes: { byWorkspace: string } };
   boardShares: { key: string; value: BoardShare; indexes: { byBoard: string; byToken: string } };
   dashboardShares: { key: string; value: DashboardShare; indexes: { byWorkspace: string; byToken: string } };
   workspaceLists: { key: string; value: WorkspaceListOption; indexes: { byWorkspace: string } };
@@ -180,6 +182,7 @@ export const ALL_STORES: StoreName[] = [
   "boardTemplates",
   "savedViews",
   "bookingSavedBlocks",
+  "bookingSavedServices",
   "boardShares",
   "dashboardShares",
   "workspaceLists",
@@ -208,7 +211,7 @@ export const ALL_STORES: StoreName[] = [
 
 export const DB_NAME = "rmit-streamline";
 /** Bump when adding stores or indexes and extend `upgradeSchema` for the new version. */
-export const DB_VERSION = 22;
+export const DB_VERSION = 23;
 
 export type StreamlineDatabase = IDBPDatabase<StreamlineDB>;
 export type WriteTx<Names extends StoreName[]> = IDBPTransaction<StreamlineDB, Names, "readwrite">;
@@ -410,6 +413,13 @@ function createBookingSavedBlocksStore(db: IDBPDatabase<StreamlineDB>): void {
   blocks.createIndex("byWorkspace", "workspaceId");
 }
 
+/** v23: whole services stashed for the workspace. */
+function createBookingSavedServicesStore(db: IDBPDatabase<StreamlineDB>): void {
+  if (db.objectStoreNames.contains("bookingSavedServices")) return;
+  const services = db.createObjectStore("bookingSavedServices", { keyPath: "id" });
+  services.createIndex("byWorkspace", "workspaceId");
+}
+
 /** v16: automations — the rules, the queue that wakes them, and what they did. */
 function createAutomationStores(db: IDBPDatabase<StreamlineDB>): void {
   if (!db.objectStoreNames.contains("automationRules")) {
@@ -501,6 +511,7 @@ function upgradeSchema(db: IDBPDatabase<StreamlineDB>, oldVersion: number): void
   if (oldVersion < 20) createSavedViewsStore(db);
   if (oldVersion < 21) createDocsStore(db);
   if (oldVersion < 22) createBookingSendBackStores(db);
+  if (oldVersion < 23) createBookingSavedServicesStore(db);
 }
 
 export interface OpenDatabaseOptions {

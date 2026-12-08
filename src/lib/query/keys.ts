@@ -105,4 +105,5 @@ export const queryKeys = {
   bookingDraft: (workspaceId: string) => ["booking-draft", workspaceId] as const,
   /** Blocks of a brief the workspace keeps by name, for the editor to insert. */
   bookingSavedBlocks: (workspaceId: string) => ["booking-saved-blocks", workspaceId] as const,
+  bookingSavedServices: (workspaceId: string) => ["booking-saved-services", workspaceId] as const,
 };

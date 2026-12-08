@@ -352,6 +352,12 @@ export function createMemoryRepositories(
       update: readOnly("saving a block"),
       delete: readOnly("deleting a block"),
     },
+    bookingSavedServices: {
+      listByWorkspace: async () => [],
+      create: readOnly("stashing a service"),
+      update: readOnly("stashing a service"),
+      delete: readOnly("deleting a stashed service"),
+    },
     itemShares: {
       getByItem: async () => null,
       getByToken: async () => null,

@@ -1,6 +1,6 @@
 "use client";
 
-import { Boxes, CalendarClock, Check, Info, ChevronDown, CircleCheck, Copy, ExternalLink, Eye, FileDown, Link2, LoaderCircle, MessageSquareQuote, Palette, Plus, Rocket, Save, SkipForward, Split, SquareKanban, Trash2, Undo2, X } from "lucide-react";
+import { Archive, Boxes, CalendarClock, Check, Info, ChevronDown, CircleCheck, Copy, ExternalLink, Eye, FileDown, Link2, LoaderCircle, MessageSquareQuote, Palette, Pencil, Plus, Rocket, Save, SkipForward, Split, SquareKanban, Trash2, Undo2, X } from "lucide-react";
 import * as React from "react";
 import { BOARD_ROW, TEAM_ROW } from "@/components/shared/team-board-rows";
 import { createPortal } from "react-dom";
@@ -17,14 +17,17 @@ import { DynamicIcon } from "@/components/shared/dynamic-icon";
 import { IconPicker } from "@/components/shared/icon-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ContextActions, useMenuFocusGuard, type MenuAction } from "@/components/layout/row-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import type { Board, BookingBlock, BookingForm as BookingFormData, BookingFormSchedule, BookingFormTemplate, BookingSavedBlock, BookingServiceType, BookingStandardField, BookingStandardKey, BookingTemplate, ColorToken } from "@/domain";
+import type { Board, BookingBlock, BookingForm as BookingFormData, BookingFormSchedule, BookingFormTemplate, BookingSavedBlock, BookingSavedService, BookingServiceType, BookingStandardField, BookingStandardKey, BookingTemplate, ColorToken } from "@/domain";
 import { activeSchedule, scheduleToday, upcomingSchedules } from "@/domain";
 import { format, parseISO } from "date-fns";
 import {
   BOOKING_STANDARD_KEY_LABELS,
+  copyServiceWithNewIds,
   defaultBookingFormTemplate,
   isQuestionBlock,
   isRequesterKey,
@@ -139,6 +142,11 @@ export interface BookingFormEditorProps {
   onDeleteSavedBlock: (saved: BookingSavedBlock) => Promise<void>;
   onUpdateSavedBlock: (saved: BookingSavedBlock, input: { name: string; block: BookingBlock }) => Promise<void>;
   onDuplicateSavedBlock: (saved: BookingSavedBlock) => Promise<BookingSavedBlock>;
+  /** Services stashed for the workspace, to add to this form or any other. */
+  savedServices: BookingSavedService[];
+  /** Keeps a copy of a service in the stash; `replaced` when one of the same name was there. */
+  onStashService: (service: BookingServiceType) => Promise<{ replaced: boolean }>;
+  onDeleteSavedService: (saved: BookingSavedService) => Promise<void>;
   /** Where the editing controls go. Given one, they sit beside the form rather than above it. */
   panelContainer?: HTMLElement | null;
 }
@@ -174,6 +182,9 @@ export function BookingFormEditor({
   onDeleteSavedBlock,
   onUpdateSavedBlock,
   onDuplicateSavedBlock,
+  savedServices,
+  onStashService,
+  onDeleteSavedService,
   panelContainer,
 }: BookingFormEditorProps) {
   const ws = useWorkspace();
@@ -352,7 +363,8 @@ export function BookingFormEditor({
     update((t) => {
       const at = t.services.findIndex((x) => x.id === id);
       const source = t.services[at]!;
-      const copy = { ...clone(source), id: newServiceType(source.name).id, name: `${source.name} copy` };
+      // New ids throughout: the copy's questions are answered apart from the original's.
+      const copy = { ...copyServiceWithNewIds(source), name: freeServiceName(t.services, `${source.name} copy`) };
       t.services.splice(at + 1, 0, copy);
       setSelectedService(copy.id);
     });
@@ -360,6 +372,36 @@ export function BookingFormEditor({
     update((t) => (t.services = t.services.filter((x) => x.id !== id)));
     if (selectedService === id) setSelectedService(draft.services.find((x) => x.id !== id)?.id ?? null);
   };
+  const [renamingService, setRenamingService] = React.useState<string | null>(null);
+  const renaming = draft.services.find((s) => s.id === renamingService) ?? null;
+  const stashService = async (s: BookingServiceType) => {
+    try {
+      const { replaced } = await onStashService(clone(s));
+      toast.success(replaced ? `Replaced the stashed “${s.name}”` : `Stashed “${s.name}”`, { description: "Add it to any form from Stashed, beside Add a service." });
+    } catch (error) {
+      toast.error(error instanceof Error && error.message ? `Could not stash it: ${error.message}` : "Could not stash it");
+    }
+  };
+  // A stashed service comes in as a copy with ids of its own, its work types as they stand now.
+  const addStashed = (saved: BookingSavedService) => {
+    const copy = copyServiceWithNewIds(saved.service);
+    copy.name = freeServiceName(draft.services, copy.name);
+    const [synced] = syncFormWorkTypes({ ...draft, services: [copy] }, normaliseWorkTypes(ws.workspace.workTypes).workTypes).services;
+    update((t) => t.services.push(synced!));
+    setSelectedService(synced!.id);
+    toast.success(`Added “${synced!.name}”`);
+  };
+  // Right-click on a service, on step one's cards and in step two's picker. A
+  // pick that opens a dialog waits until the menu has let go of the focus.
+  const menuGuard = useMenuFocusGuard();
+  const serviceActions = (s: BookingServiceType): MenuAction[] => [
+    { type: "item", label: "Rename", icon: <Pencil />, onSelect: () => menuGuard.run(() => setRenamingService(s.id)), testId: "service-menu-rename" },
+    { type: "item", label: "Duplicate", icon: <Copy />, onSelect: () => duplicateService(s.id), testId: "service-menu-duplicate" },
+    { type: "item", label: "Stash", icon: <Archive />, onSelect: () => void stashService(s), testId: "service-menu-stash" },
+    { type: "separator" },
+    { type: "item", label: "Delete", icon: <Trash2 />, destructive: true, disabled: draft.services.length === 1, hint: draft.services.length === 1 ? "The only one" : undefined, onSelect: () => menuGuard.run(() => setRemovingService(s.id)), testId: "service-menu-delete" },
+  ];
+  const serviceMenu: ServiceMenu = { actionsFor: serviceActions, onCloseAutoFocus: menuGuard.onCloseAutoFocus };
 
   const loadSaved = (t: BookingTemplate) => {
     // A saved form may name work types since renamed or removed: it comes in as the work types stand now.
@@ -633,6 +675,10 @@ export function BookingFormEditor({
           onAddService={addService}
           onDuplicateService={duplicateService}
           onRemoveService={setRemovingService}
+          menu={serviceMenu}
+          savedServices={savedServices}
+          onAddStashed={addStashed}
+          onDeleteStashed={onDeleteSavedService}
         />
       )}
 
@@ -653,6 +699,7 @@ export function BookingFormEditor({
               onSelect={setSelectedService}
               onAdd={addService}
               onRemove={(id) => setRemovingService(id)}
+              menu={serviceMenu}
             />
           )}
 
@@ -703,17 +750,25 @@ export function BookingFormEditor({
       <ConfirmDialog
         open={removing !== null}
         onOpenChange={(open) => !open && setRemovingService(null)}
-        title={`Remove ${removing?.name || "this service"}?`}
+        title={`Delete ${removing?.name || "this service"}?`}
         description={
           removing
             ? `Its ${removing.blocks.filter(isQuestionBlock).length === 1 ? "one question goes" : `${removing.blocks.filter(isQuestionBlock).length} questions go`} with it, and it leaves the form once you publish. Nothing already booked is touched.`
             : ""
         }
-        confirmLabel="Remove service"
+        confirmLabel="Delete service"
         destructive
         onConfirm={() => {
           if (removing) removeService(removing.id);
           setRemovingService(null);
+        }}
+      />
+      <RenameServiceDialog
+        service={renaming}
+        onClose={() => setRenamingService(null)}
+        onRename={(name) => {
+          if (renaming) patchService(renaming.id, { name });
+          setRenamingService(null);
         }}
       />
       <ConfirmDialog
@@ -752,6 +807,10 @@ function BasicsPane({
   onAddService,
   onDuplicateService,
   onRemoveService,
+  menu,
+  savedServices,
+  onAddStashed,
+  onDeleteStashed,
 }: {
   form: BookingFormData;
   draft: BookingFormTemplate;
@@ -761,6 +820,10 @@ function BasicsPane({
   onAddService: () => void;
   onDuplicateService: (id: string) => void;
   onRemoveService: (id: string) => void;
+  menu: ServiceMenu;
+  savedServices: BookingSavedService[];
+  onAddStashed: (saved: BookingSavedService) => void;
+  onDeleteStashed: (saved: BookingSavedService) => Promise<void>;
 }) {
   const previewRequest = React.useMemo(() => emptyBookingRequest(), []);
   // The three about the requester are one block; everything else on this step
@@ -884,9 +947,12 @@ function BasicsPane({
         hoverOutline
         title="Service"
         aside={
-          <Button type="button" variant="ghost" size="sm" className="text-muted-foreground" onClick={onAddService} data-testid="editor-add-service">
-            <Plus /> Add a service
-          </Button>
+          <span className="flex items-center gap-1">
+            <StashedServices saved={savedServices} onAdd={onAddStashed} onDelete={onDeleteStashed} />
+            <Button type="button" variant="ghost" size="sm" className="text-muted-foreground" onClick={onAddService} data-testid="editor-add-service">
+              <Plus /> Add a service
+            </Button>
+          </span>
         }
         testId="editor-service-question"
       >
@@ -901,7 +967,7 @@ function BasicsPane({
                 window squeezed four into the editor's card and cut the names. */}
             <div className="mt-1 grid grid-cols-[repeat(auto-fill,minmax(min(17rem,100%),1fr))] gap-2" data-testid="editor-services">
               {draft.services.map((s) => (
-                <ServiceCard key={s.id} service={s} selected={s.id === shown?.id} onSelect={() => onSelect(s.id)} />
+                <ServiceCard key={s.id} service={s} selected={s.id === shown?.id} onSelect={() => onSelect(s.id)} menu={menu} />
               ))}
             </div>
           </SortableContext>
@@ -967,9 +1033,10 @@ function FieldHintBox({ field, onPatch }: { field: BookingStandardField; onPatch
 const OPTIONAL_KEYS: BookingStandardKey[] = ["priority", "dueDate"];
 
 /** A service on the chooser, exactly as the form draws it, plus a grip to reorder by. */
-function ServiceCard({ service, selected, onSelect }: { service: BookingServiceType; selected: boolean; onSelect: () => void }) {
+function ServiceCard({ service, selected, onSelect, menu }: { service: BookingServiceType; selected: boolean; onSelect: () => void; menu: ServiceMenu }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: service.id });
   return (
+    <ContextActions actions={menu.actionsFor(service)} onCloseAutoFocus={menu.onCloseAutoFocus}>
     <div ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }} className={cn("relative min-w-0", isDragging && "z-10 opacity-90")}>
       <ServiceCardShell
         color={service.color}
@@ -984,6 +1051,137 @@ function ServiceCard({ service, selected, onSelect }: { service: BookingServiceT
         chrome={<DragHandle label={`Reorder ${service.name}`} testId={`editor-service-drag-${slug(service.name)}`} setRef={setActivatorNodeRef} listeners={listeners} attributes={attributes} className="absolute top-2 right-1.5" />}
       />
     </div>
+    </ContextActions>
+  );
+}
+
+/** The right-click menu of a service: the same entries on step one's cards and in step two's picker. */
+interface ServiceMenu {
+  actionsFor: (service: BookingServiceType) => MenuAction[];
+  onCloseAutoFocus: (event: Event) => void;
+}
+
+/** `wanted`, or "<wanted> 2", "<wanted> 3"… when a service on the form already has that name. */
+function freeServiceName(services: readonly BookingServiceType[], wanted: string): string {
+  const taken = new Set(services.map((s) => s.name.trim().toLowerCase()));
+  const base = wanted.trim().slice(0, 60) || "Service";
+  if (!taken.has(base.toLowerCase())) return base;
+  for (let n = 2; ; n += 1) {
+    const name = `${base.slice(0, 60 - ` ${n}`.length).trimEnd()} ${n}`;
+    if (!taken.has(name.toLowerCase())) return name;
+  }
+}
+
+/** A service's name in a small dialog of its own, from the right-click menu. */
+function RenameServiceDialog({ service, onClose, onRename }: { service: BookingServiceType | null; onClose: () => void; onRename: (name: string) => void }) {
+  const [name, setName] = React.useState("");
+  const [lastId, setLastId] = React.useState<string | null>(null);
+  if ((service?.id ?? null) !== lastId) {
+    setLastId(service?.id ?? null);
+    setName(service?.name ?? "");
+  }
+  const value = name.trim();
+  return (
+    <Dialog open={!!service} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent size="sm" data-testid="rename-service-dialog">
+        <DialogHeader>
+          <DialogTitle>Rename service</DialogTitle>
+        </DialogHeader>
+        <form
+          className="grid gap-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (value) onRename(value);
+          }}
+        >
+          <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} aria-label="Service name" autoFocus onFocus={(e) => e.currentTarget.select()} data-testid="rename-service-input" />
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={!value} data-testid="rename-service-save">
+              Save
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * The workspace's stashed services, beside Add a service: pick one to add a
+ * copy to this form. Shown once anything is stashed. Deleting one asks first.
+ */
+function StashedServices({ saved, onAdd, onDelete }: { saved: BookingSavedService[]; onAdd: (saved: BookingSavedService) => void; onDelete: (saved: BookingSavedService) => Promise<void> }) {
+  const [open, setOpen] = React.useState(false);
+  const [deleting, setDeleting] = React.useState<BookingSavedService | null>(null);
+  if (saved.length === 0 && !deleting) return null;
+  const questions = (s: BookingServiceType) => s.blocks.filter(isQuestionBlock).length;
+  return (
+    <>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button type="button" variant="ghost" size="sm" className="text-muted-foreground" data-testid="editor-stashed-services">
+            <Archive /> Stashed <span className="tabular text-2xs">{saved.length}</span>
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="end" className="w-[min(24rem,calc(100vw-2rem))] p-1.5" data-testid="stashed-services-list">
+          <ul aria-label="Stashed services" className="scrollbar-thin max-h-80 space-y-0.5 overflow-y-auto">
+            {saved.map((s) => (
+              <li key={s.id} className="flex items-center gap-1 rounded-md pr-1 hover:bg-accent">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    onAdd(s);
+                  }}
+                  className="flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-md px-2.5 text-left text-sm focus-visible:outline-2 focus-visible:outline-ring"
+                  title={`Add “${s.name}” to this form`}
+                  data-testid={`stashed-service-${slug(s.name)}`}
+                >
+                  <DynamicIcon name={s.service.icon} className={cn("size-4 shrink-0", colorClasses(s.service.color).text)} />
+                  <span className="min-w-0 flex-1 truncate font-medium">{s.name}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground tabular">{questions(s.service) === 1 ? "1 question" : `${questions(s.service)} questions`}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    setDeleting(s);
+                  }}
+                  aria-label={`Delete the stashed ${s.name}`}
+                  title="Delete from the stash"
+                  className="flex size-8 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-2 focus-visible:outline-ring"
+                  data-testid={`stashed-service-delete-${slug(s.name)}`}
+                >
+                  <Trash2 className="size-4" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </PopoverContent>
+      </Popover>
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(next) => !next && setDeleting(null)}
+        title={`Delete the stashed “${deleting?.name ?? ""}”?`}
+        description="It goes from the stash for everyone. Forms already using it keep their copy."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={async () => {
+          const target = deleting;
+          setDeleting(null);
+          if (!target) return;
+          try {
+            await onDelete(target);
+            toast.success(`Deleted “${target.name}” from the stash`);
+          } catch (error) {
+            toast.error(error instanceof Error && error.message ? error.message : "Could not delete it");
+          }
+        }}
+      />
+    </>
   );
 }
 
@@ -1473,12 +1671,14 @@ function ServicePicker({
   onSelect,
   onAdd,
   onRemove,
+  menu,
 }: {
   services: BookingServiceType[];
   selected: BookingServiceType;
   onSelect: (id: string) => void;
   onAdd: () => void;
   onRemove: (id: string) => void;
+  menu: ServiceMenu;
 }) {
   const [open, setOpen] = React.useState(false);
   const questions = (s: BookingServiceType) => s.blocks.filter(isQuestionBlock).length;
@@ -1505,7 +1705,8 @@ function ServicePicker({
               const active = s.id === selected.id;
               const name = s.name || "Untitled";
               return (
-                <li key={s.id} className={cn("flex items-center gap-1 rounded-md pr-1", active && "state-on")}>
+                <ContextActions key={s.id} actions={menu.actionsFor(s)} onCloseAutoFocus={menu.onCloseAutoFocus}>
+                <li className={cn("flex items-center gap-1 rounded-md pr-1", active && "state-on")}>
                   <button
                     type="button"
                     role="option"
@@ -1538,6 +1739,7 @@ function ServicePicker({
                     </button>
                   )}
                 </li>
+                </ContextActions>
               );
             })}
           </ul>

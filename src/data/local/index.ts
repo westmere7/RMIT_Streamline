@@ -6,6 +6,7 @@ import { LocalAutomationRepository } from "./repositories/automation-repository"
 import { LocalBoardRepository } from "./repositories/board-repository";
 import { LocalBoardShareRepository } from "./repositories/board-share-repository";
 import { LocalBookingSavedBlockRepository } from "./repositories/booking-saved-block-repository";
+import { LocalBookingSavedServiceRepository } from "./repositories/booking-saved-service-repository";
 import { LocalSubscriptionRepository } from "./repositories/subscription-repository";
 import { LocalItemFavouriteRepository } from "./repositories/item-favourite-repository";
 import { LocalBookingTemplateRepository } from "./repositories/booking-template-repository";
@@ -84,6 +85,7 @@ export function createLocalRepositories(options: LocalRepositoriesOptions = {}):
     savedViews: new LocalSavedViewRepository(connection),
     baselines: new LocalBaselineRepository(connection),
     bookingSavedBlocks: new LocalBookingSavedBlockRepository(connection),
+    bookingSavedServices: new LocalBookingSavedServiceRepository(connection),
     subscriptions: new LocalSubscriptionRepository(connection),
     itemFavourites: new LocalItemFavouriteRepository(connection),
     boardShares: new LocalBoardShareRepository(connection),

@@ -799,6 +799,21 @@ export type BookingSavedBlockInput = Pick<BookingSavedBlock, "workspaceId" | "na
 
 export const MAX_BOOKING_SAVED_BLOCK_NAME = 80;
 
+/**
+ * A whole service kept aside for the workspace: its card, its work types, its
+ * routing and its brief. Stashed from a form, it can go into any form later;
+ * adding it back gives the form a copy with ids of its own.
+ */
+export interface BookingSavedService extends Timestamps {
+  id: EntityId;
+  workspaceId: EntityId;
+  name: string;
+  service: BookingServiceType;
+  createdBy: EntityId;
+}
+
+export type BookingSavedServiceInput = Pick<BookingSavedService, "workspaceId" | "name" | "service" | "createdBy">;
+
 // ---- the form every workspace starts with ------------------------------------
 
 const std = (key: BookingStandardKey, label: string, rest: Partial<Omit<BookingStandardField, "kind" | "key" | "id" | "label">> = {}): BookingStandardField => ({
@@ -833,6 +848,19 @@ export function copyBlockWithNewIds(block: BookingBlock): BookingBlock {
   if (canHaveFollowUps(copy) && copy.followUps) {
     copy.followUps = Object.fromEntries(Object.entries(copy.followUps).map(([option, blocks]) => [option, blocks.map(copyBlockWithNewIds)]));
   }
+  return copy;
+}
+
+/**
+ * A deep copy of a service with every id in it new: the service's, its blocks'
+ * (follow-ups included) and its routing rules'. A duplicated or stashed service
+ * then shares no answer keys with the one it came from.
+ */
+export function copyServiceWithNewIds(service: BookingServiceType): BookingServiceType {
+  const copy = structuredClone(service);
+  copy.id = newBlockId("svc");
+  copy.blocks = copy.blocks.map(copyBlockWithNewIds);
+  if (copy.routing) copy.routing = { ...copy.routing, rules: copy.routing.rules.map((rule) => ({ ...rule, id: newBlockId("route") })) };
   return copy;
 }
 

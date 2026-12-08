@@ -7,6 +7,7 @@ import type {
   BookingFormTemplate,
   BookingQuestionBlock,
   BookingRequest,
+  BookingServiceType,
   BookingStandardKey,
   BookingStep,
   ColorToken,
@@ -259,6 +260,13 @@ const serviceSchema = z.object({
     .nullable()
     .optional(),
 });
+
+/** A service as it may be stashed, or the reason it can't be; an acknowledgement is always required. */
+export function readBookingService(input: unknown): BookingServiceType {
+  const service = serviceSchema.parse(input) as BookingServiceType;
+  for (const each of flattenBlocks(service.blocks)) if (each.kind === "ack") each.required = true;
+  return service;
+}
 
 /**
  * What an administrator may save as the booking form.

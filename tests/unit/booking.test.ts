@@ -3,7 +3,7 @@ import { fixtureBookingFormTemplate } from "./helpers/booking-fixture";
 import { createLocalRepositories } from "@/data/local";
 import { SEED_USER_IDS, SEED_WORKSPACE_ID } from "@/data/seed/seed-data";
 import type { BoardColumn, BookingAnswer, BookingBlock, BookingChoiceBlock, BookingFormTemplate, BookingRequest, ColumnType, PriorityColumnSettings, TagsColumnSettings } from "@/domain";
-import { copyBlockWithNewIds, routeBooking, syncFormWorkTypes, defaultBookingFormTemplate, defaultSettingsFor, DEFAULT_COLUMN_WIDTHS, flattenBlocks, newBookingBlock, numberedQuestions, questionNumber, renameFollowUpKey, serviceById, standardFieldFor, templateQuestionCount, visibleBlocks } from "@/domain";
+import { copyBlockWithNewIds, copyServiceWithNewIds, routeBooking, syncFormWorkTypes, defaultBookingFormTemplate, defaultSettingsFor, DEFAULT_COLUMN_WIDTHS, flattenBlocks, newBookingBlock, numberedQuestions, questionNumber, renameFollowUpKey, serviceById, standardFieldFor, templateQuestionCount, visibleBlocks } from "@/domain";
 import { boardRoleFor, buildPermissionContext, canViewBoard } from "@/lib/permissions/permissions";
 import { richTextToPlain } from "@/lib/rich-text";
 import { createServices } from "@/services";
@@ -1218,6 +1218,43 @@ describe("shaping the booking form", () => {
     await expect(services.booking.updateSavedBlock(SEED_WORKSPACE_ID, saved.id, { name: "deadline", block: edited.block })).rejects.toThrow(/already called/);
     await expect(services.booking.updateSavedBlock(SEED_WORKSPACE_ID, saved.id, { name: "  ", block: edited.block })).rejects.toThrow(/name/);
     expect((await services.booking.listSavedBlocks(SEED_WORKSPACE_ID)).map((b) => b.name).sort()).toEqual(["Deadline", "WHO IT'S FOR"]);
+  });
+
+  it("stashes a whole service by name, replaces one of the same name, and skips one it can no longer read (v0.203.0)", async () => {
+    const service = { ...fixtureBookingFormTemplate().services[0]!, name: "Print" };
+    const { saved, replaced } = await services.booking.stashService(SEED_WORKSPACE_ID, service, owner);
+    expect(replaced).toBe(false);
+    expect(saved.name).toBe("Print");
+    expect(saved.service.blocks.map((b) => b.id)).toEqual(service.blocks.map((b) => b.id));
+    // The same name in another case replaces it, as a saved block does.
+    const again = await services.booking.stashService(SEED_WORKSPACE_ID, { ...service, name: " print ", description: "Posters" }, owner);
+    expect(again.replaced).toBe(true);
+    expect(again.saved.id).toBe(saved.id);
+    expect(again.saved.service.description).toBe("Posters");
+    // A service the form itself would refuse is refused here too.
+    await expect(services.booking.stashService(SEED_WORKSPACE_ID, { ...service, name: "  " }, owner)).rejects.toThrow();
+    // One that got into storage in a shape the app no longer reads is skipped, not fatal.
+    await services.repos.bookingSavedServices.create({ workspaceId: SEED_WORKSPACE_ID, name: "Rubbish", service: { id: "x" } as never, createdBy: owner });
+    expect((await services.booking.listSavedServices(SEED_WORKSPACE_ID)).map((s) => s.name)).toEqual(["print"]);
+    await services.booking.deleteSavedService(saved.id);
+    expect(await services.booking.listSavedServices(SEED_WORKSPACE_ID)).toEqual([]);
+  });
+
+  it("copies a service with new ids throughout: its own, its questions' and follow-ups', its rules'", () => {
+    const source = structuredClone(fixtureBookingFormTemplate().services[0]!);
+    const single = { ...(newBookingBlock("single") as BookingChoiceBlock), followUps: { "First choice": [newBookingBlock("short")] } };
+    source.blocks = [...source.blocks, single];
+    source.routing = { enabled: true, rules: [{ id: "route-1", workTypes: ["Print"], boardId: "00000000-0000-4000-8000-000000000001" }], otherwise: { kind: "allocation" } };
+    const copy = copyServiceWithNewIds(source);
+    expect(copy.id).not.toBe(source.id);
+    const ids = (blocks: BookingBlock[]) => flattenBlocks(blocks).map((b) => b.id);
+    expect(ids(copy.blocks).length).toBe(ids(source.blocks).length);
+    expect(ids(copy.blocks).filter((id) => ids(source.blocks).includes(id))).toEqual([]);
+    expect(copy.routing!.rules[0]!.id).not.toBe("route-1");
+    expect(copy.routing!.rules[0]!.workTypes).toEqual(["Print"]);
+    // The source is left as it was.
+    expect(source.routing!.rules[0]!.id).toBe("route-1");
+    expect(copy.blocks.map((b) => (b.kind === "text" || b.kind === "separator" ? b.kind : b.label))).toEqual(source.blocks.map((b) => (b.kind === "text" || b.kind === "separator" ? b.kind : b.label)));
   });
 
   it("stores nothing when the form published is the built-in one, so it keeps up with the app", async () => {

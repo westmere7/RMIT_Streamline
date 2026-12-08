@@ -49,6 +49,7 @@ try {
     await tx`insert into booking_templates (workspace_id, name, template, created_by) values (${B}, 'B form', '{}'::jsonb, ${danh})`;
     await tx`insert into board_templates (workspace_id, name, spec, created_by) values (${B}, 'B layout', '{}'::jsonb, ${danh})`;
     await tx`insert into booking_saved_blocks (workspace_id, name, block, created_by) values (${B}, 'B block', '{}'::jsonb, ${danh})`;
+    await tx`insert into booking_saved_services (workspace_id, name, service, created_by) values (${B}, 'B service', '{}'::jsonb, ${danh})`;
     await tx`insert into direct_messages (workspace_id, sender_id, recipient_id, body) values (${B}, ${danh}, ${tom}, 'hello in B')`;
     await tx`insert into notifications (user_id, type, title, entity_type, entity_id, board_id) values (${tom}, 'COMMENT', 'B note', 'ITEM', ${item.id}, ${board.id})`;
     await tx`insert into board_members (board_id, user_id, role) values (${privateBoard.id}, ${sarah}, 'VIEWER')`;
@@ -81,6 +82,7 @@ try {
       booking_templates: ["workspace_id", [B]],
       board_templates: ["workspace_id", [B]],
       booking_saved_blocks: ["workspace_id", [B]],
+      booking_saved_services: ["workspace_id", [B]],
       direct_messages: ["workspace_id", [B]],
       notifications: ["workspace_id", [B]],
       stakeholder_departments: ["id", [dept.id]],

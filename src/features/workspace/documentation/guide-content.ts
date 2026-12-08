@@ -634,6 +634,8 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "Publish current form. Until then bookers see the live form; Undo changes drops your edits.",
       ], bullets: [
         "A Date asks for one date or a date range. Include a time adds a time of day to each. A range won't take an end before its start.",
+        "Right-click a service, on Essentials or in the Brief step's list, for Rename, Duplicate, Stash and Delete. Delete asks first.",
+        "Stash keeps a copy of the whole service for every form in the workspace. Stashed, beside Add a service, adds it back or deletes it.",
       ] },
       { title: "Saved blocks", bullets: [
         "The bookmark on any block saves it for every brief in the workspace.",

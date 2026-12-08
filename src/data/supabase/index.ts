@@ -3,6 +3,7 @@ import { SupabaseAutomationRepository } from "./repositories/automation-reposito
 import { SupabaseBoardRepository } from "./repositories/board-repository";
 import { SupabaseBoardShareRepository } from "./repositories/board-share-repository";
 import { SupabaseBookingSavedBlockRepository } from "./repositories/booking-saved-block-repository";
+import { SupabaseBookingSavedServiceRepository } from "./repositories/booking-saved-service-repository";
 import { SupabaseSubscriptionRepository } from "./repositories/subscription-repository";
 import { SupabaseItemFavouriteRepository } from "./repositories/item-favourite-repository";
 import { SupabaseBookingTemplateRepository } from "./repositories/booking-template-repository";
@@ -77,6 +78,7 @@ export function createSupabaseRepositories(): Repositories {
     savedViews: new SupabaseSavedViewRepository(),
     baselines: new SupabaseBaselineRepository(),
     bookingSavedBlocks: new SupabaseBookingSavedBlockRepository(),
+    bookingSavedServices: new SupabaseBookingSavedServiceRepository(),
     subscriptions: new SupabaseSubscriptionRepository(),
     itemFavourites: new SupabaseItemFavouriteRepository(),
     boardShares: new SupabaseBoardShareRepository(),
