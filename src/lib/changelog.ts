@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.202.6",
+    date: "2026-12-08",
+    title: "A QR code for the booking link",
+    changes: [
+      "The Booking form card in Portal and Booking has a small QR button. It opens the booking link's QR code in a pop-up, to scan or to download as a PNG for posters and slides. It's hidden while the form isn't taking requests.",
+    ],
+  },
+  {
     version: "0.202.5",
     date: "2026-12-08",
     title: "Booking alerts say where the booking went",

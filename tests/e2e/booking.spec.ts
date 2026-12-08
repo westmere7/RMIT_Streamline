@@ -269,6 +269,23 @@ test.describe("task booking", () => {
     await expect(row(page, "Alumni magazine cover")).toBeVisible();
   });
 
+  test("the booking link as a QR code, in a pop-up, gone while the form is off (v0.202.6)", async ({ page }) => {
+    await signInAs(page, "Danh");
+    await page.goto("/workspace/rmit/book");
+    const qr = page.getByTestId("portal-booking-qr");
+    await expect(qr).toBeVisible({ timeout: 20_000 });
+    await qr.click();
+    const dialog = page.getByTestId("portal-booking-qr-dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByTestId("portal-booking-qr-image").locator("svg")).toBeVisible();
+    await expect(dialog).toContainText("/rmit/booking");
+    const [download] = await Promise.all([page.waitForEvent("download"), dialog.getByTestId("portal-booking-qr-download").click()]);
+    expect(download.suggestedFilename()).toBe("rmit-booking-qr.png");
+    await page.keyboard.press("Escape");
+    await page.getByTestId("portal-allow-booking").click();
+    await expect(qr).toHaveCount(0);
+  });
+
   test("admins are told where a booking went: here, waiting on Task Allocation (v0.202.5)", async ({ page }) => {
     await signInAs(page, "Danh");
     await openBookingForm(page);

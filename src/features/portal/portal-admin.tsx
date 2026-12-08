@@ -19,6 +19,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { LinkQr } from "./link-qr";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
@@ -194,6 +195,8 @@ function PortalCard({ portal, rows, columns, hasPassword, readOnly }: { portal: 
               </Button>
             )
           }
+          // The booking link as a QR code, for posters and slides; not while the form takes no requests.
+          trailing={portal.allowBooking ? <LinkQr url={bookingUrl} label="booking form" fileName={`${ws.slug}-booking-qr`} testId="portal-booking-qr" /> : undefined}
           open={portal.allowBooking}
           // Taking requests is the form's own switch, apart from the portal's: a
           // closed portal can still take bookings, and an open one can stop.
@@ -281,6 +284,7 @@ export function LinkTile({
   onSettings,
   settings,
   action,
+  trailing,
   open,
   toggle,
   readOnly = false,
@@ -305,6 +309,8 @@ export function LinkTile({
   settings: Array<{ label: string; value: string }>;
   /** A further button beside Open and Copy link (the form's editor). */
   action?: React.ReactNode;
+  /** At the far end of the button row (the form's QR code). */
+  trailing?: React.ReactNode;
   open: boolean;
   /** The link's on/off switch, top right where it is seen first. */
   toggle: { on: boolean; pending: boolean; disabled?: boolean; onChange: (next: boolean) => void; label: string; hint?: string; testId: string };
@@ -423,6 +429,7 @@ export function LinkTile({
           {copied ? <Check /> : <Copy />} {copied ? "Copied" : "Copy link"}
         </Button>
         {action}
+        {trailing && <div className="ml-auto">{trailing}</div>}
       </div>
       {/* The address, for anything that has to read it: a test, a screen reader. Nobody else. */}
       <span className="sr-only" data-testid={testId}>

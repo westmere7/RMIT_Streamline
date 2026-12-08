@@ -684,6 +684,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "The gear opens each link's settings: name, theme, columns, what it opens on, and the page shown while the form takes no requests.",
         "Save each dialog; Discard drops your changes.",
         "Members can open and copy the links; only admins change them.",
+        "The QR button on the Booking form card shows the booking link as a QR code to scan or download. Hidden while the form is off.",
         "Home has one Portal card.",
       ] },
       { title: "For guests", figures: [
