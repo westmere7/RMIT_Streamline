@@ -44,10 +44,11 @@ import { useTaskPrefetch } from "@/features/items/task-prefetch";
  */
 type CardDetail = "compact" | "standard" | "detailed";
 
+/** A card's height, and with it how much it shows. Stored under the old names, so boards keep their choice. */
 const CARD_DETAIL_OPTIONS: ReadonlyArray<{ value: CardDetail; label: string }> = [
-  { value: "compact", label: "Compact" },
-  { value: "standard", label: "Standard" },
-  { value: "detailed", label: "Detailed" },
+  { value: "compact", label: "Short" },
+  { value: "standard", label: "Medium" },
+  { value: "detailed", label: "Tall" },
 ];
 
 /**
@@ -400,8 +401,8 @@ export function KanbanView() {
             </button>
           </PopoverTrigger>
           <PopoverContent align="start" className="w-72 space-y-3 p-3">
-            <DisplayRow label="Cards">
-              <Segmented value={detail} onChange={(next) => updateSettings({ detail: next })} options={CARD_DETAIL_OPTIONS} ariaLabel="How much each card shows" testId="kanban-detail" className="flex w-full [&>button]:flex-1 [&>button]:justify-center" />
+            <DisplayRow label="Height">
+              <Segmented value={detail} onChange={(next) => updateSettings({ detail: next })} options={CARD_DETAIL_OPTIONS} ariaLabel="Card height" testId="kanban-detail" className="flex w-full [&>button]:flex-1 [&>button]:justify-center" />
             </DisplayRow>
             <DisplayRow label="Width">
               <Segmented value={width} onChange={(next) => updateSettings({ width: next })} options={LANE_WIDTH_OPTIONS} ariaLabel="Lane width" testId="kanban-width" className="flex w-full [&>button]:flex-1 [&>button]:justify-center" />

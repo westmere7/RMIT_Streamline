@@ -398,7 +398,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "Drag a card into any cell to change both.",
         "Double-click a lane's name to rename it; drag its header to reorder.",
         "Days in status: amber from a week, red from two.",
-        "Display sets how the lanes look: Cards (Compact, Standard, Detailed), Width, Open cards in (Pop-up or Panel), Days in status, and Tint lanes.",
+        "Display sets how the lanes look: Height (Short, Medium, Tall: the taller, the more a card shows), Width, Open cards in (Pop-up or Panel), Days in status, and Tint lanes.",
       ] },
       { title: "Gantt baselines", steps: [
         "When the plan is agreed, open Baseline and save one.",

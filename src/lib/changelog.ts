@@ -18,6 +18,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.207.3",
+    date: "2026-12-08",
+    title: "Kanban card Height",
+    changes: ["Display's Cards setting is now Height (Short, Medium, Tall), beside Width: the taller the card, the more it shows. Boards keep the setting they had."],
+  },
+  {
     version: "0.207.2",
     date: "2026-12-08",
     title: "Calmer Kanban cards",
