@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.207.0",
+    date: "2026-12-08",
+    title: "Tracked parts of the form are marked",
+    changes: [
+      "In the form editor, a small chart icon marks the parts whose answers the Dashboard counts: Who is asking, Needed by and urgency, the service, the deliverables and their asset types. Its tip says what each feeds. The task name, the link and your own questions only go into the brief, and carry no mark.",
+    ],
+  },
+  {
     version: "0.206.0",
     date: "2026-12-08",
     title: "Every question numbered, in the brief's order too",

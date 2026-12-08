@@ -1,6 +1,7 @@
 "use client";
 
-import { GripVertical } from "lucide-react";
+import { ChartColumn, GripVertical } from "lucide-react";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -190,6 +191,29 @@ export function DragHandle({
 }
 
 /** A small icon button in a section's title bar. */
+/**
+ * Marks a part of the form whose answer the Dashboard and the reports count,
+ * as against one that only goes into the brief. `what` says what it feeds.
+ */
+export function TrackedMark({ what, testId }: { what: string; testId?: string }) {
+  return (
+    <SimpleTooltip label={`Tracked: ${what}`} instant>
+      <span tabIndex={0} aria-label={`Tracked: ${what}`} className="inline-flex shrink-0 items-center rounded p-0.5 text-accent-soft-foreground focus-visible:outline-2 focus-visible:outline-ring" data-testid={testId ?? "tracked-mark"}>
+        <ChartColumn className="size-3.5" aria-hidden />
+      </span>
+    </SimpleTooltip>
+  );
+}
+
+/** What each tracked part of the form feeds, for its mark's tip. */
+export const TRACKED = {
+  who: "requests are counted by who asked and their department on the Dashboard.",
+  timing: "due dates and urgency feed the on-time, overdue and urgency figures.",
+  service: "decides the team and board the work is counted under.",
+  assetsList: "each deliverable counts as an asset, by type, on the Dashboard.",
+  assetTypes: "counted by asset type on the Dashboard.",
+} as const;
+
 export function Handle({ label, onClick, disabled, destructive, testId, children }: { label: string; onClick: () => void; disabled?: boolean; destructive?: boolean; testId?: string; children: React.ReactNode }) {
   return (
     <Button type="button" variant="ghost" size="icon-xs" aria-label={label} title={label} onClick={onClick} disabled={disabled} className={cn("text-muted-foreground", destructive && "hover:text-destructive")} data-testid={testId}>

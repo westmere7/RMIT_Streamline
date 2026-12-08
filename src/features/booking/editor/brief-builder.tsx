@@ -44,7 +44,7 @@ function savedName(block: BookingBlock): string {
 }
 import { NumberBadge, slug } from "../booking-fields";
 import { ChoiceChips } from "./choice-chips";
-import { DragHandle, EDITOR_HOVER_OUTLINE, EditorSection, Handle, Segmented, TextBox } from "./editor-controls";
+import { DragHandle, EDITOR_HOVER_OUTLINE, EditorSection, Handle, Segmented, TextBox, TrackedMark } from "./editor-controls";
 import { plainLabel } from "@/lib/rich-text";
 
 /**
@@ -134,6 +134,8 @@ export interface FixedEntry {
   aside?: React.ReactNode;
   children: React.ReactNode;
   testId: string;
+  /** What the Dashboard reads from it, when it reads anything: a tracked mark beside its title. */
+  tracked?: string;
   /** Its own entries in the right-click menu, after Move up and Move down. */
   actions?: MenuAction[];
 }
@@ -351,6 +353,7 @@ function FixedEditor({ entry, number, onMove, canMove, insertAbove, insertBelow 
             <DragHandle label={`Reorder ${entry.label}`} testId={`${entry.testId}-drag`} setRef={setActivatorNodeRef} listeners={{ ...listeners, onKeyDown: arrowMove(onMove) }} attributes={attributes} className="-ml-1" />
             {number !== null && <NumberBadge n={number} />}
             {entry.title}
+            {entry.tracked && <TrackedMark what={entry.tracked} testId={`${entry.testId}-tracked`} />}
           </>
         }
         aside={entry.aside}

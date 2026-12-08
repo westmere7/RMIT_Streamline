@@ -641,6 +641,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "Editor settings, beside Open form, kept in this browser: Fade other blocks (Light or Strong), Ask before deleting, Show question numbers.",
         "Saved blocks go by their question. Save as a block saves at once.",
         "A text block is rich text: headings, lists, colours, links. Its headings head that part of the brief.",
+        "A small chart icon marks what the Dashboard counts: Who is asking, Needed by and urgency, the service, the deliverables and asset types. Everything else only goes into the brief.",
         "Under Who is asking, drag anything into the order you want: the task name, Needed by with urgency, the service question, and your own blocks. The first three move but can't be duplicated or removed.",
         "To move something from the keyboard, focus its grip and press the up or down arrow.",
         "Right-click almost anything in the editor for what it can do: a block, a fixed part, a choice, a routing rule, a saved block, a stashed service. A text box you're typing in keeps the browser's menu.",

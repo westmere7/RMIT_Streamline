@@ -830,6 +830,22 @@ test.describe("task booking", () => {
     await expect(page.getByTestId(`editor-block-${freshId}`)).toHaveCount(0);
   });
 
+  test("parts the Dashboard counts wear a tracked mark that says what they feed; the brief-only ones don't (v0.207.0)", async ({ page }) => {
+    await signInAs(page, "Danh");
+    await openBookPage(page);
+    for (const id of ["editor-requester-block-tracked", "editor-request-block-tracked", "editor-service-question-tracked"]) await expect(page.getByTestId(id)).toBeVisible();
+    // The task name and Overview's own questions only go into the brief.
+    await expect(page.getByTestId("editor-title-block-tracked")).toHaveCount(0);
+    await page.getByTestId("basics-add-short").click();
+    await expect(page.getByTestId("basics-blocks").locator('[data-testid^="editor-block-b-"]').last().getByTestId(/tracked/)).toHaveCount(0);
+    await page.getByTestId("editor-request-block-tracked").hover();
+    await expect(page.getByRole("tooltip")).toContainText("Tracked: due dates and urgency");
+    await page.getByTestId("editor-tab-assets").click();
+    await expect(page.getByTestId("editor-assets-list-tracked")).toBeVisible();
+    await expect(page.getByTestId("editor-assets-types-tracked")).toBeVisible();
+    await expect(page.getByTestId("editor-assets-link").getByTestId(/tracked/)).toHaveCount(0);
+  });
+
   test("a text block is rich text: no level to pick, and its headings head that part of the brief (v0.206.0)", async ({ page }) => {
     await signInAs(page, "Danh");
     await openBookPage(page);

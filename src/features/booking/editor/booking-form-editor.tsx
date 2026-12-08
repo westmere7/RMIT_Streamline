@@ -54,7 +54,7 @@ import { PreviewDialog } from "./preview-dialog";
 import { ReceiptLinksOffPrompt } from "./receipt-links-prompt";
 import { RoutingDialog } from "./routing-dialog";
 import { PastFormsButton, PublishDialog, PublishedFormCard, ScheduledFormCard, type PublishedFormInfo } from "./published-form";
-import { DragHandle, EDITOR_HOVER_OUTLINE, EditorSection, Handle, TextBox } from "./editor-controls";
+import { DragHandle, EDITOR_HOVER_OUTLINE, EditorSection, Handle, TextBox, TRACKED, TrackedMark } from "./editor-controls";
 import { TemplatesPanel } from "./templates-menu";
 import { useEditorSettings } from "./editor-settings";
 import { SavedFormsDialog, type SavedFormsActions } from "./saved-forms-dialog";
@@ -909,6 +909,7 @@ function BasicsPane({
         </span>
       ),
       testId: "editor-request-block",
+      tracked: TRACKED.timing,
       actions: OPTIONAL_KEYS.map((key): MenuAction => {
         const on = draft.basics.fields.some((f) => f.key === key);
         return {
@@ -946,6 +947,7 @@ function BasicsPane({
         </span>
       ),
       testId: "editor-service-question",
+      tracked: TRACKED.service,
       actions: [{ type: "item", label: "Add a service", icon: <Plus />, onSelect: onAddService, testId: "basics-menu-add-service" }],
       children: (
         <>
@@ -1027,6 +1029,7 @@ function BasicsPane({
             <>
               {showNumbers && bookingQuestionNumbers(draft, null).get("@who") && <NumberBadge n={bookingQuestionNumbers(draft, null).get("@who")!} />}
               Who is asking
+              <TrackedMark what={TRACKED.who} testId="editor-requester-block-tracked" />
             </>
           }
           aside={<span className="text-2xs text-muted-foreground">Always asked, always required</span>} testId="editor-requester-block">
@@ -1606,6 +1609,7 @@ function AssetsPane({ form, draft, update, numbers }: { form: BookingFormData; d
             <>
               {badge("@assets-list")}
               The deliverables
+              <TrackedMark what={TRACKED.assetsList} testId="editor-assets-list-tracked" />
             </>
           }
           aside={
@@ -1633,6 +1637,7 @@ function AssetsPane({ form, draft, update, numbers }: { form: BookingFormData; d
             <>
               {badge("@asset-types")}
               Asset types
+              <TrackedMark what={TRACKED.assetTypes} testId="editor-assets-types-tracked" />
             </>
           }
           aside={
