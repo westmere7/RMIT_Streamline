@@ -165,6 +165,9 @@ export interface TrackerAssetSource<T> {
   value: T | null;
 }
 
+/** What in a sheet's Done column counts as done. */
+export type DoneRule = "ticked" | "words" | "values" | "filled";
+
 export interface TrackerAssetMapping {
   /** The column naming each asset. A row with neither a name nor a type is not an asset. */
   name: EntityId | null;
@@ -180,8 +183,13 @@ export interface TrackerAssetMapping {
   pic: TrackerAssetSource<EntityId[]>;
   /** A date column; the value is an ISO date. */
   due: TrackerAssetSource<string>;
-  /** A checkbox (ticked is done) or a dropdown, with the choices that count as done. */
-  done: { columnId: EntityId | null; values: string[] };
+  /**
+   * The column saying a row is done, and what in it counts as done (`rule`):
+   * a tick, the usual done words, the words (or dropdown choices) in `values`,
+   * or anything at all. Absent rule: a checkbox counts ticked, a dropdown its
+   * chosen values, text its values else the done words (doneRuleOf).
+   */
+  done: { columnId: EntityId | null; values: string[]; rule?: DoneRule };
   /** Columns written into the line's spec, "Format: HTML5 · Size: 300x250". */
   spec: EntityId[];
   /** Link columns, each becoming a link on the line under the column's name. */

@@ -43,6 +43,9 @@ import {
   type RoleMismatch,
   type Item,
   type TrackerAssetMapping,
+  type DoneRule,
+  DONE_RULE_LABELS,
+  doneRuleOf,
   type TrackerCellValue,
   type TrackerColumn,
   type TrackerSheet,
@@ -397,6 +400,65 @@ function useTaskSearch(query: string, enabled: boolean) {
  * be changed, or replaced by one value for every row ("everything here is
  * Jane's"). A line count underneath says what the task will get.
  */
+/**
+ * What in the Done column counts as done: a tick, the usual done words, words
+ * of your own (a dropdown's own choices, picked as chips below), or anything
+ * at all. Ticking a line on the task writes the matching mark back.
+ */
+function DoneRulePicker({ column, done, onChange }: { column: TrackerColumn; done: TrackerAssetMapping["done"]; onChange: (done: TrackerAssetMapping["done"]) => void }) {
+  const list = column.type === "list";
+  const rule = doneRuleOf(done, column);
+  const rules: DoneRule[] = list ? ["values", "words", "filled"] : ["ticked", "words", "values", "filled"];
+  const label = (r: DoneRule) => (list && r === "values" ? "These choices" : list && r === "filled" ? "Any choice" : DONE_RULE_LABELS[r]);
+  const hint: Record<DoneRule, string> = {
+    ticked: "✓, ✔, x or yes in the cell. A tick on the task writes ✓.",
+    words: list ? "A choice like Done, Delivered or Approved." : "Done, Complete, Delivered, Approved and the like. A tick on the task writes Done.",
+    values: list ? "The choices picked below." : "Any of your words. A tick on the task writes the first.",
+    filled: list ? "Any choice at all." : "Anything in the cell. A tick on the task writes Done.",
+  };
+  // Typed as one line, kept as a list once the box is left.
+  const [words, setWords] = React.useState(done.values.join(", "));
+  const [seen, setSeen] = React.useState(done.values);
+  if (seen !== done.values) {
+    setSeen(done.values);
+    setWords(done.values.join(", "));
+  }
+  return (
+    <div className="space-y-1.5" data-testid="map-done-rule">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-2xs text-muted-foreground">Counts as done</span>
+        <div role="radiogroup" aria-label="What counts as done" className="inline-flex flex-wrap rounded-lg border border-border/70 bg-surface p-0.5">
+          {rules.map((r) => (
+            <button
+              key={r}
+              type="button"
+              role="radio"
+              aria-checked={rule === r}
+              onClick={() => onChange({ ...done, rule: r })}
+              className={cn("rounded-md px-2 py-0.5 text-xs font-medium transition-colors", rule === r ? "state-on" : "text-muted-foreground hover:text-foreground")}
+              data-testid={`map-done-rule-${r}`}
+            >
+              {label(r)}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="text-2xs text-muted-foreground">{hint[rule]}</p>
+      {!list && rule === "values" && (
+        <Input
+          value={words}
+          onChange={(e) => setWords(e.target.value)}
+          onBlur={() => onChange({ ...done, values: [...new Set(words.split(",").map((w) => w.trim()).filter(Boolean))] })}
+          placeholder="Words that mean done, e.g. Ready, OK, Shipped"
+          aria-label="Words that mean done"
+          className="h-8 max-md:h-10"
+          data-testid="map-done-words"
+        />
+      )}
+    </div>
+  );
+}
+
 export function TaskAssetsDialog({
   sheet,
   open,
@@ -766,8 +828,9 @@ function TaskAssetsForm({ sheet, presetItem, initialMapping, afterLink, onClose 
             fallback={<span className="flex h-8 w-full min-w-0 items-center rounded-md border border-dashed border-border px-2 text-[13px] text-muted-foreground max-md:h-10">Not done</span>}
           >
             {warn(mapping.done.columnId, "done")}
-            {listCol && listCol.type !== "list" && listCol.type !== "checkbox" && <p className="text-2xs text-muted-foreground">Done, Delivered, Approved and the like count as done.</p>}
-            {listCol?.type === "list" && (
+            {listCol?.type === "checkbox" && <p className="text-2xs text-muted-foreground">A ticked box counts as done.</p>}
+            {listCol && listCol.type !== "checkbox" && <DoneRulePicker column={listCol} done={mapping.done} onChange={(done) => set({ done })} />}
+            {listCol?.type === "list" && doneRuleOf(mapping.done, listCol) === "values" && (
               <div className="space-y-1">
               <p className="text-2xs text-muted-foreground">These count as done</p>
               <div className="flex flex-wrap gap-1.5" aria-label="Choices that count as done">

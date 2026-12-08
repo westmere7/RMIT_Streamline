@@ -987,6 +987,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
       { title: "Rows and columns that don't fit", bullets: [
         "Repeated headers and totals are left out; section labels become headers.",
         "Mark rows decides by hand: Asset, Leave out, or Heading.",
+        "Under Done, Counts as done picks the rule: a tick, done words, your own words, or anything in the cell. Ticking an asset on the task writes that mark back.",
         "Dates typed as text, and counts like 3 pcs, are read as you would expect.",
         "A column that doesn't fit its part asks what to do: clear what it can't read, Choose another column, or New column.",
       ] },

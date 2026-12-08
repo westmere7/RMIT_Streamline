@@ -114,6 +114,44 @@ test.describe("tracker sheets as task assets", () => {
     await expect(bar).toContainText(/0 assets|No assets/);
   });
 
+  test("Done can count a tick, done words, your own words or any text, and the choice is kept (v0.208.0)", async ({ page }) => {
+    await openTracker(page);
+    const ctaAt = await page.locator("thead th").filter({ hasText: /^CTA$/ }).evaluate((th) => [...th.parentElement!.children].indexOf(th));
+    // The first data row with a CTA (a heading row spans the sheet and has none).
+    const firstCta = await page.getByTestId("tracker-grid").evaluate((grid, at) => [...grid.querySelectorAll("tbody tr")].map((tr) => (tr.children[at] as HTMLElement | undefined)?.innerText.trim() ?? "").find((t) => t.length > 0) ?? "", ctaAt);
+    expect(firstCta).not.toBe("");
+    await page.getByTestId("task-assets-button").click();
+    const dialog = page.getByTestId("task-assets-dialog");
+    await dialog.getByTestId("task-assets-search").fill("a");
+    await dialog.getByTestId("task-assets-hits").getByRole("button").first().click();
+    await dialog.getByTestId("map-name").click();
+    await page.getByRole("option", { name: "Format", exact: true }).click();
+    // Done read from a text column, CTA.
+    await dialog.getByTestId("map-done").click();
+    await page.getByRole("option", { name: "CTA", exact: true }).click();
+    const preview = dialog.getByTestId("task-assets-preview");
+    const count = async () => Number(((await preview.innerText()).match(/(\d+) assets?/) ?? [, "0"])[1]);
+    const doneCount = async () => Number(((await preview.innerText()).match(/(\d+) done/) ?? [, "0"])[1]);
+    await expect(dialog.getByTestId("map-done-rule")).toBeVisible();
+    // Not empty: every asset with a CTA is done. Done words: no CTA is a done word.
+    expect(await count()).toBeGreaterThan(0);
+    await dialog.getByTestId("map-done-rule-filled").click();
+    await expect.poll(doneCount).toBeGreaterThan(0);
+    await dialog.getByTestId("map-done-rule-words").click();
+    await expect.poll(doneCount).toBe(0);
+    // Your own words: one CTA named, the rows with it count.
+    await dialog.getByTestId("map-done-rule-values").click();
+    await dialog.getByTestId("map-done-words").fill(firstCta);
+    await dialog.getByTestId("map-done-words").blur();
+    await expect.poll(doneCount).toBeGreaterThan(0);
+    // Kept: saved, then reopened from the sheet's settings.
+    await dialog.getByTestId("map-done-rule-filled").click();
+    await dialog.getByTestId("task-assets-save").click();
+    await expect(dialog).toBeHidden();
+    await page.getByTestId("linked-sheet-settings").click();
+    await expect(page.getByTestId("task-assets-dialog").getByTestId("map-done-rule-filled")).toHaveAttribute("aria-checked", "true");
+  });
+
   test("editing the sheet changes the task's assets, and unlinking takes them off", async ({ page }) => {
     await openTracker(page);
     await page.getByTestId("task-assets-button").click();

@@ -1,6 +1,6 @@
 import type { ItemAsset } from "@/domain/item/item-asset";
 import { TRACKER_COLUMN_TYPE_LABELS, type TrackerAssetMapping, type TrackerColumn, type TrackerSheet } from "@/domain/tracker/tracker";
-import { NEW_ASSET_COLUMN, cellNameFor, freeColumnName, specColumnIds, wrongColumnType, type AssetPerson, type AssetRole } from "@/domain/tracker/tracker-assets";
+import { NEW_ASSET_COLUMN, cellNameFor, doneCellValue, freeColumnName, specColumnIds, wrongColumnType, type AssetPerson, type AssetRole } from "@/domain/tracker/tracker-assets";
 
 /**
  * Moving a task's own asset lines into its tracker sheet, worked out before
@@ -116,7 +116,7 @@ export function planLineMove(sheet: Pick<TrackerSheet, "columns">, mapping: Trac
     if (!column) addColumn(NEW_ASSET_COLUMN.done.name);
     else {
       cannotHold(column, "done");
-      if (column.type === "list" && mapping.done.values.length === 0) plan.blockers.push(`No choice in “${column.name}” means done. Choose one in the asset settings first.`);
+      if (doneCellValue(column, mapping.done) === null) plan.blockers.push(`No choice in “${column.name}” means done. Choose one in the asset settings first.`);
     }
   }
 

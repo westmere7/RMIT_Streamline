@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.208.0",
+    date: "2026-12-08",
+    title: "Choose what counts as done in a sheet",
+    changes: [
+      "A sheet used for a task's assets can say what in its Done column counts as done: a tick (✓, x or yes), done words (Done, Delivered, Approved…), words of your own, or anything at all. A dropdown offers its own choices, done words or any choice. Ticking an asset on the task writes the matching mark back. Sheets already linked read as before until you pick one.",
+    ],
+  },
+  {
     version: "0.207.3",
     date: "2026-12-08",
     title: "Kanban card Height",

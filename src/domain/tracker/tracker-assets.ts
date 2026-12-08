@@ -1,6 +1,6 @@
 import type { EntityId } from "@/domain/common/types";
 import { normalizeAssetLinks, type AssetLink } from "@/domain/item/item-asset";
-import { TRACKER_COLUMN_TYPE_LABELS, personIds, personValue, type TrackerAssetMapping, type TrackerCellValue, type TrackerColumn, type TrackerColumnType, type TrackerRow, type TrackerSheet } from "@/domain/tracker/tracker";
+import { TRACKER_COLUMN_TYPE_LABELS, personIds, personValue, type DoneRule, type TrackerAssetMapping, type TrackerCellValue, type TrackerColumn, type TrackerColumnType, type TrackerRow, type TrackerSheet } from "@/domain/tracker/tracker";
 import { MAX_QUANTITY, readDate, readQuantity } from "@/domain/tracker/tracker-values";
 import { shareMergedCells } from "@/domain/tracker/cell-spans";
 import { evaluateFormulas } from "@/domain/tracker/formulas";
@@ -63,7 +63,8 @@ export function normalizeAssetMapping(raw: unknown, columns: readonly TrackerCol
     return { columnId: column(s.columnId), value: read(s.value) };
   };
   const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
-  const done = (m.done && typeof m.done === "object" ? m.done : {}) as { columnId?: unknown; values?: unknown };
+  const done = (m.done && typeof m.done === "object" ? m.done : {}) as { columnId?: unknown; values?: unknown; rule?: unknown };
+  const doneRule = typeof done.rule === "string" && (DONE_RULES as readonly string[]).includes(done.rule) ? (done.rule as DoneRule) : null;
   const nameValue = text(m.nameValue);
   return {
     name: column(m.name),
@@ -72,7 +73,7 @@ export function normalizeAssetMapping(raw: unknown, columns: readonly TrackerCol
     quantity: source(m.quantity, (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && Math.round(v) <= MAX_QUANTITY ? Math.round(v) : null)),
     pic: source(m.pic, (v) => (Array.isArray(v) ? v.filter((id): id is string => typeof id === "string" && !!id) : null)),
     due: source(m.due, (v) => (typeof v === "string" && isRealIsoDate(v) ? v : null)),
-    done: { columnId: column(done.columnId), values: Array.isArray(done.values) ? done.values.filter((v): v is string => typeof v === "string") : [] },
+    done: { columnId: column(done.columnId), values: Array.isArray(done.values) ? done.values.filter((v): v is string => typeof v === "string") : [], ...(doneRule ? { rule: doneRule } : {}) },
     spec: Array.isArray(m.spec) ? m.spec.map((id) => (specBreakKind(id) ? (id as string) : column(id))).filter((id): id is string => !!id) : [],
     links: Array.isArray(m.links) ? m.links.map(column).filter((id): id is string => !!id) : [],
     ...(Array.isArray(m.ignoreRows) && m.ignoreRows.length ? { ignoreRows: [...new Set(m.ignoreRows.filter((id): id is string => typeof id === "string" && !!id))] } : {}),
@@ -101,6 +102,62 @@ export function newSpecBreak(kind: SpecBreakKind): string {
 
 /** Choices that read as finished, offered as the Done values of a dropdown. */
 const DONE_WORDS = /^(done|complete|completed|delivered|approved|final|finished|live|published|sent|signed off|closed)$/i;
+
+/** A tick typed into a text cell. */
+const TICK_MARKS = /^(✓|✔|☑|✅|x|yes|y|true)$/i;
+/** What a tick is written as into a text cell. */
+export const TICK_TEXT = "✓";
+
+export const DONE_RULES = ["ticked", "words", "values", "filled"] as const;
+
+export const DONE_RULE_LABELS: Record<DoneRule, string> = {
+  ticked: "A tick",
+  words: "Done words",
+  values: "These words",
+  filled: "Not empty",
+};
+
+/**
+ * The rule a mapping's Done column reads by: the one chosen, else what the
+ * column suggests (a checkbox is ticked, a dropdown its chosen choices, text
+ * its own words if any were given, else the usual done words).
+ */
+export function doneRuleOf(done: TrackerAssetMapping["done"], column: Pick<TrackerColumn, "type"> | null): DoneRule {
+  if (done.rule) return done.rule;
+  if (column?.type === "checkbox") return "ticked";
+  if (column?.type === "list" || done.values.length > 0) return "values";
+  return "words";
+}
+
+/** Whether a Done cell counts as done under the mapping's rule. */
+export function isDoneCell(value: TrackerCellValue | undefined, column: TrackerColumn, done: TrackerAssetMapping["done"]): boolean {
+  if (column.type === "checkbox") return value === true;
+  const text = cellText(value);
+  if (!text) return false;
+  switch (doneRuleOf(done, column)) {
+    case "ticked":
+      return TICK_MARKS.test(text);
+    case "words":
+      return DONE_WORDS.test(text);
+    case "values":
+      return done.values.some((v) => v.trim().toLowerCase() === text.toLowerCase());
+    default:
+      return true;
+  }
+}
+
+/** What ticking a line on the task writes into a Done cell; null when the rule gives nothing to write. */
+export function doneCellValue(column: TrackerColumn, done: TrackerAssetMapping["done"]): TrackerCellValue {
+  if (column.type === "checkbox") return true;
+  switch (doneRuleOf(done, column)) {
+    case "ticked":
+      return column.type === "list" ? null : TICK_TEXT;
+    case "values":
+      return done.values[0] ?? null;
+    default:
+      return column.type === "list" ? ((column.options ?? []).find((o) => DONE_WORDS.test(o)) ?? null) : DONE_TEXT;
+  }
+}
 
 /** A dropdown's choices that read as finished, ticked as its Done values when it is chosen. */
 export function doneChoicesOf(column: Pick<TrackerColumn, "type" | "options">): string[] {
@@ -374,8 +431,10 @@ export function sheetLineCells(
       value = column.type === "person" ? personValue(ids) : ids.map((id) => cellNameFor(id, people) ?? "").filter(Boolean).join(", ") || null;
     } else {
       const done = raw !== null;
-      if (column.type === "list" && mapping.done.values.length === 0) return { cells: [], refused: "No choice in the sheet's Done column means done. Choose one in its asset settings." };
-      value = column.type === "checkbox" ? done : done ? (mapping.done.values[0] ?? DONE_TEXT) : null;
+      const written = doneCellValue(column, mapping.done);
+      // Only a dropdown can have nothing to write: no choice of it set to mean done.
+      if (done && written === null) return { cells: [], refused: "No choice in the sheet's Done column means done. Choose one in its asset settings." };
+      value = column.type === "checkbox" ? done : done ? written : null;
     }
     cells.push({ columnId: column.id, value });
   }
@@ -534,7 +593,6 @@ export function sheetAssetLines(sheet: Pick<TrackerSheet, "columns" | "rows">, m
   const picCol = col(mapping.pic.columnId);
   const dueCol = col(mapping.due.columnId);
   const doneCol = col(mapping.done.columnId);
-  const doneValues = new Set(mapping.done.values.map((v) => v.toLowerCase()));
   const linkCols = mapping.links.map(col).filter((c): c is TrackerColumn => !!c);
 
   const lines: SheetAssetLine[] = [];
@@ -570,7 +628,7 @@ export function sheetAssetLines(sheet: Pick<TrackerSheet, "columns" | "rows">, m
     const dueDate = readDate(cell(dueCol)) ?? mapping.due.value;
 
     const doneCell = cell(doneCol);
-    const done = doneCol ? (doneCol.type === "checkbox" ? doneCell === true : isDoneText(cellText(doneCell), doneCol, doneValues)) : false;
+    const done = doneCol ? isDoneCell(doneCell, doneCol, mapping.done) : false;
 
     const spec = specText(mapping.spec, col, (c) => (c.type === "person" ? namesIn(row.cells[c.id], people) : cellText(row.cells[c.id])));
     const links: AssetLink[] = linkCols.flatMap((c) => {
@@ -649,12 +707,6 @@ export function isRealIsoDate(value: string): boolean {
  * is not a dropdown and has none chosen takes the usual words (Done, Delivered,
  * Approved…).
  */
-function isDoneText(text: string, column: TrackerColumn, values: ReadonlySet<string>): boolean {
-  if (!text) return false;
-  if (values.size > 0) return values.has(text.toLowerCase());
-  return column.type !== "list" && DONE_WORDS.test(text);
-}
-
 /** A People cell as names, for a spec line. */
 function namesIn(value: TrackerCellValue | undefined, people: readonly AssetPerson[]): string {
   return personIds(value)
