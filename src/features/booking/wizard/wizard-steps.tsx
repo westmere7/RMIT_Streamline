@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RichText } from "@/components/shared/rich-text";
 import type { BookingBlock, BookingForm as BookingFormData, BookingFormTemplate, BookingRequest, BookingServiceType, BookingStandardKey } from "@/domain";
-import { bookingDestination, isAnswerEmpty, isQuestionBlock, openFollowUps, questionNumbers, serviceById, usableAnswer, visibleBlocks } from "@/domain";
+import { BASICS_SLOT_KEYS, basicsEntryId, basicsLayout, bookingDestination, isAnswerEmpty, isQuestionBlock, openFollowUps, questionNumbers, serviceById, usableAnswer, visibleBlocks } from "@/domain";
 import { SPAN } from "../booking-fields";
 import { colorClasses } from "@/lib/colors";
 import { formatShortDate } from "@/lib/dates/dates";
@@ -59,7 +59,24 @@ export function StepBasics({
   // Signed out the three are boxes in the grid, as they always were.
   const accountRow = !!identity && !!hiddenKeys?.includes("requesterName") && hiddenKeys.includes("requesterEmail");
   const besideCard = accountRow ? (fields.find((f) => f.key === "department") ?? null) : null;
-  const gridFields = besideCard ? fields.filter((f) => f !== besideCard) : fields;
+  // Who is asking stays at the top; everything under it goes in the form's own order.
+  const placed = new Set<BookingStandardKey>([...BASICS_SLOT_KEYS["@title"], ...BASICS_SLOT_KEYS["@timing"]]);
+  const gridFields = fields.filter((f) => f !== besideCard && !placed.has(f.key));
+  const layout = basicsLayout(template.basics);
+  const noNumbers = React.useMemo(() => new Map<string, string>(), []);
+  const fieldGrid = (keys: readonly BookingStandardKey[]) => {
+    const shown = fields.filter((f) => keys.includes(f.key));
+    if (!shown.length) return null;
+    return (
+      <div className="grid gap-4 sm:grid-cols-6">
+        {shown.map((field) => (
+          <div key={field.id} className={cn("col-span-6 min-w-0", SPAN[field.width])}>
+            <StandardField field={field} form={form} draft={request} onChange={patch} error={errors[field.id]} />
+          </div>
+        ))}
+      </div>
+    );
+  };
   const service = serviceById(template, request.serviceTypeId);
   // A service with one work type: that one is the answer, picked and kept.
   const lone = service?.subServices.length === 1 ? (service.subServices[0]?.name ?? null) : null;
@@ -102,7 +119,13 @@ export function StepBasics({
         </div>
       )}
 
-      <div className="space-y-3">
+      {layout.map((entry) => {
+        const id = basicsEntryId(entry);
+        if (entry.kind === "block") return <BriefBlocks key={id} blocks={[entry.block]} numbers={noNumbers} request={request} patch={patch} errors={errors} />;
+        if (entry.slot !== "@service") return <React.Fragment key={id}>{fieldGrid(BASICS_SLOT_KEYS[entry.slot])}</React.Fragment>;
+        return (
+      // The one answer that decides the rest of the form, set a little apart from the questions around it.
+      <div key={id} className="space-y-3 rounded-2xl border border-primary/25 bg-primary/[0.04] p-4" data-testid="booking-service-block">
         <Field label={template.basics.serviceLabel} required description={template.basics.serviceHint} error={errors[SERVICE_ERROR_KEY]}>
           {/* Cards rather than a dropdown: this is the one answer that decides
               what the rest of the form asks, so it is worth the room. As many
@@ -151,6 +174,8 @@ export function StepBasics({
 
         {service && <RoutingNote service={service} form={form} workTypes={request.subServices} />}
       </div>
+        );
+      })}
     </div>
   );
 }
@@ -341,7 +366,7 @@ export function StepReview({ form, template, request, assets, omit, onEditStep }
   const service = serviceById(template, request.serviceTypeId);
   const where = service ? bookingDestination(service, request.subServices, form) : null;
   const named = assets.filter((a) => a.name.trim());
-  const answered = visibleBlocks(service?.blocks ?? [], request.answers)
+  const answered = visibleBlocks([...(template.basics.blocks ?? []), ...(service?.blocks ?? [])], request.answers)
     .filter(isQuestionBlock)
     .filter((b) => !isAnswerEmpty(usableAnswer(b, request.answers[b.id]))).length;
   const brief = composeBrief(request, template);

@@ -48,12 +48,12 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "Name one person on your side to gather feedback.",
       ] },
       { title: "Book a task", figures: [
-        { shot: "booking-essentials", alt: "The booking form's Essentials step: name, email, department, title, date and kind of work" },
-        { shot: "booking-brief", alt: "The booking form's Brief step, with questions for the chosen kind of work" },
+        { shot: "booking-essentials", alt: "The booking form's Overview step: name, email, department, title, date and kind of work" },
+        { shot: "booking-brief", alt: "The booking form's Details step, with questions for the chosen kind of work" },
       ], steps: [
         "Open the booking link, or Book a task on the portal.",
-        "Essentials: your name, email, department, a title, the date, and the kind of work. The form says if the team is closed that day.",
-        "Brief: answer the questions for that kind of work.",
+        "Overview: your name, email, department, a title, the date, and the kind of work, plus any questions the team adds. The form says if the team is closed that day.",
+        "Details: answer the questions for that kind of work.",
         "Assets: each item with its type, quantity and size. You can skip this.",
         "Confirm: check everything, then book.",
       ] },
@@ -576,12 +576,12 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
     audience: "Requesters, allocators, and admins",
     sections: [
       { title: "Book a task", figures: [
-        { shot: "booking-essentials", alt: "The Essentials step of the booking form" },
+        { shot: "booking-essentials", alt: "The Overview step of the booking form" },
         { shot: "booking-confirm", alt: "The Confirm step: the request, brief and assets to check before booking" },
       ], steps: [
         "Open the booking link, Book a task on the portal, or Portal and Booking in the app.",
-        "Essentials: name, email, department, title, date, and kind of work. Signed in, your details are filled in. The form says if the team is closed on the date asked for.",
-        "Brief and Assets: the questions for that work, and each output with type, quantity and size.",
+        "Overview: name, email, department, title, date, and kind of work, plus any questions the team adds. Signed in, your details are filled in. The form says if the team is closed on the date asked for.",
+        "Details and Assets: the questions for that work, and each output with type, quantity and size.",
         "Confirm: check, then book.",
       ] },
       { title: "The receipt", figures: [
@@ -624,17 +624,20 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "Reset booking, above Archive in a booked task's menu on Task Allocation, puts it back exactly as booked: name, description, brief, columns and asset lines. Subitems go; updates stay. It asks first and cannot be undone. Not while sent back, or once allocated.",
       ] },
       { title: "Shape the form", figures: [
-        { shot: "form-editor", alt: "The booking form editor on the Brief step, with services and their questions" },
+        { shot: "form-editor", alt: "The booking form editor on the Details step, with services and their questions" },
       ], steps: [
         "Admins: Portal and Booking → Edit form on the Booking form card.",
-        "Edit the four steps: Essentials, Brief, Assets, Confirm.",
+        "Edit the four steps: Overview, Details, Assets, Confirm.",
         "For each service: its work types, its questions, and Bookings go to.",
         "Questions: short, long, link, single or multiple choice, a Date, or an Acknowledgement. Reuse them from Saved blocks.",
         "Preview the form to try it; nothing is sent.",
         "Publish current form. Until then bookers see the live form; Undo changes drops your edits.",
       ], bullets: [
         "A Date asks for one date or a date range. Include a time adds a time of day to each. A range won't take an end before its start.",
-        "Right-click a service, on Essentials or in the Brief step's list, for Rename, Duplicate, Stash and Delete. Delete asks first.",
+        "Right-click a service, on Overview or in the Details step's list, for Rename, Duplicate, Stash and Delete; or the settings icon beside a card's grip. Delete asks first.",
+        "Overview takes questions and notes of its own, as Details does, saved blocks included. Their answers go at the end of the brief.",
+        "Under Who is asking, drag anything into the order you want: the task name, Needed by with urgency, the service question, and your own blocks. The first three move but can't be duplicated or removed.",
+        "To move something from the keyboard, focus its grip and press the up or down arrow.",
         "Stash keeps a copy of the whole service for every form in the workspace. Stashed, beside Add a service, adds it back or deletes it.",
       ] },
       { title: "Saved blocks", bullets: [

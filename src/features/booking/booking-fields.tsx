@@ -627,9 +627,12 @@ export function ServiceCardShell({
   chrome,
   testId,
   className,
+  hideCheck,
 }: {
   color: ColorToken;
   icon: string;
+  /** No tick on the picked card: the editor's cards, where the fill says it and the corner holds handles. */
+  hideCheck?: boolean;
   selected?: boolean;
   onSelect?: () => void;
   /** The service's name: text in the form, an editable box in the editor. */
@@ -671,7 +674,7 @@ export function ServiceCardShell({
           <DynamicIcon name={icon} className={cn("size-4", colors.text)} />
         </span>
         <span className="min-w-0 flex-1 text-[13px] font-semibold tracking-tight">{name}</span>
-        {selected && <CircleCheck className="size-4 shrink-0" aria-hidden />}
+        {selected && !hideCheck && <CircleCheck className="size-4 shrink-0" aria-hidden />}
       </span>
       {description}
     </div>

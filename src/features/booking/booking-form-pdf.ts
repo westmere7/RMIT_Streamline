@@ -1,6 +1,6 @@
 import type { jsPDF as JsPdf } from "jspdf";
 import type { BookingBlock, BookingForm, BookingFormTemplate, BookingServiceType } from "@/domain";
-import { bookingHeaderOf, BOOKING_STANDARD_KEY_LABELS } from "@/domain";
+import { BASICS_SLOT_KEYS, basicsLayout, bookingHeaderOf, BOOKING_STANDARD_KEY_LABELS, isRequesterKey } from "@/domain";
 import { loadPng } from "@/features/dashboard/export-pdf";
 import { plainLabel } from "@/lib/rich-text";
 import { fetchFont, INK, MARGIN, MUTED, NAVY, PAGE_H, PAGE_W, PdfWriter, RED, registerFont, RULE, slugOf, type PdfImage, type Run } from "./pdf-writer";
@@ -93,7 +93,9 @@ class BookingFormPdf extends PdfWriter {
     // ---- 1. About you and your request -------------------------------------------
     const basics = template.basics;
     this.step(1, plain(basics.title) || "About you and your request", plain(basics.hint));
-    for (const field of basics.fields) {
+    // Who is asking first, then the rest in the form's own order, its own questions among them.
+    const fieldsOf = (keys: readonly string[]) => basics.fields.filter((f) => keys.includes(f.key));
+    const askField = (field: (typeof basics.fields)[number]) => {
       const label = plain(field.label) || BOOKING_STANDARD_KEY_LABELS[field.key];
       const answer =
         field.key === "department"
@@ -110,9 +112,16 @@ class BookingFormPdf extends PdfWriter {
                 ? "An email address"
                 : "A short answer";
       this.question(null, label, field.required, plain(field.description), answer, 0);
+    };
+    basics.fields.filter((f) => isRequesterKey(f.key)).forEach(askField);
+    for (const entry of basicsLayout(basics)) {
+      if (entry.kind === "block") this.block(entry.block, 0, 0, false);
+      else if (entry.slot !== "@service") fieldsOf(BASICS_SLOT_KEYS[entry.slot]).forEach(askField);
+      else {
+        this.question(null, plain(basics.serviceLabel) || "What kind of work is this?", true, plain(basics.serviceHint), "Choose one of the services below", 0);
+        for (const service of template.services) this.listItem("circle", [{ text: service.name, bold: true }, ...(plain(service.description) ? [{ text: ` — ${plain(service.description)}` }] : [])], 6);
+      }
     }
-    this.question(null, plain(basics.serviceLabel) || "What kind of work is this?", true, plain(basics.serviceHint), "Choose one of the services below", 0);
-    for (const service of template.services) this.listItem("circle", [{ text: service.name, bold: true }, ...(plain(service.description) ? [{ text: ` — ${plain(service.description)}` }] : [])], 6);
 
     // ---- 2. The brief, service by service -----------------------------------------
     this.step(2, "The brief, by service", "The questions depend on the service chosen in step 1.");

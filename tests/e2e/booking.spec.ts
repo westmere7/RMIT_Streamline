@@ -108,7 +108,7 @@ test.describe("task booking", () => {
 
     // Step one: who is asking, and what kind of work it is. Nothing moves on
     // until the questions the form insists on are answered.
-    await expect(page.getByTestId("booking-progress")).toHaveAccessibleName("Step 1 of 4: Essentials");
+    await expect(page.getByTestId("booking-progress")).toHaveAccessibleName("Step 1 of 4: Overview");
     await page.getByTestId("booking-next").click();
     await expect(page.getByText("Pick the kind of work this is")).toBeVisible();
     await page.getByTestId("booking-name").fill("Priya Nair");
@@ -487,9 +487,17 @@ test.describe("task booking", () => {
     const motion = page.getByTestId("editor-service-motion");
     await expect(motion).toBeVisible();
 
-    await motion.click({ button: "right" });
+    // The same menu from a settings icon beside the drag handle, shown on hover; no tick on the picked card.
+    const settings = page.getByTestId("editor-service-settings-motion");
+    await page.getByTestId("editor-service-label").hover();
+    await expect(settings).toHaveCSS("opacity", "0");
+    await expect(motion.locator("svg.lucide-circle-check")).toHaveCount(0);
+    await motion.hover();
+    await expect(settings).toHaveCSS("opacity", "1");
+    await settings.click();
     await page.getByTestId("service-menu-duplicate").click();
     await expect(page.getByTestId("editor-service-motion-copy")).toBeVisible();
+    await expect(page.getByRole("menu")).toHaveCount(0);
 
     // Stashed: the Stashed list appears beside Add a service.
     await expect(page.getByTestId("editor-stashed-services")).toHaveCount(0);
@@ -533,6 +541,114 @@ test.describe("task booking", () => {
     await askStash.getByRole("button", { name: "Delete", exact: true }).click();
     await expect(page.getByTestId("editor-stashed-services")).toHaveCount(0);
     await expect(page.getByTestId("editor-service-motion-graphics")).toBeVisible();
+  });
+
+  test("Overview takes blocks of its own among parts that move but stay, and their answers end the brief (v0.204.0)", async ({ page }) => {
+    await signInAs(page, "Danh");
+    await openBookPage(page);
+    const publicUrl = (await page.getByTestId("booking-public-link").getAttribute("href"))!;
+    await expect(page.getByTestId("editor-tab-basics")).toContainText("Overview");
+    await expect(page.getByTestId("editor-tab-brief")).toContainText("Details");
+
+    const builder = page.getByTestId("basics-blocks");
+    const order = () => builder.locator("[data-editor-block] > [data-testid]").evaluateAll((els) => els.map((e) => e.getAttribute("data-testid")!).filter((id) => !id.includes("-insert-")));
+    await expect.poll(order).toEqual(["editor-title-block", "editor-request-block", "editor-service-question"]);
+    // The fixed parts move by a handle, and can't be duplicated or removed.
+    for (const id of ["editor-title-block", "editor-request-block", "editor-service-question"]) {
+      await expect(page.getByTestId(`${id}-drag`)).toBeVisible();
+      await expect(page.getByTestId(id).locator('[data-testid^="editor-block-copy-"], [data-testid^="editor-block-remove-"]')).toHaveCount(0);
+    }
+
+    // A question of Overview's own, required as every new question is.
+    await page.getByTestId("basics-add-short").click();
+    const added = builder.locator('[data-testid^="editor-block-b-"]').last();
+    const blockId = (await added.getAttribute("data-testid"))!.replace("editor-block-", "");
+    await added.getByLabel("Question", { exact: true }).fill("Budget code");
+    await expect(added.getByRole("switch", { name: "Required" })).toHaveAttribute("aria-checked", "true");
+    await expect.poll(order).toEqual(["editor-title-block", "editor-request-block", "editor-service-question", `editor-block-${blockId}`]);
+
+    // Moved above the service, and Needed by moved below it, each on its own.
+    // From the keyboard: a grip's arrow keys move its entry one place.
+    const move = async (handle: string, key: "ArrowUp" | "ArrowDown", times: number) => {
+      await page.getByTestId(handle).focus();
+      for (let i = 0; i < times; i++) await page.keyboard.press(key);
+    };
+    // By mouse: dragged up onto the (tall) Service part, anywhere on it, it goes just above it.
+    const grip = page.getByTestId(`editor-block-drag-${blockId}`);
+    await grip.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    const from = (await grip.boundingBox())!;
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + from.width / 2, from.y - 20, { steps: 4 });
+    await page.mouse.move(from.x + from.width / 2, from.y - 200, { steps: 12 });
+    await page.mouse.up();
+    await expect.poll(order).toEqual(["editor-title-block", "editor-request-block", `editor-block-${blockId}`, "editor-service-question"]);
+    await move("editor-request-block-drag", "ArrowDown", 2);
+    await expect.poll(order).toEqual(["editor-title-block", `editor-block-${blockId}`, "editor-service-question", "editor-request-block"]);
+
+    // Saved blocks work on both steps: saved on Details, added on Overview, then removed again.
+    await page.getByTestId("editor-tab-brief").click();
+    await page.locator('[data-testid^="editor-block-save-"]').first().click();
+    await page.getByTestId("save-block-name").fill("Audience");
+    await page.getByTestId("save-block-submit").click();
+    await expect(page.getByTestId("save-block-dialog")).toHaveCount(0);
+    await page.getByTestId("editor-tab-basics").click();
+    await expect.poll(order).toEqual(["editor-title-block", `editor-block-${blockId}`, "editor-service-question", "editor-request-block"]);
+    await page.getByTestId("basics-saved-blocks").click();
+    await page.getByTestId("basics-saved-blocks-menu").getByTestId(/^saved-block-insert-/).first().click();
+    await expect.poll(async () => (await order()).length).toBe(5);
+    const inserted = (await order())[4]!;
+    await page.getByTestId(inserted.replace("editor-block-", "editor-block-remove-")).click();
+    await expect.poll(order).toEqual(["editor-title-block", `editor-block-${blockId}`, "editor-service-question", "editor-request-block"]);
+
+    // The preview runs it in that order, the service set apart.
+    await page.getByTestId("booking-editor-preview").click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Form in the editor" }).click();
+    const preview = page.getByTestId("booking-preview");
+    await expect(preview.getByTestId("booking-progress")).toHaveAccessibleName("Step 1 of 4: Overview");
+    const top = async (id: string) => (await preview.getByTestId(id).boundingBox())!.y;
+    expect(await top("booking-title")).toBeLessThan(await top(`booking-answer-${blockId}`));
+    expect(await top(`booking-answer-${blockId}`)).toBeLessThan(await top("booking-service-block"));
+    expect(await top("booking-service-block")).toBeLessThan(await top("booking-due"));
+    await page.getByTestId("booking-preview-close").click();
+
+    await page.getByTestId("booking-editor-publish").click();
+    await page.getByRole("button", { name: "Publish", exact: true }).click();
+    await expect(page.getByTestId("booking-editor-publish")).toBeDisabled({ timeout: 15_000 });
+
+    // A stakeholder can't leave Overview without it, and its answer comes last in the brief.
+    await signOut(page);
+    await page.goto(publicUrl);
+    await expect(page.getByTestId("booking-wizard")).toBeVisible({ timeout: 20_000 });
+    await page.getByTestId("booking-name").fill("Priya Nair");
+    await page.getByTestId("booking-email").fill("priya.nair@rmit.edu.au");
+    await page.getByTestId("booking-title").fill("Open Day budget posters");
+    await fillRequestBasics(page);
+    await page.getByTestId("booking-service-design").click();
+    if (await page.getByTestId("booking-sub-print").count()) await page.getByTestId("booking-sub-print").click();
+    await page.getByTestId("booking-next").click();
+    await expect(page.getByText("Budget code is required")).toBeVisible();
+    await expect(page.getByTestId("booking-progress")).toHaveAccessibleName("Step 1 of 4: Overview");
+    await page.getByTestId(`booking-answer-${blockId}`).fill("MKT-204");
+    await page.getByTestId("booking-next").click();
+    await expect(page.getByTestId("booking-progress")).toHaveAccessibleName("Step 2 of 4: Details");
+    await page.getByTestId("booking-answer-design-what").fill("Six A1 posters.");
+    await page.getByTestId("booking-answer-design-specs").fill("A1 portrait.");
+    await page.getByTestId("booking-answer-design-copy-yes-final-and-approved").click();
+    await page.getByTestId("booking-next").click();
+    await page.getByTestId("booking-skip-assets").click();
+    await expect(page.getByTestId("booking-recap-brief")).toContainText("MKT-204");
+    await page.getByTestId("booking-submit").click();
+    await expect(page.getByTestId("booking-receipt")).toBeVisible();
+
+    await signInAs(page, "Danh");
+    await page.goto(TASK_ALLOCATION_URL);
+    const request = row(page, "Open Day budget posters");
+    await clickRowButton(request, "Open Open Day budget posters");
+    const panel = page.getByTestId("item-panel");
+    await expect(panel).toContainText("MKT-204");
+    const text = await panel.innerText();
+    expect(text.indexOf("Budget code")).toBeGreaterThan(text.indexOf("1. What are you asking for?"));
   });
 
   test("an admin keeps forms as templates, with a word about what each is for", async ({ page }) => {

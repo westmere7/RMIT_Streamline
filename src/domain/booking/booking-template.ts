@@ -666,6 +666,66 @@ export interface BookingBasicsStep {
   /** Wording of the service chooser, which is not a field because nothing about it is optional. */
   serviceLabel: string;
   serviceHint: string | null;
+  /**
+   * The step's own questions and notes, built as a brief's blocks are and
+   * answered into the same answers (ids never shared with a service's blocks).
+   * Absent on a form that has none.
+   */
+  blocks?: BookingBlock[];
+  /**
+   * The order of everything under Who is asking: the three fixed parts
+   * ("@title", "@timing", "@service") and the blocks, by id. Absent means the
+   * fixed parts in that order, as every form was before step one had blocks.
+   * Read through `basicsLayout`, which mends a missing or unknown entry.
+   */
+  order?: string[];
+}
+
+/** The fixed parts of step one under Who is asking: the task's name, Needed by with urgency, and the service. */
+export const BASICS_SLOTS = ["@title", "@timing", "@service"] as const;
+export type BasicsSlot = (typeof BASICS_SLOTS)[number];
+
+/** One entry of step one under Who is asking, in the order the form asks them. */
+export type BasicsEntry = { kind: "slot"; slot: BasicsSlot } | { kind: "block"; block: BookingBlock };
+
+export function isBasicsSlot(id: string): id is BasicsSlot {
+  return (BASICS_SLOTS as readonly string[]).includes(id);
+}
+
+/** The standard questions each fixed part of step one holds. */
+export const BASICS_SLOT_KEYS: Record<Exclude<BasicsSlot, "@service">, readonly BookingStandardKey[]> = { "@title": ["title"], "@timing": ["dueDate", "priority"] };
+
+/**
+ * Step one under Who is asking, in order. Each fixed part appears exactly once
+ * and each block once; a fixed part the order leaves out goes where it always
+ * stood (before the service, or last), a block it leaves out goes just before
+ * the service, and ids it names that are gone are skipped.
+ */
+export function basicsLayout(basics: Pick<BookingBasicsStep, "blocks" | "order">): BasicsEntry[] {
+  const blocks = basics.blocks ?? [];
+  const byId = new Map(blocks.map((b) => [b.id, b]));
+  const seen = new Set<string>();
+  const entries: BasicsEntry[] = [];
+  for (const id of basics.order ?? []) {
+    if (seen.has(id)) continue;
+    if (isBasicsSlot(id)) entries.push({ kind: "slot", slot: id });
+    else if (byId.has(id)) entries.push({ kind: "block", block: byId.get(id)! });
+    else continue;
+    seen.add(id);
+  }
+  const serviceAt = () => {
+    const at = entries.findIndex((e) => e.kind === "slot" && e.slot === "@service");
+    return at < 0 ? entries.length : at;
+  };
+  for (const slot of ["@title", "@timing"] as const) if (!seen.has(slot)) entries.splice(serviceAt(), 0, { kind: "slot", slot });
+  for (const block of blocks) if (!seen.has(block.id)) entries.splice(serviceAt(), 0, { kind: "block", block });
+  if (!seen.has("@service")) entries.push({ kind: "slot", slot: "@service" });
+  return entries;
+}
+
+/** The ids of a layout, as `order` keeps them. */
+export function basicsEntryId(entry: BasicsEntry): string {
+  return entry.kind === "slot" ? entry.slot : entry.block.id;
 }
 
 /**
@@ -1109,6 +1169,7 @@ export function newStandardField(key: BookingStandardKey): BookingStandardField 
  * workspace has stored, and a form saved by an earlier version has no services
  * at all. A count is never worth a blank page.
  */
-export function templateQuestionCount(template: Pick<BookingFormTemplate, "services"> | null | undefined): number {
-  return (template?.services ?? []).reduce((n, service) => n + flattenBlocks(service.blocks ?? []).filter(isQuestionBlock).length, 0);
+export function templateQuestionCount(template: (Pick<BookingFormTemplate, "services"> & { basics?: Pick<BookingFormTemplate["basics"], "blocks"> }) | null | undefined): number {
+  const own = flattenBlocks(template?.basics?.blocks ?? []).filter(isQuestionBlock).length;
+  return (template?.services ?? []).reduce((n, service) => n + flattenBlocks(service.blocks ?? []).filter(isQuestionBlock).length, own);
 }

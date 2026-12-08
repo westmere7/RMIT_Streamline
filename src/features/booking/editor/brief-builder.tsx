@@ -1,8 +1,8 @@
 "use client";
 
-import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
-import { restrictToParentElement, restrictToVerticalAxis } from "@dnd-kit/modifiers";
-import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { DndContext, PointerSensor, closestCenter, pointerWithin, useSensor, useSensors, type CollisionDetection, type DragEndEvent } from "@dnd-kit/core";
+import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
+import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { AlignLeft, Bookmark, BookmarkPlus, CalendarDays, ChevronDown, CircleDot, Copy, CornerDownRight, Link2, ListChecks, LoaderCircle, Minus, Pencil, Plus, SquareCheck, TextCursorInput, Trash2, Type } from "lucide-react";
 import * as React from "react";
@@ -63,42 +63,6 @@ export interface BriefBuilderProps {
 }
 
 export function BriefBuilder({ service, onPatch, savedBlocks, onSaveBlock, onDeleteSavedBlock, onUpdateSavedBlock, onDuplicateSavedBlock }: BriefBuilderProps) {
-  const blocks = service.blocks;
-  const numbers = questionNumbers(blocks);
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
-  const [saving, setSaving] = React.useState<BookingBlock | null>(null);
-
-  const setBlocks = (next: BookingBlock[]) => onPatch({ blocks: next });
-  const patchBlock = (id: string, patch: Partial<BookingBlock>) => setBlocks(blocks.map((b) => (b.id === id ? ({ ...b, ...patch } as BookingBlock) : b)));
-  const replaceBlock = (next: BookingBlock) => setBlocks(blocks.map((b) => (b.id === next.id ? next : b)));
-  const removeBlock = (id: string) => setBlocks(blocks.filter((b) => b.id !== id));
-  const duplicateBlock = (id: string) => {
-    const at = blocks.findIndex((b) => b.id === id);
-    if (at < 0) return;
-    const next = blocks.slice();
-    // Every id in the copy is new, follow-ups included: two blocks sharing an id
-    // would share the answer given to either of them.
-    next.splice(at + 1, 0, copyBlockWithNewIds(blocks[at]!));
-    setBlocks(next);
-  };
-  const insertAt = (index: number, block: BookingBlock) => {
-    const next = blocks.slice();
-    next.splice(index, 0, block);
-    setBlocks(next);
-  };
-  const add = (kind: BookingBlockKind) => insertAt(blocks.length, newBookingBlock(kind));
-  // A copy with an id of its own: the brief and the saved block part ways here.
-  const copyOf = (saved: BookingSavedBlock): BookingBlock => copyBlockWithNewIds(saved.block);
-  const insertSaved = (saved: BookingSavedBlock) => insertAt(blocks.length, copyOf(saved));
-  const onDragEnd = (event: DragEndEvent) => {
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-    const from = blocks.findIndex((b) => b.id === active.id);
-    const to = blocks.findIndex((b) => b.id === over.id);
-    if (from < 0 || to < 0) return;
-    setBlocks(arrayMove(blocks, from, to));
-  };
-
   return (
     <div className="space-y-3" data-testid="brief-builder">
       {/* The heading of the step, which the form only shows when there is one. */}
@@ -106,52 +70,219 @@ export function BriefBuilder({ service, onPatch, savedBlocks, onSaveBlock, onDel
         <TextBox value={service.briefTitle ?? ""} onChange={(v) => onPatch({ briefTitle: v || null })} ariaLabel="Brief heading" placeholder="A heading for this step (optional)" className="text-[15px] font-semibold tracking-tight" testId="editor-brief-title" />
         <TextBox formatting value={service.briefHint ?? ""} onChange={(v) => onPatch({ briefHint: v || null })} ariaLabel="Brief hint" placeholder="A line under it (optional)" className="text-[13px] text-muted-foreground" testId="editor-brief-hint" />
       </EditorSection>
+      <BlocksBuilder
+        blocks={service.blocks}
+        onChange={({ blocks }) => onPatch({ blocks })}
+        numbered
+        testIdPrefix="brief"
+        empty={<>Nothing here yet. Add the first question below — it is what {service.name || "this service"} asks and nobody else.</>}
+        savedBlocks={savedBlocks}
+        onSaveBlock={onSaveBlock}
+        onDeleteSavedBlock={onDeleteSavedBlock}
+        onUpdateSavedBlock={onUpdateSavedBlock}
+        onDuplicateSavedBlock={onDuplicateSavedBlock}
+      />
+    </div>
+  );
+}
 
-      <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[restrictToVerticalAxis, restrictToParentElement]} onDragEnd={onDragEnd}>
-        <SortableContext items={blocks.map((b) => b.id)} strategy={verticalListSortingStrategy}>
+/**
+ * A part of a list of blocks that is not a block: it moves with the rest, by
+ * its handle, but is never duplicated or removed. Step one's task name, its
+ * Needed by and urgency, and its service question.
+ */
+export interface FixedEntry {
+  id: string;
+  /** For the handle: "Reorder <label>". */
+  label: string;
+  title: React.ReactNode;
+  aside?: React.ReactNode;
+  children: React.ReactNode;
+  testId: string;
+}
+
+export type SavedBlockActions = Pick<BriefBuilderProps, "savedBlocks" | "onSaveBlock" | "onDeleteSavedBlock" | "onUpdateSavedBlock" | "onDuplicateSavedBlock">;
+
+/**
+ * Blocks in an order, to add to, reorder, duplicate, remove and save: the body
+ * of step two's brief, and of step one, where `fixed` parts sit among them.
+ * `order` names every entry by id (the fixed parts' and the blocks'); absent,
+ * the blocks are in their own order. Every change hands back the blocks in the
+ * order they now stand, with that order.
+ */
+export function BlocksBuilder({
+  blocks,
+  order,
+  fixed = [],
+  onChange,
+  numbered,
+  testIdPrefix,
+  empty,
+  savedBlocks,
+  onSaveBlock,
+  onDeleteSavedBlock,
+  onUpdateSavedBlock,
+  onDuplicateSavedBlock,
+}: SavedBlockActions & {
+  blocks: BookingBlock[];
+  order?: string[];
+  fixed?: FixedEntry[];
+  onChange: (next: { blocks: BookingBlock[]; order: string[] }) => void;
+  numbered: boolean;
+  testIdPrefix: string;
+  empty?: React.ReactNode;
+}) {
+  const numbers = numbered ? questionNumbers(blocks) : new Map<string, string>();
+  // Dragged with the pointer; from the keyboard a grip's arrow keys move its entry one place (moveBy).
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+  const [saving, setSaving] = React.useState<BookingBlock | null>(null);
+  const fixedById = new Map(fixed.map((f) => [f.id, f]));
+  const blockById = new Map(blocks.map((b) => [b.id, b]));
+  const ids = order ?? blocks.map((b) => b.id);
+
+  const commit = (nextIds: string[], nextBlocks: Map<string, BookingBlock>) =>
+    onChange({ order: nextIds, blocks: nextIds.flatMap((id) => (nextBlocks.has(id) ? [nextBlocks.get(id)!] : [])) });
+  const withBlock = (block: BookingBlock) => new Map(blockById).set(block.id, block);
+  const patchBlock = (id: string, patch: Partial<BookingBlock>) => commit(ids, withBlock({ ...blockById.get(id)!, ...patch } as BookingBlock));
+  const replaceBlock = (next: BookingBlock) => commit(ids, withBlock(next));
+  const removeBlock = (id: string) => commit(ids.filter((x) => x !== id), blockById);
+  const insertAt = (index: number, block: BookingBlock) => {
+    const next = ids.slice();
+    next.splice(index, 0, block.id);
+    commit(next, withBlock(block));
+  };
+  // Every id in the copy is new, follow-ups included: two blocks sharing an id
+  // would share the answer given to either of them.
+  const duplicateBlock = (id: string) => insertAt(ids.indexOf(id) + 1, copyBlockWithNewIds(blockById.get(id)!));
+  const add = (kind: BookingBlockKind) => insertAt(ids.length, newBookingBlock(kind));
+  // A copy with an id of its own: the brief and the saved block part ways here.
+  const insertSaved = (saved: BookingSavedBlock) => insertAt(ids.length, copyBlockWithNewIds(saved.block));
+  const moveBy = (id: string, step: -1 | 1) => {
+    const from = ids.indexOf(id);
+    const to = from + step;
+    if (from < 0 || to < 0 || to >= ids.length) return;
+    commit(arrayMove(ids, from, to), blockById);
+  };
+  const onDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const from = ids.indexOf(String(active.id));
+    const to = ids.indexOf(String(over.id));
+    if (from < 0 || to < 0) return;
+    commit(arrayMove(ids, from, to), blockById);
+  };
+  const shown = ids.filter((id) => fixedById.has(id) || blockById.has(id));
+
+  return (
+    <div className="space-y-3" data-testid={`${testIdPrefix}-blocks`}>
+      <DndContext sensors={sensors} collisionDetection={underPointerFirst} modifiers={[restrictToVerticalAxis]} onDragEnd={onDragEnd} accessibility={{ screenReaderInstructions: { draggable: "Press the up or down arrow to move it one place, or drag it." } }}>
+        <SortableContext items={shown} strategy={verticalListSortingStrategy}>
           <div className="space-y-2">
-            {blocks.map((block, index) => (
-              <BlockEditor
-                key={block.id}
-                block={block}
-                number={numbers.get(block.id) ?? null}
-                onPatch={(patch) => patchBlock(block.id, patch)}
-                onReplace={replaceBlock}
-                onDuplicate={() => duplicateBlock(block.id)}
-                onRemove={() => removeBlock(block.id)}
-                onSave={() => setSaving(block)}
-                // The gap above every block takes an insertion; the last block takes one below as well.
-                insertAbove={<InsertLine position="top" saved={savedBlocks} onInsert={(b) => insertAt(index, b)} testId={`brief-insert-${index}`} />}
-                insertBelow={index === blocks.length - 1 ? <InsertLine position="bottom" saved={savedBlocks} onInsert={(b) => insertAt(index + 1, b)} testId={`brief-insert-${index + 1}`} /> : null}
-              />
-            ))}
+            {shown.map((id, index) => {
+              const at = ids.indexOf(id);
+              // The gap above every entry takes an insertion; the last takes one below as well.
+              const insertAbove = <InsertLine position="top" saved={savedBlocks} onInsert={(b) => insertAt(at, b)} testId={`${testIdPrefix}-insert-${index}`} />;
+              const insertBelow = index === shown.length - 1 ? <InsertLine position="bottom" saved={savedBlocks} onInsert={(b) => insertAt(at + 1, b)} testId={`${testIdPrefix}-insert-${index + 1}`} /> : null;
+              const entry = fixedById.get(id);
+              if (entry) return <FixedEditor key={id} entry={entry} onMove={(step) => moveBy(id, step)} insertAbove={insertAbove} insertBelow={insertBelow} />;
+              const block = blockById.get(id)!;
+              return (
+                <BlockEditor
+                  key={id}
+                  block={block}
+                  number={numbers.get(id) ?? null}
+                  onPatch={(patch) => patchBlock(id, patch)}
+                  onReplace={replaceBlock}
+                  onDuplicate={() => duplicateBlock(id)}
+                  onRemove={() => removeBlock(id)}
+                  onSave={() => setSaving(block)}
+                  onMove={(step) => moveBy(id, step)}
+                  insertAbove={insertAbove}
+                  insertBelow={insertBelow}
+                />
+              );
+            })}
           </div>
         </SortableContext>
       </DndContext>
 
-      {blocks.length === 0 && (
-        <p className="rounded-xl border border-dashed border-border p-6 text-center text-[13px] text-muted-foreground" data-testid="brief-builder-empty">
-          Nothing here yet. Add the first question below — it is what {service.name || "this service"} asks and nobody else.
+      {shown.length === 0 && empty && (
+        <p className="rounded-xl border border-dashed border-border p-6 text-center text-[13px] text-muted-foreground" data-testid={`${testIdPrefix}-builder-empty`}>
+          {empty}
         </p>
       )}
 
       {/* One row, always at the bottom, always the same seven, and the saved
           blocks beside them. A menu would hide the choice behind a click and
           make the shape of a brief harder to learn; these are cheap to show. */}
-      <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border/70 bg-surface/40 p-2" data-testid="brief-builder-add">
+      <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border/70 bg-surface/40 p-2" data-testid={`${testIdPrefix}-builder-add`}>
         {ADD_ORDER.map((kind) => {
           const Icon = BLOCK_ICONS[kind];
           return (
-            <Button key={kind} type="button" variant="ghost" size="sm" onClick={() => add(kind)} className="text-muted-foreground hover:text-foreground" data-testid={`brief-add-${kind}`}>
+            <Button key={kind} type="button" variant="ghost" size="sm" onClick={() => add(kind)} className="text-muted-foreground hover:text-foreground" data-testid={`${testIdPrefix}-add-${kind}`}>
               <Icon /> {BOOKING_BLOCK_LABELS[kind]}
             </Button>
           );
         })}
         <span aria-hidden className="mx-1 h-5 w-px bg-border/70" />
-        <SavedBlocksMenu saved={savedBlocks} onInsert={insertSaved} onDelete={onDeleteSavedBlock} onUpdate={onUpdateSavedBlock} onDuplicate={onDuplicateSavedBlock} />
+        <SavedBlocksMenu saved={savedBlocks} onInsert={insertSaved} onDelete={onDeleteSavedBlock} onUpdate={onUpdateSavedBlock} onDuplicate={onDuplicateSavedBlock} testIdPrefix={testIdPrefix} />
       </div>
 
       <SaveBlockDialog block={saving} existing={savedBlocks} onOpenChange={(open) => !open && setSaving(null)} onSave={onSaveBlock} />
+    </div>
+  );
+}
+
+/**
+ * The entry under the pointer, else the nearest by centre (and always the
+ * latter from the keyboard). Nearest-centre alone sends a short block dragged
+ * to the top of a tall entry past it, to the entry above.
+ */
+const underPointerFirst: CollisionDetection = (args) => {
+  const hits = pointerWithin(args);
+  return hits.length ? hits : closestCenter(args);
+};
+
+/**
+ * A grip's arrow keys: up or down one place, the grip keeping the focus and
+ * staying in view. dnd-kit's own keyboard dragging went astray in a scrolled
+ * editor and beside an entry much taller than itself (step one's service part).
+ */
+function arrowMove(onMove: (step: -1 | 1) => void) {
+  return (event: React.KeyboardEvent<HTMLElement>) => {
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    event.preventDefault();
+    const grip = event.currentTarget;
+    onMove(event.key === "ArrowUp" ? -1 : 1);
+    requestAnimationFrame(() => grip.scrollIntoView({ block: "nearest" }));
+  };
+}
+
+/** A fixed part among the blocks: a handle to move it by, its own controls, and no Duplicate or Remove. */
+function FixedEditor({ entry, onMove, insertAbove, insertBelow }: { entry: FixedEntry; onMove: (step: -1 | 1) => void; insertAbove?: React.ReactNode; insertBelow?: React.ReactNode }) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: entry.id });
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), transition: [transition, "margin 150ms ease"].filter(Boolean).join(", ") }}
+      className={cn("relative", EDITOR_HOVER_OUTLINE, isDragging && "z-10 opacity-90")}
+      data-editor-block
+    >
+      {!isDragging && insertAbove}
+      {!isDragging && insertBelow}
+      <EditorSection
+        className={cn(isDragging && "shadow-lg")}
+        testId={entry.testId}
+        title={
+          <>
+            <DragHandle label={`Reorder ${entry.label}`} testId={`${entry.testId}-drag`} setRef={setActivatorNodeRef} listeners={{ ...listeners, onKeyDown: arrowMove(onMove) }} attributes={attributes} className="-ml-1" />
+            {entry.title}
+          </>
+        }
+        aside={entry.aside}
+      >
+        {entry.children}
+      </EditorSection>
     </div>
   );
 }
@@ -164,6 +295,7 @@ function BlockEditor({
   onDuplicate,
   onRemove,
   onSave,
+  onMove,
   insertAbove,
   insertBelow,
 }: {
@@ -174,6 +306,7 @@ function BlockEditor({
   onDuplicate: () => void;
   onRemove: () => void;
   onSave: () => void;
+  onMove: (step: -1 | 1) => void;
   insertAbove?: React.ReactNode;
   insertBelow?: React.ReactNode;
   /** The gap above (or, for the last block, below) is held open while its plus is pointed at. */
@@ -200,7 +333,7 @@ function BlockEditor({
       testId={`editor-block-${block.id}`}
       title={
         <>
-          <DragHandle label={`Reorder ${name}`} testId={`editor-block-drag-${block.id}`} setRef={setActivatorNodeRef} listeners={listeners} attributes={attributes} className="-ml-1" />
+          <DragHandle label={`Reorder ${name}`} testId={`editor-block-drag-${block.id}`} setRef={setActivatorNodeRef} listeners={{ ...listeners, onKeyDown: arrowMove(onMove) }} attributes={attributes} className="-ml-1" />
           {number !== null && <NumberBadge n={number} />}
           <KindSwitch block={block} onReplace={onReplace} />
         </>
@@ -784,12 +917,14 @@ function SavedBlocksMenu({
   onDelete,
   onUpdate,
   onDuplicate,
+  testIdPrefix = "brief",
 }: {
   saved: BookingSavedBlock[];
   onInsert: (saved: BookingSavedBlock) => void;
   onDelete: (saved: BookingSavedBlock) => Promise<void>;
   onUpdate: (saved: BookingSavedBlock, input: { name: string; block: BookingBlock }) => Promise<void>;
   onDuplicate: (saved: BookingSavedBlock) => Promise<BookingSavedBlock>;
+  testIdPrefix?: string;
 }) {
   const [open, setOpen] = React.useState(false);
   const [deleting, setDeleting] = React.useState<BookingSavedBlock | null>(null);
@@ -839,13 +974,13 @@ function SavedBlocksMenu({
     <>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <Button type="button" variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground" data-testid="brief-saved-blocks">
+          <Button type="button" variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground" data-testid={`${testIdPrefix}-saved-blocks`}>
             <Bookmark /> Saved blocks
             {saved.length > 0 && <span className="text-2xs tabular">{saved.length}</span>}
             <ChevronDown className="opacity-60" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent align="start" side="top" className="w-[min(30rem,calc(100vw-2rem))] p-2" data-testid="brief-saved-blocks-menu">
+        <PopoverContent align="start" side="top" className="w-[min(30rem,calc(100vw-2rem))] p-2" data-testid={`${testIdPrefix}-saved-blocks-menu`}>
           {saved.length === 0 ? (
             <p className="px-2 py-3 text-center text-[13px] text-muted-foreground">
               Nothing saved yet. The bookmark on any block keeps it here for every brief.

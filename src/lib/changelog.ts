@@ -18,6 +18,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.204.0",
+    date: "2026-12-08",
+    title: "Overview takes questions of its own",
+    changes: [
+      "The booking form's first two steps are now Overview and Details.",
+      "Overview takes questions, notes and separators of its own, added and arranged as on Details, saved blocks included. Their answers are appended to the brief; nothing else about what a task records changes.",
+      "Under Who is asking, everything can be put in any order: the task name, Needed by with urgency, the service question and your own blocks. The first three can't be duplicated or removed.",
+      "On the form, the service question is set slightly apart, as it decides what Details asks.",
+      "In the editor, the picked service card has no tick, and a settings icon beside each card's grip, on hover, opens the same menu as a right-click.",
+      "Reordering from the keyboard now works on both steps: focus a grip and press the up or down arrow. Dragging something onto a tall part places it just before that part.",
+    ],
+  },
+  {
     version: "0.203.0",
     date: "2026-12-08",
     title: "A right-click menu on services, and stashed services",

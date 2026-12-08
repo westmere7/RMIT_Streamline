@@ -463,7 +463,7 @@ export class BookingService {
     // it actually offers - everything else is a word the caller made up.
     // Follow-ups included: a question a choice opens is still a question this
     // service asks, and an answer to one has to be allowed through.
-    const asked = new Set(flattenBlocks(service?.blocks ?? []).filter(isQuestionBlock).map((b) => b.id));
+    const asked = new Set(flattenBlocks([...(template.basics.blocks ?? []), ...(service?.blocks ?? [])]).filter(isQuestionBlock).map((b) => b.id));
     request.answers = Object.fromEntries(Object.entries(request.answers).filter(([id]) => asked.has(id)));
     const offered = new Set((service?.subServices ?? []).map((o) => o.name));
     request.subServices = request.subServices.filter((name) => offered.has(name));

@@ -19,7 +19,10 @@ import type {
   Workspace,
 } from "@/domain";
 import {
+  BASICS_SLOTS,
   BOOKING_BLOCK_KINDS,
+  basicsEntryId,
+  basicsLayout,
   dateAnswerProblem,
   formatDateAnswer,
   BOOKING_CHOICE_DISPLAYS,
@@ -291,6 +294,8 @@ export const bookingFormTemplateSchema = z
       fields: z.array(standardFieldSchema).max(20),
       serviceLabel: z.string().trim().min(1).max(160),
       serviceHint: z.string().trim().max(400).nullable().default(null),
+      blocks: z.array(blockSchema).max(30).optional(),
+      order: z.array(z.string().trim().min(1).max(80)).max(40).optional(),
     }),
     services: z.array(serviceSchema).min(1, "The form needs at least one type of service").max(20),
     assets: z.object({
@@ -323,6 +328,13 @@ export const bookingFormTemplateSchema = z
     }
     for (const key of BOOKING_LOCKED_KEYS) if (!keys.has(key)) ctx.addIssue({ code: "custom", message: `Step one has to ask for the ${LOCKED_KEY_NAMES[key]}` });
 
+    // Step one's blocks are answered into the same answers as every brief, so
+    // none of their ids may turn up in a service, nor twice among themselves.
+    const basicsIds = new Set<string>();
+    for (const block of flattenBlocks((template.basics.blocks ?? []) as BookingBlock[])) {
+      if (basicsIds.has(block.id)) ctx.addIssue({ code: "custom", message: `Step one has two blocks with the id “${block.id}”` });
+      basicsIds.add(block.id);
+    }
     const serviceIds = new Set<string>();
     for (const service of template.services) {
       if (serviceIds.has(service.id)) ctx.addIssue({ code: "custom", message: `Two services share the id “${service.id}”` });
@@ -332,6 +344,7 @@ export const bookingFormTemplateSchema = z
       const blockIds = new Set<string>();
       for (const block of flattenBlocks(service.blocks as BookingBlock[])) {
         if (blockIds.has(block.id)) ctx.addIssue({ code: "custom", message: `${service.name} has two blocks with the id “${block.id}”` });
+        if (basicsIds.has(block.id)) ctx.addIssue({ code: "custom", message: `${service.name} shares the block id “${block.id}” with step one` });
         blockIds.add(block.id);
       }
     }
@@ -353,6 +366,15 @@ export function normaliseBookingTemplate(input: unknown): BookingFormTemplate {
   }
   // An acknowledgement that may be left unticked acknowledges nothing.
   for (const service of template.services) for (const block of flattenBlocks(service.blocks)) if (block.kind === "ack") block.required = true;
+  for (const block of flattenBlocks(template.basics.blocks ?? [])) if (block.kind === "ack") block.required = true;
+  // Step one's layout kept only when it says something: no blocks and the fixed
+  // parts in their first order is the form as it always was, stored as it was.
+  if (template.basics.blocks && !template.basics.blocks.length) delete template.basics.blocks;
+  if (template.basics.order) {
+    const order = basicsLayout(template.basics).map(basicsEntryId);
+    if (!template.basics.blocks && order.join() === BASICS_SLOTS.join()) delete template.basics.order;
+    else template.basics.order = order;
+  }
   return template;
 }
 
@@ -543,6 +565,8 @@ export function validateBookingStep(step: BookingStep, request: BookingRequest, 
     // A service that offers sub-services is asking a question, and "none of
     // them" is not one of the answers it offers.
     else if (service.subServices.length > 0 && request.subServices.length === 0) errors[SUBSERVICE_ERROR_KEY] = `${service.subServiceLabel} — pick at least one`;
+    // The step's own questions, as a brief's are checked.
+    blockErrors(template.basics.blocks ?? [], request.answers, errors);
     return errors;
   }
   if (step === "brief") {
@@ -550,25 +574,33 @@ export function validateBookingStep(step: BookingStep, request: BookingRequest, 
       errors[SERVICE_ERROR_KEY] = "Pick the kind of work this is";
       return errors;
     }
-    // Only the questions the brief is actually showing: a required follow-up
-    // behind a choice nobody made is not a question anybody has failed to answer.
-    for (const block of visibleBlocks(service.blocks, request.answers)) {
-      if (!isQuestionBlock(block)) continue;
-      // An answer of another shape (the question changed kind since) counts as none.
-      const answer = usableAnswer(block, request.answers[block.id]);
-      if (block.required && isAnswerEmpty(answer)) errors[block.id] = block.kind === "ack" ? `Tick “${plainLabel(block.label)}” to go on` : `${plainLabel(block.label)} is required`;
-      // Caught here, under the question, not at the end, where the server's check would send the reader looking for it.
-      else if (answer?.kind === "link" && answer.url.trim() && !answerUrl.safeParse(answer.url).success) errors[block.id] = "That doesn't look like a link";
-      // A range with one end, a time left out, an end before the start.
-      else if (block.kind === "date" && answer?.kind === "date") {
-        const problem = dateAnswerProblem(block, answer);
-        if (problem) errors[block.id] = problem;
-      }
-    }
+    blockErrors(service.blocks, request.answers, errors);
     return errors;
   }
   // The deliverables may always be skipped, and the recap asks nothing of its own.
   return errors;
+}
+
+/**
+ * What is wrong with the answers to some blocks, written into `errors` by block id.
+ *
+ * Only the questions on show: a required follow-up behind a choice nobody made
+ * is not a question anybody has failed to answer.
+ */
+function blockErrors(blocks: readonly BookingBlock[], answers: Record<string, BookingAnswer>, errors: Record<string, string>): void {
+  for (const block of visibleBlocks(blocks, answers)) {
+    if (!isQuestionBlock(block)) continue;
+    // An answer of another shape (the question changed kind since) counts as none.
+    const answer = usableAnswer(block, answers[block.id]);
+    if (block.required && isAnswerEmpty(answer)) errors[block.id] = block.kind === "ack" ? `Tick “${plainLabel(block.label)}” to go on` : `${plainLabel(block.label)} is required`;
+    // Caught here, under the question, not at the end, where the server's check would send the reader looking for it.
+    else if (answer?.kind === "link" && answer.url.trim() && !answerUrl.safeParse(answer.url).success) errors[block.id] = "That doesn't look like a link";
+    // A range with one end, a time left out, an end before the start.
+    else if (block.kind === "date" && answer?.kind === "date") {
+      const problem = dateAnswerProblem(block, answer);
+      if (problem) errors[block.id] = problem;
+    }
+  }
 }
 
 /** Everything wrong with a request, whichever step it belongs to. What the server checks. */
@@ -651,9 +683,7 @@ export function composeBrief(request: BookingRequest, template: BookingFormTempl
   }
   if (lines.length) lines.push("", "---");
 
-  const numbers = questionNumbers(service?.blocks ?? []);
-
-  const walk = (blocks: readonly BookingBlock[], depth: number) => {
+  const walk = (blocks: readonly BookingBlock[], depth: number, numbers: Map<string, string>) => {
     for (const block of blocks) {
       if (block.kind === "separator") {
         lines.push("", "---");
@@ -678,10 +708,12 @@ export function composeBrief(request: BookingRequest, template: BookingFormTempl
       // Under its own question, and a step further in. A follow-up whose
       // question was left blank was never opened, so `openFollowUps` returns
       // nothing for it.
-      walk(openFollowUps(block, answer), Math.min(MAX_INDENT, depth + 1));
+      walk(openFollowUps(block, answer), Math.min(MAX_INDENT, depth + 1), numbers);
     }
   };
-  walk(service?.blocks ?? [], 0);
+  // The service's questions, then Overview's own appended after them, unnumbered as the form shows them.
+  walk(service?.blocks ?? [], 0, questionNumbers(service?.blocks ?? []));
+  walk(template.basics.blocks ?? [], 0, new Map());
   return lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 

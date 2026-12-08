@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, Boxes, CalendarClock, Check, Info, ChevronDown, CircleCheck, Copy, ExternalLink, Eye, FileDown, Link2, LoaderCircle, MessageSquareQuote, Palette, Pencil, Plus, Rocket, Save, SkipForward, Split, SquareKanban, Trash2, Undo2, X } from "lucide-react";
+import { Archive, Boxes, CalendarClock, Check, Info, ChevronDown, CircleCheck, Copy, ExternalLink, Eye, FileDown, Link2, LoaderCircle, MessageSquareQuote, Palette, Pencil, Plus, Rocket, Settings2, Save, SkipForward, Split, SquareKanban, Trash2, Undo2, X } from "lucide-react";
 import * as React from "react";
 import { BOARD_ROW, TEAM_ROW } from "@/components/shared/team-board-rows";
 import { createPortal } from "react-dom";
@@ -18,7 +18,8 @@ import { IconPicker } from "@/components/shared/icon-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ContextActions, useMenuFocusGuard, type MenuAction } from "@/components/layout/row-menu";
+import { ContextActions, renderDropdown, useMenuFocusGuard, type MenuAction } from "@/components/layout/row-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
@@ -26,7 +27,10 @@ import type { Board, BookingBlock, BookingForm as BookingFormData, BookingFormSc
 import { activeSchedule, scheduleToday, upcomingSchedules } from "@/domain";
 import { format, parseISO } from "date-fns";
 import {
+  BASICS_SLOT_KEYS,
   BOOKING_STANDARD_KEY_LABELS,
+  basicsEntryId,
+  basicsLayout,
   copyServiceWithNewIds,
   defaultBookingFormTemplate,
   isQuestionBlock,
@@ -44,7 +48,7 @@ import { AssetList, AssetTypePicker, Chip, ChipGroup, SPAN, ServiceCardShell, St
 import { PastBookingsList, samplePastBookings } from "../wizard/booking-wizard";
 import { RmitPixel } from "@/features/auth/components/auth-shell";
 import { emptyBookingRequest } from "@/services/booking";
-import { BriefBuilder } from "./brief-builder";
+import { BlocksBuilder, BriefBuilder, type FixedEntry, type SavedBlockActions } from "./brief-builder";
 import { PreviewDialog } from "./preview-dialog";
 import { ReceiptLinksOffPrompt } from "./receipt-links-prompt";
 import { RoutingDialog } from "./routing-dialog";
@@ -152,8 +156,8 @@ export interface BookingFormEditorProps {
 }
 
 const STEP_TABS = [
-  { key: "basics", label: "Essentials" },
-  { key: "brief", label: "Brief" },
+  { key: "basics", label: "Overview" },
+  { key: "brief", label: "Details" },
   { key: "assets", label: "Assets" },
   { key: "review", label: "Confirm" },
 ] as const;
@@ -679,6 +683,7 @@ export function BookingFormEditor({
           savedServices={savedServices}
           onAddStashed={addStashed}
           onDeleteStashed={onDeleteSavedService}
+          savedBlockActions={{ savedBlocks, onSaveBlock, onDeleteSavedBlock, onUpdateSavedBlock, onDuplicateSavedBlock }}
         />
       )}
 
@@ -811,6 +816,7 @@ function BasicsPane({
   savedServices,
   onAddStashed,
   onDeleteStashed,
+  savedBlockActions,
 }: {
   form: BookingFormData;
   draft: BookingFormTemplate;
@@ -824,6 +830,7 @@ function BasicsPane({
   savedServices: BookingSavedService[];
   onAddStashed: (saved: BookingSavedService) => void;
   onDeleteStashed: (saved: BookingSavedService) => Promise<void>;
+  savedBlockActions: SavedBlockActions;
 }) {
   const previewRequest = React.useMemo(() => emptyBookingRequest(), []);
   // The three about the requester are one block; everything else on this step
@@ -832,6 +839,8 @@ function BasicsPane({
   const rest = draft.basics.fields.filter((f) => !isRequesterKey(f.key));
   const patchField = (id: string, patch: Partial<BookingStandardField>) => update((t) => Object.assign(t.basics.fields.find((f) => f.id === id)!, patch));
   const shown = draft.services.find((s) => s.id === selected) ?? draft.services[0] ?? null;
+  const layout = basicsLayout(draft.basics);
+  const fieldsOf = (keys: readonly BookingStandardKey[]) => rest.filter((f) => keys.includes(f.key));
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
   const onServiceDrag = (event: DragEndEvent) => {
@@ -843,6 +852,110 @@ function BasicsPane({
       if (from >= 0 && to >= 0) t.services = arrayMove(t.services, from, to);
     });
   };
+
+  const fixed: FixedEntry[] = [
+    {
+      id: "@title",
+      label: "the task name",
+      title: <span className="text-xs font-medium text-muted-foreground">Task name</span>,
+      aside: <span className="text-2xs text-muted-foreground">Always asked</span>,
+      testId: "editor-title-block",
+      children: (
+        <div className="grid gap-2 sm:grid-cols-6">
+          {fieldsOf(BASICS_SLOT_KEYS["@title"]).map((field) => (
+            <StandardFieldEditor key={field.id} field={{ ...field, width: "full" }} form={form} previewRequest={previewRequest} onPatch={(patch) => patchField(field.id, patch)} />
+          ))}
+        </div>
+      ),
+    },
+    {
+      id: "@timing",
+      label: "Needed by and urgency",
+      title: <span className="text-xs font-medium text-muted-foreground">Needed by and urgency</span>,
+      aside: (
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-muted-foreground">
+          <span>Ask</span>
+          {OPTIONAL_KEYS.map((key) => {
+            const on = draft.basics.fields.some((f) => f.key === key);
+            return (
+              <label key={key} className="flex items-center gap-1.5">
+                <Switch
+                  size="sm"
+                  checked={on}
+                  // A wrapping <label> does not name this: Radix renders a
+                  // button, and `for`/wrapping only label a form control.
+                  aria-label={`Also ask for ${BOOKING_STANDARD_KEY_LABELS[key].toLowerCase()}`}
+                  onCheckedChange={(next) =>
+                    update((t) => {
+                      if (next) t.basics.fields.push(newStandardField(key));
+                      else t.basics.fields = t.basics.fields.filter((f) => f.key !== key);
+                    })
+                  }
+                  data-testid={`editor-ask-${key}`}
+                />
+                {BOOKING_STANDARD_KEY_LABELS[key]}
+              </label>
+            );
+          })}
+        </span>
+      ),
+      testId: "editor-request-block",
+      children: fieldsOf(BASICS_SLOT_KEYS["@timing"]).length ? (
+        <div className="grid gap-2 sm:grid-cols-6">
+          {fieldsOf(BASICS_SLOT_KEYS["@timing"]).map((field) => (
+            <StandardFieldEditor key={field.id} field={field} form={form} previewRequest={previewRequest} onPatch={(patch) => patchField(field.id, patch)} />
+          ))}
+        </div>
+      ) : (
+        <p className="text-2xs text-muted-foreground">Neither is asked.</p>
+      ),
+    },
+    {
+      id: "@service",
+      label: "the service question",
+      title: <span className="text-xs font-medium text-muted-foreground">Service</span>,
+      aside: (
+        <span className="flex items-center gap-1">
+          <StashedServices saved={savedServices} onAdd={onAddStashed} onDelete={onDeleteStashed} />
+          <Button type="button" variant="ghost" size="sm" className="text-muted-foreground" onClick={onAddService} data-testid="editor-add-service">
+            <Plus /> Add a service
+          </Button>
+        </span>
+      ),
+      testId: "editor-service-question",
+      children: (
+        <>
+          <TextBox formatting value={draft.basics.serviceLabel} onChange={(v) => update((t) => (t.basics.serviceLabel = v))} ariaLabel="Service question" placeholder="What kind of work is this?" className="text-[13px] font-medium" testId="editor-service-label" />
+          <TextBox formatting value={draft.basics.serviceHint ?? ""} onChange={(v) => update((t) => (t.basics.serviceHint = v || null))} ariaLabel="Service hint" placeholder="A line under it (optional)" className="text-2xs text-muted-foreground" testId="editor-service-hint" />
+
+          {/* The chooser as the form shows it. Pick a card and its settings open underneath. */}
+          <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[restrictToParentElement]} onDragEnd={onServiceDrag}>
+            <SortableContext items={draft.services.map((x) => x.id)} strategy={rectSortingStrategy}>
+              {/* The form's own grid: as many to a row as fit at a width that
+                  holds the name, then another row. Counting columns by the
+                  window squeezed four into the editor's card and cut the names. */}
+              <div className="mt-1 grid grid-cols-[repeat(auto-fill,minmax(min(17rem,100%),1fr))] gap-2" data-testid="editor-services">
+                {draft.services.map((s) => (
+                  <ServiceCard key={s.id} service={s} selected={s.id === shown?.id} onSelect={() => onSelect(s.id)} menu={menu} />
+                ))}
+              </div>
+            </SortableContext>
+          </DndContext>
+
+          {shown && (
+            <ServicePanel
+              key={shown.id}
+              service={shown}
+              only={draft.services.length === 1}
+              onPatch={(patch) => update((t) => Object.assign(t.services.find((x) => x.id === shown.id)!, patch))}
+              onDuplicate={() => onDuplicateService(shown.id)}
+              onRemove={() => onRemoveService(shown.id)}
+            />
+          )}
+        </>
+      ),
+    },
+  ];
 
   return (
     <div className="space-y-5">
@@ -900,90 +1013,23 @@ function BasicsPane({
         </EditorSection>
       )}
 
-      {/* The rest of the step, as it lays them out: same six columns, same
-          widths. Not reorderable: there are a handful of them, they are the
-          same handful on every workspace's form, and the order they are asked
-          in is the order they make sense in. Their words are another matter. */}
-      <EditorSection
-        hoverOutline
-        title="About the request"
-        aside={
-          <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-muted-foreground">
-            <span>Also ask</span>
-            {OPTIONAL_KEYS.map((key) => {
-              const on = draft.basics.fields.some((f) => f.key === key);
-              return (
-                <label key={key} className="flex items-center gap-1.5">
-                  <Switch
-                    size="sm"
-                    checked={on}
-                    // A wrapping <label> does not name this: Radix renders a
-                    // button, and `for`/wrapping only label a form control.
-                    aria-label={`Also ask for ${BOOKING_STANDARD_KEY_LABELS[key].toLowerCase()}`}
-                    onCheckedChange={(next) =>
-                      update((t) => {
-                        if (next) t.basics.fields.push(newStandardField(key));
-                        else t.basics.fields = t.basics.fields.filter((f) => f.key !== key);
-                      })
-                    }
-                    data-testid={`editor-ask-${key}`}
-                  />
-                  {BOOKING_STANDARD_KEY_LABELS[key]}
-                </label>
-              );
-            })}
-          </span>
+      {/* Everything under Who is asking, in the form's order: the task's name,
+          Needed by with urgency, and the service move but stay; the step's own
+          blocks move, duplicate, go, and come from saved blocks, as on step two. */}
+      <BlocksBuilder
+        blocks={draft.basics.blocks ?? []}
+        order={layout.map(basicsEntryId)}
+        fixed={fixed}
+        onChange={({ blocks, order }) =>
+          update((t) => {
+            t.basics.blocks = blocks;
+            t.basics.order = order;
+          })
         }
-        testId="editor-request-block"
-      >
-        <div className="grid gap-2 sm:grid-cols-6">
-          {rest.map((field) => (
-            <StandardFieldEditor key={field.id} field={field} form={form} previewRequest={previewRequest} onPatch={(patch) => patchField(field.id, patch)} />
-          ))}
-        </div>
-      </EditorSection>
-
-      <EditorSection
-        hoverOutline
-        title="Service"
-        aside={
-          <span className="flex items-center gap-1">
-            <StashedServices saved={savedServices} onAdd={onAddStashed} onDelete={onDeleteStashed} />
-            <Button type="button" variant="ghost" size="sm" className="text-muted-foreground" onClick={onAddService} data-testid="editor-add-service">
-              <Plus /> Add a service
-            </Button>
-          </span>
-        }
-        testId="editor-service-question"
-      >
-        <TextBox formatting value={draft.basics.serviceLabel} onChange={(v) => update((t) => (t.basics.serviceLabel = v))} ariaLabel="Service question" placeholder="What kind of work is this?" className="text-[13px] font-medium" testId="editor-service-label" />
-        <TextBox formatting value={draft.basics.serviceHint ?? ""} onChange={(v) => update((t) => (t.basics.serviceHint = v || null))} ariaLabel="Service hint" placeholder="A line under it (optional)" className="text-2xs text-muted-foreground" testId="editor-service-hint" />
-
-        {/* The chooser as the form shows it. Pick a card and its settings open underneath. */}
-        <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[restrictToParentElement]} onDragEnd={onServiceDrag}>
-          <SortableContext items={draft.services.map((x) => x.id)} strategy={rectSortingStrategy}>
-            {/* The form's own grid: as many to a row as fit at a width that
-                holds the name, then another row. Counting columns by the
-                window squeezed four into the editor's card and cut the names. */}
-            <div className="mt-1 grid grid-cols-[repeat(auto-fill,minmax(min(17rem,100%),1fr))] gap-2" data-testid="editor-services">
-              {draft.services.map((s) => (
-                <ServiceCard key={s.id} service={s} selected={s.id === shown?.id} onSelect={() => onSelect(s.id)} menu={menu} />
-              ))}
-            </div>
-          </SortableContext>
-        </DndContext>
-
-        {shown && (
-          <ServicePanel
-            key={shown.id}
-            service={shown}
-            only={draft.services.length === 1}
-            onPatch={(patch) => update((t) => Object.assign(t.services.find((x) => x.id === shown.id)!, patch))}
-            onDuplicate={() => onDuplicateService(shown.id)}
-            onRemove={() => onRemoveService(shown.id)}
-          />
-        )}
-      </EditorSection>
+        numbered={false}
+        testIdPrefix="basics"
+        {...savedBlockActions}
+      />
     </div>
   );
 }
@@ -1035,6 +1081,7 @@ const OPTIONAL_KEYS: BookingStandardKey[] = ["priority", "dueDate"];
 /** A service on the chooser, exactly as the form draws it, plus a grip to reorder by. */
 function ServiceCard({ service, selected, onSelect, menu }: { service: BookingServiceType; selected: boolean; onSelect: () => void; menu: ServiceMenu }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: service.id });
+  const [settingsOpen, setSettingsOpen] = React.useState(false);
   return (
     <ContextActions actions={menu.actionsFor(service)} onCloseAutoFocus={menu.onCloseAutoFocus}>
     <div ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }} className={cn("relative min-w-0", isDragging && "z-10 opacity-90")}>
@@ -1045,10 +1092,36 @@ function ServiceCard({ service, selected, onSelect, menu }: { service: BookingSe
         onSelect={onSelect}
         testId={`editor-service-${slug(service.name)}`}
         // The sortable wrapper is what the grid stretches; the card fills it, so a row's cards match.
-        className="h-full pr-8"
+        className="h-full pr-14"
+        hideCheck
         name={<span className="block break-words">{service.name || "Untitled"}</span>}
         description={service.description ? <span className="text-2xs leading-relaxed text-muted-foreground">{service.description}</span> : undefined}
-        chrome={<DragHandle label={`Reorder ${service.name}`} testId={`editor-service-drag-${slug(service.name)}`} setRef={setActivatorNodeRef} listeners={listeners} attributes={attributes} className="absolute top-2 right-1.5" />}
+        chrome={
+          <span className="absolute top-2 right-1.5 flex items-center gap-0.5">
+            {/* The right-click menu, for anyone who doesn't right-click: shown on hover, and while open. */}
+            <DropdownMenu open={settingsOpen} onOpenChange={setSettingsOpen}>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={`Options for ${service.name || "this service"}`}
+                  onClick={(event) => event.stopPropagation()}
+                  onKeyDown={(event) => event.stopPropagation()}
+                  className={cn(
+                    "flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground/70 transition-[opacity,colors] hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-ring",
+                    settingsOpen ? "opacity-100" : "opacity-0 group-hover/service:opacity-100",
+                  )}
+                  data-testid={`editor-service-settings-${slug(service.name)}`}
+                >
+                  <Settings2 className="size-3.5" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52" onCloseAutoFocus={menu.onCloseAutoFocus} onClick={(event) => event.stopPropagation()}>
+                {renderDropdown(menu.actionsFor(service))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <DragHandle label={`Reorder ${service.name}`} testId={`editor-service-drag-${slug(service.name)}`} setRef={setActivatorNodeRef} listeners={listeners} attributes={attributes} />
+          </span>
+        }
       />
     </div>
     </ContextActions>
@@ -1684,13 +1757,13 @@ function ServicePicker({
   const questions = (s: BookingServiceType) => s.blocks.filter(isQuestionBlock).length;
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <span className="text-sm font-medium text-muted-foreground">Brief for</span>
+      <span className="text-sm font-medium text-muted-foreground">Details for</span>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <button
             type="button"
             className="flex h-12 w-full max-w-xl min-w-0 items-center gap-2.5 rounded-xl border border-border bg-card px-4 text-left text-base font-semibold shadow-xs transition-colors focus-visible:outline-2 focus-visible:outline-ring sm:w-auto sm:min-w-96"
-            aria-label={`Brief for ${selected.name || "Untitled"}. Change service`}
+            aria-label={`Details for ${selected.name || "Untitled"}. Change service`}
             data-testid="editor-brief-service-picker"
           >
             <DynamicIcon name={selected.icon} className={cn("size-5 shrink-0", colorClasses(selected.color).text)} />

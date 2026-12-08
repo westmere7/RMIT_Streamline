@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { BookingForm as BookingFormData, BookingFormTemplate, BookingPastSummary, BookingReceipt, BookingRequest, BookingStandardKey, BookingStep, User } from "@/domain";
 import { UserAvatar } from "@/components/shared/user-avatar";
-import { changedParts, NOTHING_CHANGED, serviceById } from "@/domain";
+import { changedParts, flattenBlocks, NOTHING_CHANGED, serviceById } from "@/domain";
 import { formatShortDate, todayISO } from "@/lib/dates/dates";
 import { newId } from "@/lib/ids";
 import { colorClasses } from "@/lib/colors";
@@ -144,8 +144,8 @@ function Wizard({ form, defaults, account, signInHref, omit, remember, preview, 
   const steps = React.useMemo<StepDef[]>(
     () =>
       [
-        { key: "basics" as const, label: "Essentials" },
-        { key: "brief" as const, label: "Brief" },
+        { key: "basics" as const, label: "Overview" },
+        { key: "brief" as const, label: "Details" },
         ...(template.assets.enabled ? [{ key: "assets" as const, label: "Assets" }] : []),
         { key: "review" as const, label: "Confirm" },
       ] satisfies StepDef[],
@@ -402,7 +402,9 @@ function Wizard({ form, defaults, account, signInHref, omit, remember, preview, 
       const field = template.basics.fields.find((f) => f.key === key);
       // An answer's problem goes under its own question, by the block id in its path.
       const blockId = key === "answers" ? String(issue?.path[1] ?? "") : "";
-      const owner = byKey[key] ?? "basics";
+      // Step one's own questions are answers too, and their problems belong on step one.
+      const ownedByBasics = !!blockId && flattenBlocks(template.basics.blocks ?? []).some((b) => b.id === blockId);
+      const owner = ownedByBasics ? "basics" : (byKey[key] ?? "basics");
       const at = steps.findIndex((s) => s.key === owner);
       // goTo clears the message, so it is set after the move, not before.
       if (at >= 0) goTo(at);
