@@ -128,7 +128,7 @@ export function Field({ id, label, required, description, error, number, hideLab
 /** Which question of the brief this is: quiet, round, and never in the way of the words. */
 export function NumberBadge({ n }: { n: number | string }) {
   return (
-    <span aria-hidden className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-accent-soft px-1.5 text-2xs font-semibold text-accent-soft-foreground ring-1 ring-accent-soft-foreground/20 tabular">
+    <span aria-hidden className="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-accent-soft px-1 text-[10px] leading-none font-semibold text-accent-soft-foreground ring-1 ring-accent-soft-foreground/20 tabular">
       {n}
     </span>
   );

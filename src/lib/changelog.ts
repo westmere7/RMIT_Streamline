@@ -18,6 +18,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.207.1",
+    date: "2026-12-08",
+    title: "Smaller question numbers",
+    changes: ["The question number badges are smaller, in the form and in its editor."],
+  },
+  {
     version: "0.207.0",
     date: "2026-12-08",
     title: "Tracked parts of the form are marked",
