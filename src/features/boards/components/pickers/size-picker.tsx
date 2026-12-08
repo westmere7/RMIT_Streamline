@@ -24,7 +24,8 @@ import { cn } from "@/lib/utils";
  * shirt so the column is still recognisable. A size that follows its assets
  * carries a small dot.
  */
-export function SizePill({ size, auto = false, className }: { size: TShirtSize | null; auto?: boolean; className?: string }) {
+/** `quiet`: neutral, for a card where colour is kept for what needs attention. */
+export function SizePill({ size, auto = false, className, quiet }: { size: TShirtSize | null; auto?: boolean; className?: string; quiet?: boolean }) {
   if (!size) {
     return (
       <span className={cn("inline-flex items-center text-muted-foreground/40", className)} aria-hidden>
@@ -33,7 +34,7 @@ export function SizePill({ size, auto = false, className }: { size: TShirtSize |
     );
   }
   return (
-    <span className={cn("inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-2xs font-semibold tabular", colorClasses(T_SHIRT_SIZE_COLORS[size]).soft, className)} data-testid="size-pill" data-size={size} data-auto={auto || undefined}>
+    <span className={cn("inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-2xs font-semibold tabular", quiet ? "bg-surface-strong/80 text-foreground/80 dark:bg-white/[0.06]" : colorClasses(T_SHIRT_SIZE_COLORS[size]).soft, className)} data-testid="size-pill" data-size={size} data-auto={auto || undefined}>
       <Shirt className="size-3 shrink-0 opacity-70" aria-hidden />
       {size}
       {auto && <span className="size-1 rounded-full bg-current opacity-60" aria-label="follows assets" />}

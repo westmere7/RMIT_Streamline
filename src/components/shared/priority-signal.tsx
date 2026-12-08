@@ -34,13 +34,17 @@ export function PrioritySignal({ level, className }: { level: number; className?
  * around either. A fixed width keeps the names starting at the same place down
  * a column while the block itself sits where its cell puts it.
  */
-export function PriorityPill({ label, emptyText = "", className }: { label: ColumnLabel | null | undefined; emptyText?: string; className?: string }) {
+/**
+ * `quiet`: in grey unless it is the top level, for a card where colour is
+ * kept for what needs attention.
+ */
+export function PriorityPill({ label, emptyText = "", className, quiet }: { label: ColumnLabel | null | undefined; emptyText?: string; className?: string; quiet?: boolean }) {
   if (!label) {
     return <span className={cn("text-[13px] text-muted-foreground/70", className)}>{emptyText}</span>;
   }
   return (
     <span className={cn("inline-flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground", className)}>
-      <PrioritySignal level={priorityStrength(label.id)} className={colorClasses(label.color).text} />
+      <PrioritySignal level={priorityStrength(label.id)} className={quiet && priorityStrength(label.id) < 3 ? "text-muted-foreground" : colorClasses(label.color).text} />
       <span className="truncate">{label.name}</span>
     </span>
   );

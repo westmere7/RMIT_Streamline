@@ -82,6 +82,11 @@ const TINT_STYLE_OPTIONS: ReadonlyArray<{ value: TintStyle; label: string }> = [
 ];
 
 /** Fill and edge for a lane of colour `hex` in each tint style (hex plus alpha). */
+/** Outline and Soft lanes (and untinted ones) sit a touch deeper in the dark themes, so cards read against them; Strong carries its own colour. */
+function laneDepth(tint: TintStyle | null): string | false {
+  return tint !== "strong" && "dark:shadow-[inset_0_0_0_100vmax_rgb(0_0_0/0.18)]";
+}
+
 function tintStyle(style: TintStyle, hex: string): React.CSSProperties {
   if (style === "strong") return { backgroundColor: `${hex}47`, borderColor: `${hex}80` };
   // An outlined lane keeps a trace of its colour at the top: a faint wash
@@ -531,13 +536,14 @@ function LaneColumn({ lane, itemIds, laneBy, detail, width, canEdit, tint, sorta
   const accent = colors?.hex ?? "var(--ring)";
   const style: React.CSSProperties = {
     ...(tint && colors ? tintStyle(tint, colors.hex) : {}),
+    ...(colors ? ({ "--lane-hex": colors.hex } as React.CSSProperties) : {}),
     ...(target ? { borderColor: accent, boxShadow: `0 0 0 1px ${accent}` } : {}),
     transform: CSS.Translate.toString(transform),
     transition,
   };
   const items = itemIds.map((id) => model.itemById.get(id)).filter((i): i is Item => !!i);
   const narrow = width === "narrow";
-  const shell = cn("shrink-0 rounded-xl border border-border/70 bg-surface-strong/55 transition-[border-color,box-shadow] dark:border-white/[0.06] dark:bg-card", isDragging && "relative z-10 shadow-xl");
+  const shell = cn("shrink-0 rounded-xl border border-border/70 bg-surface-strong/55 transition-[border-color,box-shadow] dark:border-white/[0.06] dark:bg-card", laneDepth(tint), isDragging && "relative z-10 shadow-xl");
 
   if (collapsed) {
     return (
@@ -651,7 +657,7 @@ function LaneHead({ lane, width, canEdit, tint, sortable, collapsed, overdue, on
   const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: LANE_SORT + lane.id, disabled: !sortable || renaming });
   const colors = lane.color ? colorClasses(lane.color) : null;
   const style: React.CSSProperties = { ...(tint && colors ? tintStyle(tint, colors.hex) : {}), transform: CSS.Translate.toString(transform), transition };
-  const shell = cn("shrink-0 rounded-xl border border-border/70 bg-surface-strong/55 dark:border-white/[0.06] dark:bg-card", isDragging && "relative z-10 shadow-xl");
+  const shell = cn("shrink-0 rounded-xl border border-border/70 bg-surface-strong/55 dark:border-white/[0.06] dark:bg-card", laneDepth(tint), isDragging && "relative z-10 shadow-xl");
   if (collapsed) {
     return (
       <div ref={setNodeRef} style={style} className={cn(shell, "flex w-10")} data-testid={`lane-${lane.name}`}>
@@ -699,11 +705,11 @@ function SwimCell({ id, lane, row, itemIds, laneBy, detail, width, canEdit, tint
   // A cell takes its lane's colour lightly: an outlined lane's edge without the
   // wash at its top, which belongs to the lane's head.
   const wash = tint && colors ? (tint === "outline" ? { borderColor: `${colors.hex}59` } : tintStyle(tint, colors.hex)) : {};
-  const style: React.CSSProperties = { ...wash, ...(target ? { borderColor: accent, boxShadow: `0 0 0 1px ${accent}` } : {}) };
+  const style: React.CSSProperties = { ...wash, ...(colors ? ({ "--lane-hex": colors.hex } as React.CSSProperties) : {}), ...(target ? { borderColor: accent, boxShadow: `0 0 0 1px ${accent}` } : {}) };
   // What a card added here starts with: the lane's value and the row's, in the
   // group whichever of the two is a group says.
   const initial = lane.initial && row.initial ? { groupId: laneBy === "group" ? lane.initial.groupId : row.initial.groupId, values: [...lane.initial.values, ...row.initial.values] } : null;
-  const shell = "shrink-0 rounded-xl border border-border/70 bg-surface-strong/55 transition-[border-color,box-shadow] dark:border-white/[0.06] dark:bg-card";
+  const shell = cn("shrink-0 rounded-xl border border-border/70 bg-surface-strong/55 transition-[border-color,box-shadow] dark:border-white/[0.06] dark:bg-card", laneDepth(tint));
   if (collapsed) {
     return (
       <div ref={setNodeRef} style={style} data-drop-target={target || undefined} className={cn(shell, "flex w-10 justify-center py-2")} title={`${lane.name} · ${row.name}`}>
@@ -842,7 +848,11 @@ function CardBody({ item, laneBy, detail, narrow, draggable, overlay }: CardProp
             // the light theme; a step lighter in the dark ones, where the lane
             // sits on --card and the card on --surface), a clear but quiet
             // edge, and a soft shadow that lifts it a little more on hover.
-            "group/card relative cursor-pointer overflow-hidden rounded-lg border border-border/90 bg-card shadow-[0_1px_2px_rgb(20_24_60/0.06),0_1px_1px_rgb(20_24_60/0.03)] transition-[background-color,box-shadow] hover:bg-accent/40 hover:shadow-[0_2px_8px_-2px_rgb(20_24_60/0.14)] dark:border-white/[0.07] dark:bg-surface dark:shadow-[0_1px_2px_rgb(0_0_0/0.4)] dark:hover:bg-surface-strong",
+            // In the dark themes it is lifted further: a clear step up in fill, a
+            // hairline of light along its top edge, and a short shadow in a deep
+            // shade of its lane's colour (.kanban-card in globals.css), so it
+            // floats over its lane rather than smudging it.
+            "kanban-card group/card relative cursor-pointer overflow-hidden rounded-lg border border-border/90 bg-card shadow-[0_1px_2px_rgb(20_24_60/0.06),0_1px_1px_rgb(20_24_60/0.03)] transition-[background-color,box-shadow] hover:bg-accent/40 hover:shadow-[0_2px_8px_-2px_rgb(20_24_60/0.14)] dark:border-white/[0.08] dark:bg-[color-mix(in_oklab,var(--surface)_50%,var(--surface-strong))] dark:hover:bg-surface-strong",
             moving && "row-moving pointer-events-none",
             compact || narrow ? "px-2.5 py-2" : "p-3",
             overlay && "rotate-1 shadow-xl",
@@ -867,10 +877,13 @@ function CardBody({ item, laneBy, detail, narrow, draggable, overlay }: CardProp
           {chips && (
             <div className="mt-2 flex flex-wrap items-center gap-1">
               {special ? <SpecialStatusPill kind={special} /> : showStatus && <LabelPill label={statusLabel} appearance="soft" size="sm" striped={isStuckLabel(statusColumn, statusLabel.id)} />}
-              {showPriority && <PriorityPill label={priorityLabel} />}
-              {size?.type === "SIZE" && size.size && <SizePill size={size.size} />}
+              {/* Colour on a card is kept for what needs attention: the status, and an
+                  age or a date gone stale. The rest is neutral, a tag keeping only a dot of its colour. */}
+              {showPriority && <PriorityPill label={priorityLabel} quiet />}
+              {size?.type === "SIZE" && size.size && <SizePill size={size.size} quiet />}
               {shownTags.map((t) => (
-                <span key={t.name} className={cn("rounded-md px-1.5 py-0.5 text-2xs font-medium", colorClasses(t.color ?? tagColorFor(t.name)).soft)}>
+                <span key={t.name} className="inline-flex items-center gap-1 rounded-md bg-surface-strong/80 px-1.5 py-0.5 text-2xs font-medium text-foreground/80 dark:bg-white/[0.06]" data-testid="card-tag">
+                  <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", colorClasses(t.color ?? tagColorFor(t.name)).dot)} />
                   {formatTag(t.name)}
                 </span>
               ))}
@@ -902,7 +915,7 @@ function CardBody({ item, laneBy, detail, narrow, draggable, overlay }: CardProp
                   <CornerDownRight className="size-3" />
                   {subDone}/{subitems.length}
                   <span className="h-1 w-6 overflow-hidden rounded-full bg-border">
-                    <span className="block h-full rounded-full bg-green-600" style={{ width: `${(subDone / subitems.length) * 100}%` }} />
+                    <span className={cn("block h-full rounded-full", subDone === subitems.length ? "bg-green-600" : "bg-muted-foreground/60")} style={{ width: `${(subDone / subitems.length) * 100}%` }} />
                   </span>
                 </span>
               )}

@@ -18,6 +18,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.207.2",
+    date: "2026-12-08",
+    title: "Calmer Kanban cards",
+    changes: [
+      "Kanban cards keep colour for what needs attention: the status dot, Critical urgency, and an age or a date gone stale. Urgency bars, sizes and subitem bars are grey, and tags are neutral with a dot of their colour.",
+      "In the dark themes cards sit a step above their lane, with a hairline of light on top and a short shadow in a deep shade of the lane's own colour. Outline and Soft lanes sit a touch deeper so cards stand off them.",
+    ],
+  },
+  {
     version: "0.207.1",
     date: "2026-12-08",
     title: "Smaller question numbers",
