@@ -35,7 +35,6 @@ import {
   basicsEntryId,
   basicsLayout,
   copyServiceWithNewIds,
-  defaultBookingFormTemplate,
   isQuestionBlock,
   isRequesterKey,
   newServiceType,
@@ -580,12 +579,6 @@ export function BookingFormEditor({
           setJustSaved({ name: input.name, description: input.description, template: clone(input.template) });
         }}
         onDeleteTemplate={onDeleteTemplate}
-        onReset={() => {
-          const fresh = defaultBookingFormTemplate();
-          setDraft(fresh);
-          setFromTemplate(null);
-          setSelectedService(fresh.services[0]?.id ?? null);
-        }}
         onLoadLive={() => {
           setDraft(clone(live));
           setFromTemplate(null);

@@ -245,7 +245,7 @@ export function BookTaskPage({ view = "links" }: { view?: "links" | "editor" }) 
             <span className="block max-w-[44rem]">
               {tab === "portals"
                 ? "One link for every department. They pick whose work to look at once they are in, and book new work from the same place."
-                : "Shape the form everybody books through. Save as you go; nothing changes for anyone until you publish."}
+                : "Shape the form everybody books through."}
             </span>
           }
           actions={
@@ -331,7 +331,6 @@ export function BookTaskPage({ view = "links" }: { view?: "links" | "editor" }) 
                     <ArrowLeft className="size-3.5" /> Portal and Booking
                   </Link>
                   <h1 className="text-lg font-semibold tracking-tight">Edit the booking form</h1>
-                  <p className="text-2xs text-muted-foreground">Save as you go; nothing changes for anyone until you publish.</p>
                 </div>
               }
             />

@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarClock, FileCheck2, LayoutTemplate, LoaderCircle, Plus, RefreshCcw, RotateCcw, Save, Trash2 } from "lucide-react";
+import { CalendarClock, FileCheck2, LayoutTemplate, LoaderCircle, Plus, RefreshCcw, Save, Trash2 } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -22,7 +22,6 @@ export interface TemplatesMenuProps {
   onLoad: (template: BookingTemplate) => void;
   onSaveTemplate: (input: { name: string; description: string | null; template: BookingFormTemplate }) => Promise<void>;
   onDeleteTemplate: (template: BookingTemplate) => Promise<void>;
-  onReset: () => void;
   /** Puts the published form back in the editor, to start from what stakeholders see. */
   onLoadLive: () => void;
   /** Opens Saved forms, to publish or schedule one. */
@@ -46,7 +45,7 @@ export interface TemplatesMenuProps {
  * Loading only fills the editor, so a template can be read over, changed, and
  * published or thrown away without anybody outside having seen it.
  */
-export function TemplatesPanel({ templates, current, onLoad, onSaveTemplate, onDeleteTemplate, onReset, onLoadLive, onOpenSavedForms, showingLive, loadedId, loadedChanged = false, children }: TemplatesMenuProps) {
+export function TemplatesPanel({ templates, current, onLoad, onSaveTemplate, onDeleteTemplate, onLoadLive, onOpenSavedForms, showingLive, loadedId, loadedChanged = false, children }: TemplatesMenuProps) {
   const [saveOpen, setSaveOpen] = React.useState(false);
   const [name, setName] = React.useState("");
   const [typed, setTyped] = React.useState<string | null>(null);
@@ -180,9 +179,6 @@ export function TemplatesPanel({ templates, current, onLoad, onSaveTemplate, onD
           </PanelRow>
           <PanelRow icon={FileCheck2} onClick={onLoadLive} disabled={showingLive} testId="booking-editor-load-live">
             Load the published form
-          </PanelRow>
-          <PanelRow icon={RotateCcw} onClick={onReset} testId="booking-editor-reset">
-            Start from the built-in form
           </PanelRow>
         </div>
       </section>

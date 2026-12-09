@@ -1011,10 +1011,9 @@ test.describe("task booking", () => {
     await page.getByTestId("template-save-submit").click();
     await expect(page.getByTestId("template-save-dialog")).toHaveCount(0);
 
-    // Back to the built-in form: no saved form picked. Change it, then save it over the saved one.
-    await page.getByTestId("booking-editor-reset").click();
-    const confirmReset = page.getByRole("button", { name: /^(Start|Reset)/ }).last();
-    if (await confirmReset.isVisible().catch(() => false)) await confirmReset.click();
+    // Back to the published form: no saved form picked. Change it, then save it over the saved one.
+    await page.getByTestId("editor-basics-title").fill("Something else");
+    await page.getByTestId("booking-editor-load-live").click();
     await expect(page.getByTestId("template-quick-select")).toContainText("Choose a saved form");
     await page.getByTestId("editor-basics-title").fill("Your request");
     await page.getByTestId("template-quick-select").click();
@@ -1024,8 +1023,7 @@ test.describe("task booking", () => {
     await expect(page.getByText("Save over “Built-in copy”?")).toHaveCount(0);
 
     // Loading it back brings the change with it.
-    await page.getByTestId("booking-editor-reset").click();
-    if (await confirmReset.isVisible().catch(() => false)) await confirmReset.click();
+    await page.getByTestId("booking-editor-load-live").click();
     await expect(page.getByTestId("editor-basics-title")).toHaveValue("About you and your request");
     await page.getByTestId("template-quick-select").click();
     await page.getByRole("option", { name: "Built-in copy" }).click();

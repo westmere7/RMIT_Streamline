@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.210.1",
+    date: "2026-12-09",
+    title: "A quieter editor panel",
+    changes: [
+      "The booking form editor's side panel drops the line under its title, and Saved forms no longer offers Start from the built-in form.",
+    ],
+  },
+  {
     version: "0.210.0",
     date: "2026-12-09",
     title: "Empty space block",
