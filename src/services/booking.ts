@@ -32,6 +32,7 @@ import {
   BOOKING_LOCKED_KEYS,
   BOOKING_STANDARD_KEYS,
   BOOKING_TEXT_LEVELS,
+  BOOKING_SPACE_SIZES,
   COLOR_TOKENS,
   isRichTextQuestion,
   usableAnswer,
@@ -199,6 +200,7 @@ const choiceOptions = z.array(tagOptionSchema).min(1, "A choice question needs a
 const choiceBase = { options: choiceOptions, display: z.enum(BOOKING_CHOICE_DISPLAYS).default("chips") };
 const furniture = [
   z.object({ kind: z.literal("separator"), id: z.string().trim().min(1).max(80) }),
+  z.object({ kind: z.literal("space"), id: z.string().trim().min(1).max(80), size: z.enum(BOOKING_SPACE_SIZES).catch("medium") }),
   z.object({ kind: z.literal("text"), id: z.string().trim().min(1).max(80), level: z.enum(BOOKING_TEXT_LEVELS), text: z.string().trim().max(2000) }),
 ] as const;
 
@@ -705,6 +707,8 @@ export function composeBrief(request: BookingRequest, template: BookingFormTempl
         lines.push("", "---");
         continue;
       }
+      // Room on the form only: the brief has none to keep.
+      if (block.kind === "space") continue;
       if (block.kind === "text") {
         // A note to whoever was filling the form in is not part of the answer.
         // Its headings head that part of the brief; the rest was for whoever filled the form in.

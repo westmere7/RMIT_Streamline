@@ -18,6 +18,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.210.0",
+    date: "2026-12-09",
+    title: "Empty space block",
+    changes: [
+      "The booking form editor has an Empty space block: room between blocks, Small, Medium or Large. It asks nothing, takes no number, and leaves nothing in the brief.",
+      "In the editor it shows as a faint dashed box the height it leaves; the form PDF leaves the same room.",
+    ],
+  },
+  {
     version: "0.209.3",
     date: "2026-12-09",
     title: "Waiting allocation and Sent back group apart",

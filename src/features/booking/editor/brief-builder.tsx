@@ -4,7 +4,7 @@ import { DndContext, PointerSensor, closestCenter, pointerWithin, useSensor, use
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { AlignLeft, ArrowDown, ArrowUp, Asterisk, Bookmark, BookmarkPlus, CalendarDays, ChevronDown, CircleDot, Copy, CornerDownRight, Link2, ListChecks, LoaderCircle, Minus, Pencil, Plus, SquareCheck, TextCursorInput, Trash2, Type } from "lucide-react";
+import { AlignLeft, ArrowDown, ArrowUp, Asterisk, Bookmark, BookmarkPlus, CalendarDays, ChevronDown, CircleDot, Copy, CornerDownRight, Link2, ListChecks, LoaderCircle, Minus, Pencil, Plus, SquareCheck, TextCursorInput, Trash2, Type, UnfoldVertical } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -17,7 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/u
 import { Switch } from "@/components/ui/switch";
 import { SimpleTooltip, Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { BookingBlock, BookingBlockKind, BookingChoiceBlock, BookingQuestionBlock, BookingChoiceDisplay, BookingFollowUps, BookingSavedBlock, BookingServiceType, ColorToken, TagOption } from "@/domain";
-import { BOOKING_BLOCK_LABELS, BOOKING_CHOICE_DISPLAYS, BOOKING_CHOICE_DISPLAY_LABELS, MAX_BOOKING_SAVED_BLOCK_NAME, convertBlock, copyBlockWithNewIds, isQuestionBlock, newBookingBlock, questionNumbers, renameFollowUpKey, sameJson, switchableKinds, textBlockBody } from "@/domain";
+import { BOOKING_BLOCK_LABELS, BOOKING_SPACE_SIZES, BOOKING_CHOICE_DISPLAYS, BOOKING_CHOICE_DISPLAY_LABELS, MAX_BOOKING_SAVED_BLOCK_NAME, convertBlock, copyBlockWithNewIds, isQuestionBlock, newBookingBlock, questionNumbers, renameFollowUpKey, sameJson, switchableKinds, textBlockBody } from "@/domain";
 import { cn } from "@/lib/utils";
 import { ContextActions, useMenuFocusGuard, type MenuAction } from "@/components/layout/row-menu";
 import { RichTextEditor } from "@/components/shared/rich-text-editor";
@@ -42,7 +42,7 @@ function blockName(block: BookingBlock): string {
 function savedName(block: BookingBlock): string {
   return blockName(block).slice(0, MAX_BOOKING_SAVED_BLOCK_NAME).trim();
 }
-import { NumberBadge, slug } from "../booking-fields";
+import { NumberBadge, SPACE_HEIGHT, slug } from "../booking-fields";
 import { ChoiceChips } from "./choice-chips";
 import { DragHandle, EDITOR_HOVER_OUTLINE, EditorSection, Handle, Segmented, TextBox, TrackedMark } from "./editor-controls";
 import { plainLabel } from "@/lib/rich-text";
@@ -67,6 +67,7 @@ export const BLOCK_ICONS: Record<BookingBlockKind, React.ComponentType<{ classNa
   ack: SquareCheck,
   separator: Minus,
   text: Type,
+  space: UnfoldVertical,
 };
 
 /** What each kind is for, in a line: the instant tip on the add buttons. */
@@ -80,10 +81,11 @@ const BLOCK_HINTS: Record<BookingBlockKind, string> = {
   ack: "A box they must tick to go on.",
   text: "A heading or a note. Asks nothing.",
   separator: "A line across the form. Asks nothing.",
+  space: "Room between blocks. Asks nothing.",
 };
 
 /** The order the "add" row offers them in: the two that carry most briefs first. */
-const ADD_ORDER: BookingBlockKind[] = ["short", "long", "multi", "single", "link", "date", "ack", "text", "separator"];
+const ADD_ORDER: BookingBlockKind[] = ["short", "long", "multi", "single", "link", "date", "ack", "text", "separator", "space"];
 
 export interface BriefBuilderProps {
   service: BookingServiceType;
@@ -416,7 +418,7 @@ function BlockEditor({
     { type: "separator" },
     ...requiredAction(block, onPatch),
     { type: "item", label: "Duplicate", icon: <Copy />, onSelect: onDuplicate, testId: "block-menu-duplicate" },
-    ...(block.kind !== "separator" ? [{ type: "item", label: "Save as a block", icon: <BookmarkPlus />, onSelect: () => guard.run(onSave), testId: "block-menu-save" } as const] : []),
+    ...(block.kind !== "separator" && block.kind !== "space" ? [{ type: "item", label: "Save as a block", icon: <BookmarkPlus />, onSelect: () => guard.run(onSave), testId: "block-menu-save" } as const] : []),
     { type: "separator" },
     { type: "item", label: "Delete", icon: <Trash2 />, destructive: true, onSelect: onRemove, testId: "block-menu-delete" },
   ];
@@ -449,7 +451,8 @@ function BlockEditor({
       aside={
         <>
           {question && <RequiredSwitch block={block} onPatch={onPatch} />}
-          {block.kind !== "separator" && (
+          {block.kind === "space" && <SpaceSizePicker block={block} onPatch={onPatch} />}
+          {block.kind !== "separator" && block.kind !== "space" && (
             <Handle label="Save as a block" onClick={onSave} testId={`editor-block-save-${block.id}`}>
               <BookmarkPlus />
             </Handle>
@@ -463,8 +466,12 @@ function BlockEditor({
         </>
       }
     >
-      {/* A separator is its title bar and nothing else. */}
-      {block.kind !== "separator" && <BlockBody block={block} onPatch={onPatch} />}
+      {/* A separator is its title bar and nothing else; a space shows the room it leaves. */}
+      {block.kind === "space" ? (
+        <div aria-hidden className={cn("rounded-md border border-dashed border-border bg-muted/40", SPACE_HEIGHT[block.size] ?? SPACE_HEIGHT.medium)} data-testid={`editor-space-preview-${block.id}`} />
+      ) : (
+        block.kind !== "separator" && <BlockBody block={block} onPatch={onPatch} />
+      )}
     </EditorSection>
     </div>
     </ContextActions>
@@ -553,8 +560,29 @@ function InsertLine({
   );
 }
 
+/** Small, medium or large: how much room the space leaves on the form. */
+function SpaceSizePicker({ block, onPatch }: { block: Extract<BookingBlock, { kind: "space" }>; onPatch: (patch: Partial<BookingBlock>) => void }) {
+  return (
+    <div role="radiogroup" aria-label="Space size" className="inline-flex rounded-md border border-border/70 bg-surface p-0.5">
+      {BOOKING_SPACE_SIZES.map((size) => (
+        <button
+          key={size}
+          type="button"
+          role="radio"
+          aria-checked={block.size === size}
+          onClick={() => onPatch({ size } as Partial<BookingBlock>)}
+          className={cn("rounded px-2 py-0.5 text-2xs font-medium capitalize transition-colors", block.size === size ? "state-on" : "text-muted-foreground hover:text-foreground")}
+          data-testid={`editor-space-size-${size}-${block.id}`}
+        >
+          {size}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function BlockBody({ block, onPatch, nested }: { block: BookingBlock; onPatch: (patch: Partial<BookingBlock>) => void; nested?: boolean }) {
-  if (block.kind === "separator") return null;
+  if (block.kind === "separator" || block.kind === "space") return null;
   if (block.kind === "text") {
     // Rich text: headings, lists, colours and links, as the form shows it. A
     // heading written here also heads its part of the brief.

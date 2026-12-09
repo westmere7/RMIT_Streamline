@@ -13,7 +13,7 @@ import { colorClasses } from "@/lib/colors";
 import { formatShortDate } from "@/lib/dates/dates";
 import { cn } from "@/lib/utils";
 import { SERVICE_ERROR_KEY, SUBSERVICE_ERROR_KEY, composeBrief } from "@/services/booking";
-import { AssetList, AssetTypePicker, BlockField, NumberBadge, Chip, ChipGroup, Field, SeparatorBlockView, ServiceCardShell, StandardField, TextBlockView, slug, toggle, type AssetRow, type EmailCheck } from "../booking-fields";
+import { AssetList, AssetTypePicker, BlockField, NumberBadge, Chip, ChipGroup, Field, SeparatorBlockView, ServiceCardShell, SpaceBlockView, StandardField, TextBlockView, slug, toggle, type AssetRow, type EmailCheck } from "../booking-fields";
 import { plainLabel } from "@/lib/rich-text";
 
 /**
@@ -278,6 +278,7 @@ function BriefBlocks({
     <div className="space-y-5">
       {blocks.map((block) => {
         if (block.kind === "separator") return <SeparatorBlockView key={block.id} />;
+        if (block.kind === "space") return <SpaceBlockView key={block.id} block={block} />;
         if (block.kind === "text") return <TextBlockView key={block.id} block={block} />;
         const answer = request.answers[block.id];
         const opened = openFollowUps(block, answer);

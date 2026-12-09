@@ -39,7 +39,11 @@ export type BookingTextLevel = (typeof BOOKING_TEXT_LEVELS)[number];
 
 export const BOOKING_TEXT_LEVEL_LABELS: Record<BookingTextLevel, string> = { heading: "Heading", subheading: "Subheading", body: "Body" };
 
-export const BOOKING_BLOCK_KINDS = ["short", "long", "multi", "single", "link", "date", "ack", "separator", "text"] as const;
+export const BOOKING_BLOCK_KINDS = ["short", "long", "multi", "single", "link", "date", "ack", "separator", "text", "space"] as const;
+
+/** How much room an empty space block leaves. */
+export const BOOKING_SPACE_SIZES = ["small", "medium", "large"] as const;
+export type BookingSpaceSize = (typeof BOOKING_SPACE_SIZES)[number];
 export type BookingBlockKind = (typeof BOOKING_BLOCK_KINDS)[number];
 
 interface BookingBlockBase {
@@ -146,6 +150,12 @@ export interface BookingSeparatorBlock extends BookingBlockBase {
   kind: "separator";
 }
 
+/** Room between two blocks, and nothing else. Asks nothing. */
+export interface BookingSpaceBlock extends BookingBlockBase {
+  kind: "space";
+  size: BookingSpaceSize;
+}
+
 /** The team's own words in the middle of the form: a heading, or a note. */
 export interface BookingTextBlock extends BookingBlockBase {
   kind: "text";
@@ -154,7 +164,7 @@ export interface BookingTextBlock extends BookingBlockBase {
 }
 
 export type BookingQuestionBlock = BookingShortBlock | BookingLongBlock | BookingChoiceBlock | BookingLinkBlock | BookingDateBlock | BookingAckBlock;
-export type BookingBlock = BookingQuestionBlock | BookingSeparatorBlock | BookingTextBlock;
+export type BookingBlock = BookingQuestionBlock | BookingSeparatorBlock | BookingTextBlock | BookingSpaceBlock;
 
 export const BOOKING_BLOCK_LABELS: Record<BookingBlockKind, string> = {
   short: "Short question",
@@ -166,6 +176,7 @@ export const BOOKING_BLOCK_LABELS: Record<BookingBlockKind, string> = {
   ack: "Acknowledgement",
   separator: "Separator",
   text: "Text",
+  space: "Empty space",
 };
 
 // ---- switching a block's kind ----------------------------------------------------
@@ -223,7 +234,7 @@ export function convertBlock(block: BookingBlock, kind: BookingBlockKind): Block
 
 /** True when the block expects an answer — which is also what earns it a number and a "required" switch. */
 export function isQuestionBlock(block: BookingBlock): block is BookingQuestionBlock {
-  return block.kind !== "separator" && block.kind !== "text";
+  return block.kind !== "separator" && block.kind !== "text" && block.kind !== "space";
 }
 
 // ---- follow-ups ---------------------------------------------------------------
@@ -1009,6 +1020,8 @@ export function newBookingBlock(kind: BookingBlockKind): BookingBlock {
       return { id: base.id, kind };
     case "text":
       return { id: base.id, kind, level: "body", text: "A note for whoever is filling this in" };
+    case "space":
+      return { id: base.id, kind, size: "medium" };
   }
 }
 

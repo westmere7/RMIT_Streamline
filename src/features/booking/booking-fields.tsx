@@ -16,7 +16,7 @@ import { PrioritySignal } from "@/components/shared/priority-signal";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import type { AssetComposerRow } from "@/features/assets/asset-composer";
-import type { BookingAnswer, BookingFieldWidth, BookingForm as BookingFormData, BookingQuestionBlock, BookingRequest, BookingStandardField, BookingTextBlock, ColorToken, TagOption } from "@/domain";
+import type { BookingAnswer, BookingFieldWidth, BookingForm as BookingFormData, BookingQuestionBlock, BookingRequest, BookingSpaceBlock, BookingSpaceSize, BookingStandardField, BookingTextBlock, ColorToken, TagOption } from "@/domain";
 import { MAX_OWN_CHOICES, MAX_OWN_CHOICE_LENGTH, allowsOwnChoices, emptyAnswerFor, isRichTextQuestion, priorityStrength, textBlockBody, usableAnswer } from "@/domain";
 import { RichText } from "@/components/shared/rich-text";
 import { todayISO } from "@/lib/dates/dates";
@@ -609,6 +609,13 @@ export function TextBlockView({ block }: { block: BookingTextBlock }) {
 /** The rule between two groups of questions. */
 export function SeparatorBlockView() {
   return <hr className="my-1 border-border/70" />;
+}
+
+/** Room between blocks, as tall as the team chose; the form's own gaps come on top. */
+export const SPACE_HEIGHT: Record<BookingSpaceSize, string> = { small: "h-2", medium: "h-6", large: "h-12" };
+
+export function SpaceBlockView({ block }: { block: BookingSpaceBlock }) {
+  return <div aria-hidden className={SPACE_HEIGHT[block.size] ?? SPACE_HEIGHT.medium} data-testid={`booking-space-${block.id}`} />;
 }
 
 /**

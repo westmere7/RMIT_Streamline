@@ -5,6 +5,9 @@ import { loadPng } from "@/features/dashboard/export-pdf";
 import { plainLabel } from "@/lib/rich-text";
 import { fetchFont, INK, MARGIN, MUTED, NAVY, PAGE_H, PAGE_W, PdfWriter, RED, registerFont, RULE, slugOf, type PdfImage, type Run } from "./pdf-writer";
 
+/** An empty space block's room on the page, in millimetres. */
+const SPACE_MM = { small: 2, medium: 5, large: 10 } as const;
+
 /**
  * The whole booking form on paper, for a stakeholder to read before booking:
  * every step, every service with its work types, and every question each
@@ -207,6 +210,9 @@ class BookingFormPdf extends PdfWriter {
   /** One block of a brief; questions are numbered, returning the next number. */
   private block(block: BookingBlock, n: number, indent: number, numbered = true): number {
     switch (block.kind) {
+      case "space":
+        this.y += SPACE_MM[block.size] ?? SPACE_MM.medium;
+        return n;
       case "separator":
         this.y += 1;
         this.doc.setDrawColor(RULE);

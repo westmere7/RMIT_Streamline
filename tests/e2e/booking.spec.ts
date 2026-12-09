@@ -851,6 +851,32 @@ test.describe("task booking", () => {
     await expect(page.getByTestId("editor-assets-link").getByTestId(/tracked/)).toHaveCount(0);
   });
 
+  test("an empty space block leaves room on the form, small, medium or large, and asks nothing (v0.210.0)", async ({ page }) => {
+    await signInAs(page, "Danh");
+    await openBookPage(page);
+    await page.getByTestId("basics-add-short").click();
+    await page.getByTestId("basics-add-space").click();
+    const space = page.locator('[data-testid^="editor-block-b-"]').last();
+    const blockId = (await space.getAttribute("data-testid"))!.replace("editor-block-", "");
+    // Nothing to number, require or save; a size, and a preview of the room.
+    await expect(space.getByRole("switch", { name: "Required" })).toHaveCount(0);
+    await expect(page.getByTestId(`editor-block-save-${blockId}`)).toHaveCount(0);
+    const preview = page.getByTestId(`editor-space-preview-${blockId}`);
+    const medium = (await preview.boundingBox())!.height;
+    await page.getByTestId(`editor-space-size-large-${blockId}`).click();
+    await expect(page.getByTestId(`editor-space-size-large-${blockId}`)).toHaveAttribute("aria-checked", "true");
+    await expect.poll(async () => (await preview.boundingBox())!.height).toBeGreaterThan(medium);
+
+    // On the form it is room and nothing else.
+    await page.getByTestId("booking-editor-preview").click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Form in the editor" }).click();
+    const form = page.getByTestId("booking-preview");
+    const room = form.getByTestId(`booking-space-${blockId}`);
+    await expect(room).toBeAttached();
+    // Large: 3rem, give or take the preview's own scaling.
+    expect((await room.boundingBox())!.height).toBeGreaterThan(40);
+  });
+
   test("the editor's title sits atop the side panel, and the form zooms from 80% to 120% in steps of 5 (v0.209.2)", async ({ page }) => {
     await signInAs(page, "Danh");
     await openBookPage(page);

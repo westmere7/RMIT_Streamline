@@ -170,3 +170,29 @@ describe("an acknowledgement", () => {
     expect(composeBrief(ticked, template)).toContain("## 5. The logo files are the approved ones\nConfirmed");
   });
 });
+
+describe("an empty space", () => {
+  it("is room and nothing else: no number, no answer, nothing in the brief", () => {
+    expect(newBookingBlock("space")).toMatchObject({ kind: "space", size: "medium" });
+    const template = fixtureBookingFormTemplate();
+    const service = template.services.find((s) => s.id === "svc-design")!;
+    service.blocks = [
+      { id: "q-a", kind: "short", label: "Size", description: null, required: false },
+      { id: "gap", kind: "space", size: "large" },
+      { id: "q-b", kind: "short", label: "Colour", description: null, required: false },
+    ];
+    const stored = normaliseBookingTemplate(template);
+    expect(stored.services.find((s) => s.id === "svc-design")!.blocks[1]).toEqual({ id: "gap", kind: "space", size: "large" });
+    const request: BookingRequest = { ...emptyBookingRequest(), title: "Posters", serviceTypeId: "svc-design", answers: { "q-a": { kind: "text", text: "A3" }, "q-b": { kind: "text", text: "Red" } } };
+    const brief = composeBrief(request, stored);
+    // The two questions number on without a gap, and nothing marks the space.
+    expect(brief).toMatch(/## (\d+)\. Size\nA3\n\n## (\d+)\. Colour\nRed/);
+    const [, a, b] = /## (\d+)\. Size[\s\S]*## (\d+)\. Colour/.exec(brief)!;
+    expect(Number(b) - Number(a)).toBe(1);
+  });
+
+  it("reads an unknown size as medium rather than refusing the form", () => {
+    expect(readBookingBlock({ id: "gap", kind: "space", size: "huge" })).toEqual({ id: "gap", kind: "space", size: "medium" });
+    expect(readBookingBlock({ id: "gap", kind: "space" })).toEqual({ id: "gap", kind: "space", size: "medium" });
+  });
+});
