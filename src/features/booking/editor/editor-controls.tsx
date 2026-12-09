@@ -1,6 +1,6 @@
 "use client";
 
-import { ChartColumn, GripVertical } from "lucide-react";
+import { ChartNoAxesColumn, GripVertical, Lock } from "lucide-react";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
@@ -142,14 +142,21 @@ export function EditorSection({
   testId?: string;
   innerRef?: (node: HTMLElement | null) => void;
   style?: React.CSSProperties;
-  /** A top-level block: outlined under the pointer (EDITOR_HOVER_OUTLINE). */
+  /**
+   * A top-level block: outlined under the pointer (EDITOR_HOVER_OUTLINE). One
+   * that cannot be moved (a block that moves outlines its own wrapper, not this)
+   * shows a lock where a movable block has its grip.
+   */
   hoverOutline?: boolean;
 }) {
   return (
     <section ref={innerRef} style={style} className={cn("rounded-xl border border-border/70 bg-card", hoverOutline && EDITOR_HOVER_OUTLINE, className)} data-testid={testId} data-fade-unit={hoverOutline ? "" : undefined}>
       {(title || aside) && (
         <header className={cn("flex min-h-9 items-center gap-2 rounded-t-xl border-b border-border/60 bg-surface/40 px-2.5 py-1", headerClassName)}>
-          <div className="flex min-w-0 flex-1 items-center gap-1.5 label-quiet">{title}</div>
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 label-quiet">
+            {hoverOutline && <LockedMark testId={testId ? `${testId}-locked` : undefined} />}
+            {title}
+          </div>
           {aside && <div className="flex shrink-0 items-center gap-1">{aside}</div>}
         </header>
       )}
@@ -191,6 +198,17 @@ export function DragHandle({
 }
 
 /** A small icon button in a section's title bar. */
+/** In place of a grip, on a part of the form that stays where it is. */
+export function LockedMark({ testId }: { testId?: string }) {
+  return (
+    <SimpleTooltip label="Fixed in place: this part can't be moved." instant>
+      <span tabIndex={0} aria-label="Fixed in place: this part can't be moved" className="-ml-1 inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground/50 focus-visible:outline-2 focus-visible:outline-ring" data-testid={testId ?? "locked-mark"}>
+        <Lock className="size-3" aria-hidden />
+      </span>
+    </SimpleTooltip>
+  );
+}
+
 /**
  * Marks a part of the form whose answer the Dashboard and the reports count,
  * as against one that only goes into the brief. `what` says what it feeds.
@@ -199,7 +217,7 @@ export function TrackedMark({ what, testId }: { what: string; testId?: string })
   return (
     <SimpleTooltip label={`Tracked: ${what}`} instant>
       <span tabIndex={0} aria-label={`Tracked: ${what}`} className="inline-flex shrink-0 items-center rounded p-0.5 text-accent-soft-foreground focus-visible:outline-2 focus-visible:outline-ring" data-testid={testId ?? "tracked-mark"}>
-        <ChartColumn className="size-3.5" aria-hidden />
+        <ChartNoAxesColumn className="size-3.5" aria-hidden />
       </span>
     </SimpleTooltip>
   );

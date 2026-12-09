@@ -834,6 +834,11 @@ test.describe("task booking", () => {
     await signInAs(page, "Danh");
     await openBookPage(page);
     for (const id of ["editor-requester-block-tracked", "editor-request-block-tracked", "editor-service-question-tracked"]) await expect(page.getByTestId(id)).toBeVisible();
+    // Parts that can't move wear a lock where a grip would be; parts that move don't (v0.208.1).
+    for (const id of ["editor-form-header", "editor-basics-heading", "editor-requester-block"]) await expect(page.getByTestId(`${id}-locked`)).toBeVisible();
+    for (const id of ["editor-title-block", "editor-request-block", "editor-service-question"]) await expect(page.getByTestId(id).getByTestId(/-locked$/)).toHaveCount(0);
+    await page.getByTestId("editor-requester-block-locked").hover();
+    await expect(page.getByRole("tooltip")).toContainText("can't be moved");
     // The task name and Overview's own questions only go into the brief.
     await expect(page.getByTestId("editor-title-block-tracked")).toHaveCount(0);
     await page.getByTestId("basics-add-short").click();

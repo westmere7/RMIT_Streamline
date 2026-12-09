@@ -18,6 +18,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.208.1",
+    date: "2026-12-09",
+    title: "Locked parts of the form editor",
+    changes: ["Parts of the form editor that can't be moved (the form header, each step's heading, Who is asking, and the fixed parts of Assets and Confirm) show a small lock where a movable block has its grip, with a tip saying so. The tracked mark is a plainer bars icon."],
+  },
+  {
     version: "0.208.0",
     date: "2026-12-08",
     title: "Choose what counts as done in a sheet",
