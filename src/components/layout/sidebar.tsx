@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Archive, CalendarDays, Check, ChevronDown, ChevronRight, ChevronsUpDown, ClipboardPen, ExternalLink, Eye, FileSpreadsheet, FileText, Home, Inbox, LayoutDashboard, Link2, Palette, SquareKanban, ListTodo, Plus, Search, Settings2, Star, Trash2, UserPlus, Users, Zap } from "lucide-react";
+import { Archive, Bell, CalendarDays, CalendarRange, Check, ChevronDown, ChevronRight, ChevronsUpDown, ClipboardPen, ExternalLink, Eye, FileSpreadsheet, FileText, Gauge, Globe, Home, Inbox, LayoutDashboard, Link2, MessageSquare, Package, Palette, Palmtree, PencilRuler, Shapes, SquareKanban, ListTodo, Plus, Search, Settings2, Star, Trash2, UserPlus, Users, Zap } from "lucide-react";
 import Link from "next/link";
 import { flushSync } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -11,7 +11,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DynamicIcon } from "@/components/shared/dynamic-icon";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { SimpleTooltip } from "@/components/ui/tooltip";
-import { RowMenu, type MenuAction } from "@/components/layout/row-menu";
+import { ContextActions, RowMenu, type MenuAction } from "@/components/layout/row-menu";
 import { UserMenu } from "@/components/layout/user-menu";
 import type { Board, DocSummary, Team, Tracker } from "@/domain";
 import { useAuth } from "@/features/auth/auth-context";
@@ -40,7 +40,7 @@ import { useStarredIds } from "@/features/my-work/hooks";
 import { useWorkspace } from "@/features/workspace/workspace-context";
 import { useMyWorkspaces, WorkspaceMenuItems } from "@/features/workspace/workspaces";
 import { colorClasses } from "@/lib/colors";
-import { canCreateBoard, canCreateTeam, canDeleteTeam, canEditDocs, canEditTeamAccess, canEditTrackers, canManageMembers, canManageTeam, canViewBoard } from "@/lib/permissions/permissions";
+import { canCreateBoard, canCreateTeam, canDeleteTeam, canEditDocs, canEditTeamAccess, canEditTrackers, canManageMembers, canManageTeam, canManageWorkspace, canUseInternalPortal, canViewBoard } from "@/lib/permissions/permissions";
 import { queryKeys } from "@/lib/query/keys";
 import { ColorPicker } from "@/components/shared/color-picker";
 import { IconPicker } from "@/components/shared/icon-picker";
@@ -92,6 +92,78 @@ function useNavClaim(): (href: string) => void {
   return React.useCallback((href: string) => flushSync(() => setNavPending(href)), [setNavPending]);
 }
 
+
+type NavKey = "home" | "my-work" | "inbox" | "dashboard" | "calendar" | "automations" | "portal";
+
+/**
+ * Right-click on a main menu item: places on its page to go straight to, then
+ * the page in a new tab or as a link.
+ */
+function useNavQuickLinks(onNavigate?: () => void): (key: NavKey) => MenuAction[] {
+  const ws = useWorkspace();
+  const router = useRouter();
+  const claim = useNavClaim();
+  const slug = ws.slug;
+  const go = (href: string) => {
+    claim(href.split("?")[0]!);
+    router.push(href);
+    onNavigate?.();
+  };
+  const link = (key: NavKey, label: string, Icon: React.ComponentType, href: string, id: string): MenuAction => ({ type: "item", label, icon: <Icon />, onSelect: () => go(href), testId: `nav-menu-${key}-${id}` });
+  const copy = (url: string, done = "Link copied") =>
+    navigator.clipboard.writeText(`${window.location.origin}${url}`).then(
+      () => toast.success(done),
+      () => toast.error("Could not copy the link"),
+    );
+  const page = (key: NavKey, href: string): MenuAction[] => [
+    { type: "separator" },
+    { type: "item", label: "Open in new tab", icon: <ExternalLink />, onSelect: () => window.open(`${window.location.origin}${href}`, "_blank", "noopener"), testId: `nav-menu-${key}-new-tab` },
+    { type: "item", label: "Copy link", icon: <Link2 />, onSelect: () => void copy(href), testId: `nav-menu-${key}-copy-link` },
+  ];
+  const boards = ws.boards.filter((b) => b.archivedAt === null && canViewBoard(ws.permissions, b)).sort((a, b) => a.name.localeCompare(b.name));
+  const allWork = canUseInternalPortal(ws.permissions, ws.boards.find((b) => b.system === "TASK_ALLOCATION"));
+  return (key) => {
+    switch (key) {
+      case "home":
+        return [link(key, "Settings", Settings2, routes.settings(slug), "settings"), link(key, "Members", Users, routes.members(slug), "members"), ...page(key, routes.workspace(slug))];
+      case "my-work": {
+        const base = routes.myWork(slug);
+        return [link(key, "Tasks", ListTodo, `${base}?tab=tasks`, "tasks"), link(key, "Assets", Package, `${base}?tab=assets`, "assets"), link(key, "Starred", Star, `${base}?tab=starred`, "starred"), ...page(key, base)];
+      }
+      case "inbox": {
+        const base = routes.inbox(slug);
+        return [link(key, "All", Inbox, `${base}?tab=all`, "all"), link(key, "Notifications", Bell, `${base}?tab=notifications`, "notifications"), link(key, "Updates", MessageSquare, `${base}?tab=updates`, "updates"), ...page(key, base)];
+      }
+      case "dashboard":
+        return [link(key, "Workload settings", Gauge, routes.settings(slug, "workload"), "workload"), link(key, "Work types", Shapes, routes.settings(slug, "work-types"), "work-types"), ...page(key, routes.dashboard(slug))];
+      case "calendar": {
+        const base = routes.calendar(slug);
+        return [link(key, "Year", CalendarRange, `${base}?view=year`, "year"), link(key, "Week", CalendarDays, `${base}?view=week`, "week"), link(key, "Holidays", Palmtree, routes.settings(slug, "holidays"), "holidays"), ...page(key, base)];
+      }
+      case "automations": {
+        const base = routes.automations(slug);
+        return [
+          link(key, "All boards", Zap, `${base}?board=all`, "all"),
+          ...(boards.length
+            ? [{ type: "sub", label: "One board", icon: <SquareKanban />, contentClassName: "scrollbar-thin max-h-80 w-56 overflow-y-auto", items: boards.map((b) => link(key, b.name, SquareKanban, `${base}?board=${b.id}`, `board-${b.slug}`)) } satisfies MenuAction]
+            : []),
+          ...page(key, base),
+        ];
+      }
+      case "portal":
+        return [
+          link(key, "Portal", Globe, allWork ? routes.portalAllWork(slug) : routes.workspacePortal(slug), "portal"),
+          link(key, "Booking form", ClipboardPen, routes.workspaceBooking(slug), "booking"),
+          ...(canManageWorkspace(ws.permissions) ? [link(key, "Edit the booking form", PencilRuler, routes.bookFormEditor(slug), "editor")] : []),
+          { type: "separator" },
+          { type: "item", label: "Copy portal link", icon: <Link2 />, onSelect: () => void copy(routes.workspacePortal(slug), "Portal link copied"), testId: "nav-menu-portal-copy-portal" },
+          { type: "item", label: "Copy booking link", icon: <Link2 />, onSelect: () => void copy(routes.workspaceBooking(slug), "Booking link copied"), testId: "nav-menu-portal-copy-booking" },
+          ...page(key, routes.book(slug)),
+        ];
+    }
+  };
+}
+
 export function Sidebar(props: { variant?: "drawer"; onNavigate?: () => void } = {}) {
   return (
     <SidebarActionsHost>
@@ -123,6 +195,7 @@ function SidebarBody({ variant, onNavigate }: { variant?: "drawer"; onNavigate?:
   const setCommandPaletteOpen = useUiStore((s) => s.setCommandPaletteOpen);
   const unread = useUnreadCounts(user?.id ?? "");
   const sidebar = useSidebarActions();
+  const quickLinks = useNavQuickLinks(onNavigate);
   const trackers = useTrackers();
   const docs = useDocs();
 
@@ -247,8 +320,8 @@ function SidebarBody({ variant, onNavigate }: { variant?: "drawer"; onNavigate?:
               </SimpleTooltip>
             </li>
           )}
-          <NavItem href={routes.workspace(ws.slug)} icon={Home} label="Home" active={isActivePath(routes.workspace(ws.slug))} collapsed={collapsed} />
-          <NavItem href={routes.myWork(ws.slug)} icon={ListTodo} label="My Work" active={isActivePath(routes.myWork(ws.slug))} collapsed={collapsed} />
+          <NavItem href={routes.workspace(ws.slug)} icon={Home} label="Home" active={isActivePath(routes.workspace(ws.slug))} collapsed={collapsed} actions={quickLinks("home")} />
+          <NavItem href={routes.myWork(ws.slug)} icon={ListTodo} label="My Work" active={isActivePath(routes.myWork(ws.slug))} collapsed={collapsed} actions={quickLinks("my-work")} />
           <NavItem
             href={routes.inbox(ws.slug)}
             icon={Inbox}
@@ -256,9 +329,10 @@ function SidebarBody({ variant, onNavigate }: { variant?: "drawer"; onNavigate?:
             active={isActivePath(routes.inbox(ws.slug))}
             collapsed={collapsed}
             badges={unread}
+            actions={quickLinks("inbox")}
           />
-          <NavItem href={routes.dashboard(ws.slug)} icon={LayoutDashboard} label="Dashboard" active={isActivePath(routes.dashboard(ws.slug))} collapsed={collapsed} />
-          <NavItem href={routes.calendar(ws.slug)} icon={CalendarDays} label="Calendar" active={isActivePath(routes.calendar(ws.slug))} collapsed={collapsed} />
+          <NavItem href={routes.dashboard(ws.slug)} icon={LayoutDashboard} label="Dashboard" active={isActivePath(routes.dashboard(ws.slug))} collapsed={collapsed} actions={quickLinks("dashboard")} />
+          <NavItem href={routes.calendar(ws.slug)} icon={CalendarDays} label="Calendar" active={isActivePath(routes.calendar(ws.slug))} collapsed={collapsed} actions={quickLinks("calendar")} />
           <NavItem
             href={routes.automations(ws.slug)}
             icon={Zap}
@@ -266,10 +340,12 @@ function SidebarBody({ variant, onNavigate }: { variant?: "drawer"; onNavigate?:
             active={isActivePath(routes.automations(ws.slug))}
             collapsed={collapsed}
             busy={automationsBusyElsewhere}
+            actions={quickLinks("automations")}
           />
           {ws.workspace.showPortalMenu !== false && (
           <li>
             <SimpleTooltip label="Portal and Booking" side="right" disabled={!collapsed}>
+              <ContextActions actions={quickLinks("portal")}>
               <Link
                 href={routes.book(ws.slug)}
                 aria-label="Portal and Booking"
@@ -280,6 +356,7 @@ function SidebarBody({ variant, onNavigate }: { variant?: "drawer"; onNavigate?:
                 <PrimaryIcon icon={ClipboardPen} active={portalActive} />
                 {!collapsed && <span className="flex-1 text-left">Portal and Booking</span>}
               </Link>
+              </ContextActions>
             </SimpleTooltip>
           </li>
           )}
@@ -696,6 +773,7 @@ function NavItem({
   collapsed,
   badges,
   busy = false,
+  actions = [],
 }: {
   href: string;
   icon: React.ComponentType<{ className?: string }>;
@@ -706,6 +784,8 @@ function NavItem({
   badges?: UnreadCounts;
   /** Something is happening behind this item right now, and the tile should say so. */
   busy?: boolean;
+  /** Its right-click menu: quick links into the page. */
+  actions?: MenuAction[];
 }) {
   const claim = useNavClaim();
   const loud = badges?.notifications ?? 0;
@@ -715,6 +795,7 @@ function NavItem({
   return (
     <li>
       <SimpleTooltip label={spoken} side="right" disabled={!collapsed}>
+        <ContextActions actions={actions}>
         <Link
           href={href}
           onClick={() => claim(href)}
@@ -757,6 +838,7 @@ function NavItem({
             </span>
           ) : null}
         </Link>
+        </ContextActions>
       </SimpleTooltip>
     </li>
   );

@@ -43,7 +43,14 @@ function MyWorkDesktop() {
   const ws = useWorkspace();
   const myWork = useMyWork(ws.workspace.id, ws.currentUser.id);
   const params = useSearchParams();
-  const [tab, setTab] = React.useState<MyWorkTab>(() => (MY_WORK_TABS as readonly string[]).includes(params.get("tab") ?? "") ? (params.get("tab") as MyWorkTab) : "tasks");
+  const askedTab = params.get("tab");
+  const [tab, setTab] = React.useState<MyWorkTab>(() => (MY_WORK_TABS as readonly string[]).includes(askedTab ?? "") ? (askedTab as MyWorkTab) : "tasks");
+  // A tab asked for while already here (the sidebar's quick links) is followed too.
+  const [seenTab, setSeenTab] = React.useState(askedTab);
+  if (askedTab !== seenTab) {
+    setSeenTab(askedTab);
+    if ((MY_WORK_TABS as readonly string[]).includes(askedTab ?? "")) setTab(askedTab as MyWorkTab);
+  }
   const myAssets = useMyAssets(ws.workspace.id, ws.currentUser.id, tab === "assets");
   const assetCount = openAssetCount(myAssets.data);
   const myStarred = useMyStarred(ws.workspace.id, ws.currentUser.id, tab === "starred");

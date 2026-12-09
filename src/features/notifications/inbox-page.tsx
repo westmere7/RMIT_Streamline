@@ -1,7 +1,7 @@
 "use client";
 
 import { AtSign, Bell, BellRing, CalendarDays, CheckCheck, CircleDot, ClipboardList, Inbox, Link2, MessageSquare, Settings2, Trash2, UserCheck, UserPlus } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
@@ -47,7 +47,16 @@ export function InboxPage() {
   const router = useRouter();
   const notifications = useInboxNotifications(ws.currentUser.id);
   const { markRead, markAllRead, clearAll } = useNotificationMutations(ws.currentUser.id);
-  const [tab, setTab] = React.useState<Tab>("all");
+  // ?tab= opens a list (the sidebar's quick links), followed while already here too.
+  const askedTab = useSearchParams().get("tab");
+  const asTab = (value: string | null): Tab | null => (TABS.some((t) => t.id === value) ? (value as Tab) : null);
+  const [tab, setTab] = React.useState<Tab>(() => asTab(askedTab) ?? "all");
+  const [seenTab, setSeenTab] = React.useState(askedTab);
+  if (askedTab !== seenTab) {
+    setSeenTab(askedTab);
+    const asked = asTab(askedTab);
+    if (asked) setTab(asked);
+  }
   const [unreadOnly, setUnreadOnly] = React.useState(false);
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [confirmClear, setConfirmClear] = React.useState(false);

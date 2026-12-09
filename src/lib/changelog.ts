@@ -18,6 +18,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.211.0",
+    date: "2026-12-09",
+    title: "Quick links in the main menu",
+    changes: [
+      "Right-click Home, My Work, Inbox, Dashboard, Calendar, Automations or Portal and Booking in the sidebar for quick links into the page: My Work's Tasks, Assets and Starred; Inbox's lists; Calendar's Year, Week and Holidays; one board's automations; the portal, the booking form and its editor.",
+      "Each menu also opens the page in a new tab or copies its link; Portal and Booking copies the portal and booking links too.",
+    ],
+  },
+  {
     version: "0.210.1",
     date: "2026-12-09",
     title: "A quieter editor panel",

@@ -4,6 +4,7 @@ import { ContextActions, type MenuAction } from "@/components/layout/row-menu";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ArrowRight, CheckCircle2, CircleSlash, Pencil, Plus, Power, Search, Trash2, Zap } from "lucide-react";
 import * as React from "react";
+import { useSearchParams } from "next/navigation";
 import { DynamicIcon } from "@/components/shared/dynamic-icon";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
@@ -53,7 +54,14 @@ export function AutomationsPage() {
   const health = useAutomationRunnerHealth(true);
 
   const [search, setSearch] = React.useState("");
-  const [boardFilter, setBoardFilter] = React.useState<string>("all");
+  // ?board= opens on one board's rules (the sidebar's quick links), followed while already here too.
+  const askedBoard = useSearchParams().get("board");
+  const [boardFilter, setBoardFilter] = React.useState<string>(askedBoard ?? "all");
+  const [seenBoard, setSeenBoard] = React.useState(askedBoard);
+  if (askedBoard !== seenBoard) {
+    setSeenBoard(askedBoard);
+    setBoardFilter(askedBoard ?? "all");
+  }
   // Null until someone picks a tab: then it follows the data, opening on the
   // automations when there are any and on the recipes when there are none.
   const [tab, setTab] = React.useState<string | null>(null);
