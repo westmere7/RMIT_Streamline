@@ -18,6 +18,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.209.3",
+    date: "2026-12-09",
+    title: "Waiting allocation and Sent back group apart",
+    changes: ["Grouped by status, a portal puts Waiting allocation and Sent back tasks in groups of their own at the top, instead of under the status frozen beneath them."],
+  },
+  {
     version: "0.209.2",
     date: "2026-12-09",
     title: "Editor zoom, and the form starts at its tabs",

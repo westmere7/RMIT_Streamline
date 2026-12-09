@@ -90,6 +90,23 @@ describe("grouping a portal board by status", () => {
     expect(groupNames(applyPortalGrouping(payload, "status", ["Blocked"]))[0]).toBe("Blocked");
   });
 
+  it("gives Waiting allocation and Sent back groups of their own at the top, whatever status is frozen underneath", () => {
+    const payload = {
+      ...build([entry(task({ id: "a", status: inProgress })), entry(task({ id: "b", status: inProgress })), entry(task({ id: "c", status: shipped })), entry(task({ id: "d", status: inProgress }))]),
+      awaiting: { ids: ["b"], teamName: "Task Allocation" },
+      sentBack: { ids: ["c"] },
+    };
+    const grouped = groupPortalBoardByStatus(payload, ["Shipped"]);
+    // Shipped is left with no task, so it has no group.
+    expect(groupNames(grouped)).toEqual(["Waiting allocation", "Sent back", "In Progress"]);
+    expect(groupOf(grouped, "b")).toBe("Waiting allocation");
+    expect(groupOf(grouped, "c")).toBe("Sent back");
+    expect(groupOf(grouped, "a")).toBe("In Progress");
+    expect(grouped.groups.find((g) => g.name === "Waiting allocation")!.color).toBe("sky");
+    // Nothing special: no special groups.
+    expect(groupNames(groupPortalBoardByStatus({ ...payload, awaiting: { ids: [], teamName: null }, sentBack: undefined }))).toEqual(["In Progress", "Shipped"]);
+  });
+
   it("gives each group the status's own colour", () => {
     const grouped = groupPortalBoardByStatus(build([entry(task({ id: "a", status: blocked })), entry(task({ id: "b", status: shipped }))]));
     expect(grouped.groups.find((g) => g.name === "Blocked")!.color).toBe("red");

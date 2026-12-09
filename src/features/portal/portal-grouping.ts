@@ -26,11 +26,16 @@ import { slugify } from "@/lib/slug";
  * all gathers under one heading rather than falling off the board, and a
  * payload with no STATUS column is returned exactly as it arrived.
  */
-export function groupPortalBoardByStatus<T extends PublicBoardPayload>(payload: T, order: readonly string[] = []): T {
+export function groupPortalBoardByStatus<T extends PublicBoardPayload & SpecialStatusIds>(payload: T, order: readonly string[] = []): T {
   const status = payload.columns.find((column) => column.type === "STATUS");
   if (!status || status.settings.kind !== "status") return payload;
 
   const boardId = payload.board.id;
+  // A special status shows in place of the task's own (frozen underneath), so the
+  // task sits under that: Waiting allocation and Sent back head the board, in that order.
+  const waiting = new Set(payload.awaiting?.ids ?? []);
+  const sentBack = new Set(payload.sentBack?.ids ?? []);
+  const specialOf = (item: Item): (typeof SPECIAL_GROUPS)[number]["key"] | null => (sentBack.has(item.id) ? "sent_back" : waiting.has(item.id) ? "waiting_allocation" : null);
   const labels = orderStatusLabels(status.settings.labels, order);
   const labelById = new Map(labels.map((label) => [label.id, label]));
 
@@ -49,22 +54,30 @@ export function groupPortalBoardByStatus<T extends PublicBoardPayload>(payload: 
   // Only the labels actually in use, so the board does not sprout empty groups
   // for statuses no request of this department is in.
   const parents = payload.items.filter((item) => item.parentItemId === null);
-  const used = new Set(parents.map(labelOf));
+  const specials = new Set(parents.map(specialOf).filter((s) => s !== null));
+  const plain = parents.filter((item) => specialOf(item) === null);
+  const used = new Set(plain.map(labelOf));
   const ordered = labels.filter((label) => used.has(label.id));
   const needsNoStatus = used.has(null);
+  const specialGroups = SPECIAL_GROUPS.filter((s) => specials.has(s.key));
 
   const groups: BoardGroup[] = [
+    ...specialGroups.map((s) => ({ id: `${boardId}:x-${s.key}`, name: s.name, color: s.color })),
     ...ordered.map((label) => ({ id: `${boardId}:s-${slugify(label.name) || label.id}`, name: label.name, color: label.color })),
     ...(needsNoStatus ? [{ id: `${boardId}:s-none`, name: NO_STATUS, color: payload.board.color }] : []),
   ].map((group, position) => ({ ...group, boardId, position, collapsed: false, createdAt: payload.board.createdAt }));
 
   const groupIdByLabel = new Map<string | null, string>([
-    ...ordered.map((label, i) => [label.id, groups[i]!.id] as const),
-    ...(needsNoStatus ? ([[null, groups[groups.length - 1]!.id]] as const) : []),
+    ...ordered.map((label) => [label.id, `${boardId}:s-${slugify(label.name) || label.id}`] as const),
+    ...(needsNoStatus ? ([[null, `${boardId}:s-none`]] as const) : []),
   ]);
+  const groupOf = (item: Item) => {
+    const special = specialOf(item);
+    return special ? `${boardId}:x-${special}` : groupIdByLabel.get(labelOf(item))!;
+  };
 
   // A subitem belongs with its request, wherever that request has gone.
-  const groupIdByParent = new Map(parents.map((item) => [item.id, groupIdByLabel.get(labelOf(item))!]));
+  const groupIdByParent = new Map(parents.map((item) => [item.id, groupOf(item)]));
   const items = payload.items.map((item) => {
     const groupId = groupIdByParent.get(item.parentItemId ?? item.id);
     return groupId && groupId !== item.groupId ? { ...item, groupId } : item;
@@ -72,6 +85,15 @@ export function groupPortalBoardByStatus<T extends PublicBoardPayload>(payload: 
 
   return { ...payload, groups, items };
 }
+
+/** What a portal payload says about the special statuses: requests awaiting allocation, and those sent back. */
+type SpecialStatusIds = { awaiting?: { ids: readonly string[] }; sentBack?: { ids: readonly string[] } };
+
+/** The special statuses' own groups when grouping by status, in the order they head the board (colours as their chips). */
+const SPECIAL_GROUPS = [
+  { key: "waiting_allocation", name: "Waiting allocation", color: "sky" },
+  { key: "sent_back", name: "Sent back", color: "amber" },
+] as const;
 
 /**
  * The status labels in the visitor's order.
@@ -214,7 +236,7 @@ export function withTeamColumn<T extends PublicBoardPayload & { teamOfItem?: Rea
 }
 
 /** Applies a visitor's choice. "board" is the payload exactly as it was built. */
-export function applyPortalGrouping<T extends PublicBoardPayload>(
+export function applyPortalGrouping<T extends PublicBoardPayload & SpecialStatusIds>(
   payload: T,
   grouping: PortalGrouping,
   statusOrder: readonly string[] = [],
