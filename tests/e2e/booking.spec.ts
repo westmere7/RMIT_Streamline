@@ -921,6 +921,33 @@ test.describe("task booking", () => {
     await expect(page.getByTestId("editor-tab-review")).toHaveAttribute("aria-selected", "true");
   });
 
+  test("a locked part answers a right-click with Undo, Redo and Find (v0.212.0)", async ({ page }) => {
+    await signInAs(page, "Danh");
+    await openBookPage(page);
+    const title = page.getByTestId("editor-basics-title");
+    const before = await title.inputValue();
+    await title.fill("TEST heading");
+    // The locked heading's title bar: no menu of its own before v0.212.0.
+    const heading = page.getByTestId("editor-basics-heading").locator("header");
+    await heading.click({ button: "right" });
+    await page.getByTestId("block-menu-undo").click();
+    await expect(title).toHaveValue(before);
+    await heading.click({ button: "right" });
+    await page.getByTestId("block-menu-redo").click();
+    await expect(title).toHaveValue("TEST heading");
+    await heading.click({ button: "right" });
+    await page.getByTestId("block-menu-find").click();
+    await expect(page.getByTestId("editor-find-input")).toBeFocused();
+    // A block that moves has the same three at the end of its menu.
+    await page.keyboard.press("Escape");
+    await page.getByTestId("basics-add-short").click();
+    const block = page.locator('[data-testid^="editor-block-b-"]').last();
+    const id = (await block.getAttribute("data-testid"))!.replace("editor-block-", "");
+    await page.getByTestId(`editor-block-drag-${id}`).click({ button: "right" });
+    await expect(page.getByTestId("block-menu-undo")).toBeVisible();
+    await expect(page.getByTestId("block-menu-find")).toBeVisible();
+  });
+
   test("an empty space block leaves room on the form, small, medium or large, and asks nothing (v0.210.0)", async ({ page }) => {
     await signInAs(page, "Danh");
     await openBookPage(page);

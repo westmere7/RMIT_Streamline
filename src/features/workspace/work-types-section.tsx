@@ -19,7 +19,7 @@ import { queryKeys } from "@/lib/query/keys";
 import { syncBookingFormsWithWorkTypes } from "@/services/booking-work-types";
 
 /**
- * The work types themselves: a name and a colour each, up to eight. Which asset
+ * The work types themselves: a name and a colour each, up to ten. Which asset
  * types belong to them is chosen on the asset types' own rows (the other tab), and which
  * a booking service offers in the booking form editor; this only names them,
  * and a rename or removal here reaches every booking form. Removing one takes it off every asset type. Nothing is

@@ -15,9 +15,14 @@ import { gaugeFor, historyFor, useHistoryKind, useWorkloadInputs } from "./hooks
 import { workloadTeams } from "./workload-data";
 import { HoursLeft, WorkloadGaugeCard, WorkloadGaugeSkeleton } from "./workload-gauge-view";
 import { HistoryKindToggle } from "./workload-history-line";
+import { WorkloadCompare } from "./workload-compare";
 
 type Mode = "teams" | "members";
 const MODE_KEY = "streamline.dashboard.workloadMode";
+/** Gauges, the side-by-side chart, or both: kept in this browser. */
+type View = "gauges" | "chart" | "both";
+const VIEW_KEY = "streamline.dashboard.workloadView";
+const VIEW_LABELS: Record<View, string> = { gauges: "Gauges", chart: "Chart", both: "Both" };
 
 /**
  * Current workload on the dashboard: a gauge for every team, or for every
@@ -41,6 +46,22 @@ function CurrentWorkload({ facts, teamIds }: { facts: DashboardFacts; teamIds: s
       return "teams";
     }
   });
+  const [view, setView] = React.useState<View>(() => {
+    try {
+      const stored = window.localStorage.getItem(VIEW_KEY);
+      return stored === "gauges" || stored === "chart" ? stored : "both";
+    } catch {
+      return "both";
+    }
+  });
+  const chooseView = (next: View) => {
+    setView(next);
+    try {
+      window.localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      /* a remembered choice only */
+    }
+  };
   const choose = (next: Mode) => {
     setMode(next);
     try {
@@ -75,8 +96,15 @@ function CurrentWorkload({ facts, teamIds }: { facts: DashboardFacts; teamIds: s
       title="Current workload"
       subtitle={inputs ? `Next ${inputs.settings.windowDays} working days, to ${formatShortDate(cards[0]?.gauge.window.to ?? inputs.today)} · fullest first` : "Reading the calendar…"}
       action={
-        <div className="flex items-center gap-2">
-        <HistoryKindToggle kind={historyKind} onChange={setHistoryKind} />
+        <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className="flex rounded-lg bg-muted p-0.5 text-xs" role="group" aria-label="Show as">
+          {(Object.keys(VIEW_LABELS) as View[]).map((v) => (
+            <button key={v} type="button" onClick={() => chooseView(v)} aria-pressed={view === v} className={cn("rounded-md px-2.5 py-1", view === v ? "bg-card font-medium shadow-xs" : "text-muted-foreground hover:text-foreground")} data-testid={`workload-view-${v}`}>
+              {VIEW_LABELS[v]}
+            </button>
+          ))}
+        </div>
+        {view !== "chart" && <HistoryKindToggle kind={historyKind} onChange={setHistoryKind} />}
         <div className="flex rounded-lg bg-muted p-0.5 text-xs" role="group" aria-label="Show gauges for">
           {(["teams", "members"] as const).map((m) => (
             <button key={m} type="button" onClick={() => choose(m)} aria-pressed={mode === m} className={cn("rounded-md px-2.5 py-1", mode === m ? "bg-card font-medium shadow-xs" : "text-muted-foreground hover:text-foreground")} data-testid={`workload-mode-${m}`}>
@@ -97,10 +125,20 @@ function CurrentWorkload({ facts, teamIds }: { facts: DashboardFacts; teamIds: s
       ) : cards.length === 0 ? (
         <p className="py-6 text-center text-xs text-muted-foreground">{mode === "teams" ? "No teams to show." : "No members to show."}</p>
       ) : (
+        <div className="space-y-4">
+        {view !== "gauges" && (
+          <WorkloadCompare
+            rows={cards.map((card) => ({ id: card.id, name: card.name, gauge: card.gauge, icon: card.avatar ? <UserAvatar user={ws.userById(card.avatar)} size="xs" /> : card.team ? <TeamMark team={card.team} small /> : undefined }))}
+            noun={mode === "teams" ? { one: "team", many: "teams" } : { one: "person", many: "people" }}
+          />
+        )}
+        {view !== "chart" && (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {cards.map((card) => (
             <WorkloadGaugeCard key={card.id} gauge={card.gauge} title={card.name} titleNode={card.avatar ? <PersonName userId={card.avatar}>{card.name}</PersonName> : undefined} subtitle={card.subtitle} icon={card.avatar ? <UserAvatar user={ws.userById(card.avatar)} size="sm" /> : card.team ? <TeamMark team={card.team} /> : undefined} history={{ points: card.history, kind: historyKind }} className="relative border-border bg-muted/40 shadow-sm transition-[transform,box-shadow,border-color] duration-200 ease-out hover:z-10 hover:scale-[1.012] hover:border-foreground/20 hover:shadow-lg motion-reduce:transition-none motion-reduce:hover:scale-100 dark:bg-white/[0.035]" testId="workload-card" />
           ))}
+        </div>
+        )}
         </div>
       )}
     </Panel>
@@ -108,10 +146,10 @@ function CurrentWorkload({ facts, teamIds }: { facts: DashboardFacts; teamIds: s
 }
 
 /** The team's own icon in its colour, as the sidebar shows it. */
-function TeamMark({ team }: { team: Team }) {
+function TeamMark({ team, small = false }: { team: Team; small?: boolean }) {
   return (
-    <span className={cn("grid size-7 shrink-0 place-items-center rounded-lg", colorClasses(team.color).soft)}>
-      <DynamicIcon name={team.icon} className="size-4" />
+    <span className={cn("grid shrink-0 place-items-center", small ? "size-5 rounded-md" : "size-7 rounded-lg", colorClasses(team.color).soft)}>
+      <DynamicIcon name={team.icon} className={small ? "size-3" : "size-4"} />
     </span>
   );
 }

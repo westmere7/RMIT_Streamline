@@ -67,8 +67,11 @@ test.describe("data integrity under stress", () => {
     await openBoard(page);
     await row(page, ITEM).getByTestId("status-cell").click();
     await page.getByRole("option", { name: "Stuck", exact: true }).click();
-    // Client-side navigation, the way a person moves between boards.
-    await page.getByRole("navigation", { name: "Workspace navigation" }).getByRole("link", { name: "Open Day 2026" }).first().click();
+    // Client-side navigation, the way a person moves between boards: teams start folded in the sidebar.
+    const nav = page.getByRole("navigation", { name: "Workspace navigation" });
+    const openDay = nav.getByRole("link", { name: "Open Day 2026" }).first();
+    for (let i = 0; i < 12 && !(await openDay.isVisible()); i++) await nav.getByRole("button", { name: /^Expand / }).first().click();
+    await openDay.click();
     await expect(page.getByTestId("board-table")).toBeVisible({ timeout: 15000 });
     await openBoard(page);
     await expect(row(page, ITEM).getByTestId("status-cell")).toContainText("Stuck", { timeout: 15000 });

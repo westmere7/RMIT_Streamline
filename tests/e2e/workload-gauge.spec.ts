@@ -102,4 +102,67 @@ test.describe("current workload", () => {
     await page.reload();
     await expect(page.getByTestId("workload-bounds-person").getByTestId("workload-person-2")).toHaveValue("56");
   });
+
+  test("pop-ups close on a click outside: a person's workload list, the gauge's list, and search", async ({ page }) => {
+    await page.goto("/workspace/rmit/dashboard");
+    await page.getByTestId("dashboard-tab-workload").click();
+    await expect(page.getByTestId("workload-card").first()).toBeVisible({ timeout: 60_000 });
+    await page.getByTestId("workload-mode-members").click();
+    const danh = page.getByTestId("workload-card").filter({ hasText: "Danh Nguyen" });
+    const outside = async () => page.mouse.click(8, page.viewportSize()!.height - 8);
+
+    // From a person's hover card.
+    await danh.getByRole("img", { name: "Danh Nguyen" }).first().hover();
+    await page.getByTestId("person-card-workload").click();
+    await expect(page.getByTestId("workload-detail")).toBeVisible();
+    await outside();
+    await expect(page.getByTestId("workload-detail")).toHaveCount(0);
+
+    // From a gauge card.
+    await danh.getByTestId("workload-arc").click();
+    await expect(page.getByTestId("workload-detail")).toBeVisible();
+    await outside();
+    await expect(page.getByTestId("workload-detail")).toHaveCount(0);
+
+    // Search.
+    await page.keyboard.press("Control+f");
+    await expect(page.getByTestId("palette-input")).toBeVisible();
+    await outside();
+    await expect(page.getByTestId("palette-input")).toHaveCount(0);
+  });
+
+  test("teams side by side: one row each, sortable, a hover card, a click for the tasks, and Gauges / Chart / Both", async ({ page }) => {
+    await page.goto("/workspace/rmit/dashboard");
+    await page.getByTestId("dashboard-tab-workload").click();
+    const chart = page.getByTestId("workload-compare");
+    await expect(chart).toBeVisible({ timeout: 60_000 });
+    const rows = chart.getByTestId("workload-compare-row");
+    await expect(rows).toHaveCount(await page.getByTestId("workload-card").count());
+    await expect(chart.getByTestId("workload-compare-summary")).toContainText(/\d+ teams · .* of work, .* available/);
+
+    // A–Z puts them in name order.
+    await chart.getByTestId("workload-compare-sort-name").click();
+    const names = await rows.allInnerTexts();
+    const firsts = names.map((t) => t.split("\n")[0]!.trim());
+    expect(firsts).toEqual([...firsts].sort((a, b) => a.localeCompare(b)));
+
+    // Hover: the figures; click: the tasks, which close on a click outside.
+    await rows.first().hover();
+    await expect(page.getByTestId("workload-compare-tooltip")).toContainText("of capacity");
+    await rows.first().click();
+    await expect(page.getByTestId("workload-detail")).toBeVisible();
+    await page.mouse.click(8, page.viewportSize()!.height - 8);
+    await expect(page.getByTestId("workload-detail")).toHaveCount(0);
+
+    // Chart only, then gauges only; kept in this browser.
+    await page.getByTestId("workload-view-chart").click();
+    await expect(page.getByTestId("workload-card")).toHaveCount(0);
+    await page.reload();
+    await page.getByTestId("dashboard-tab-workload").click();
+    await expect(page.getByTestId("workload-compare")).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId("workload-card")).toHaveCount(0);
+    await page.getByTestId("workload-view-gauges").click();
+    await expect(page.getByTestId("workload-compare")).toHaveCount(0);
+    await expect(page.getByTestId("workload-card").first()).toBeVisible();
+  });
 });

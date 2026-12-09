@@ -18,6 +18,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.213.0",
+    date: "2026-12-09",
+    title: "Workload side by side",
+    changes: [
+      "The Dashboard's Workload tab compares every team, or every member, on one full-width chart: hours of work against hours available, split into in progress, scheduled and overdue, against the 100% line and the level ranges. Hover a row for its figures, click it for the tasks, sort by fullest, most hours or name. Show Gauges, Chart or Both.",
+      "A workspace can have up to 10 work types. Adding or renaming one from the form editor says what it touches first.",
+      "Fixed: a person's workload list, opened from their card, now closes on a click outside.",
+      "Fixed: a task opened in a pop-up no longer flashes up as a side panel while it loads.",
+      "Fixed: Find in the form, opened from a right-click, now takes the typing straight away.",
+    ],
+  },
+  {
     version: "0.212.0",
     date: "2026-12-09",
     title: "Undo, Find and Copy to in the form editor; search settings",

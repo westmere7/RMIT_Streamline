@@ -10,6 +10,7 @@ import { ConfettiCanvas } from "@/components/shared/confetti";
 import { UndoBar } from "@/features/undo/undo-bar";
 import { useOsNotifications } from "@/features/notifications/use-os-notifications";
 import { tabCountPrefix, useTabBadge } from "@/features/notifications/use-tab-badge";
+import { PersonWorkloadHost } from "@/features/members/person-card";
 import { CommandPalette } from "@/features/search/command-palette";
 import { AppUpdatedNotice } from "@/features/version/app-updated-card";
 import { VersionWatcher } from "@/features/version/version-watcher";
@@ -90,6 +91,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <AppUpdatedNotice />
       <SaveBoardTemplateHost />
       <BugReportHost />
+      <PersonWorkloadHost />
       <NewWorkspaceHost />
     </>
   );

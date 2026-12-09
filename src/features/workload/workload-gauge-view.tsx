@@ -73,6 +73,10 @@ export function levelTextClass(level: GaugeLevel): string {
   return LEVEL_TEXT[level];
 }
 
+export function levelBgClass(level: GaugeLevel): string {
+  return LEVEL_BG[level];
+}
+
 /** Hours left in the window against the hours available, in whole hours: "55/148 h", or "−20/148 h" when the load is over. */
 export function hoursLeftText(gauge: Pick<WorkloadGauge, "capacityHours" | "loadHours">): string {
   const left = Math.round(gauge.capacityHours - gauge.loadHours);

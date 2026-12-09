@@ -68,13 +68,18 @@ export function TaskPanelHost({ boardId, itemId, onOpen, onClose, popup = false 
     [board, model, mutations, ws.activeUsers, ws.users, ws.permissions, openItem, now, updates, sentBackItemIds],
   );
 
-  if (!contextValue || !board) return <ItemPanelSkeleton onClose={onClose} />;
+  // Shown while the board loads, in the frame the task will have; the task then takes its place without a second zoom.
+  const loading = !contextValue || !board;
+  const [waited, setWaited] = React.useState(false);
+  if (loading && !waited) setWaited(true);
+  if (loading) return <ItemPanelSkeleton onClose={onClose} popup={popup} />;
   return (
     <BoardContextProvider value={contextValue}>
       <ItemDetailPanel
         itemId={itemId}
         onClose={onClose}
         popup={popup}
+        settled={waited}
         notice={
           // The board the task is on, opened with the task open there.
           <div className="mx-4 mt-3 flex shrink-0 items-center gap-2 rounded-xl border border-border/70 bg-surface px-3 py-2 text-[13px]" data-testid="task-host-board-notice">

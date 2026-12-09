@@ -25,7 +25,7 @@ export interface WorkTypes {
 }
 
 /** Enough spokes to say something, few enough that a radar still reads. */
-export const MAX_WORK_TYPES = 8;
+export const MAX_WORK_TYPES = 10;
 export const MIN_RADAR_WORK_TYPES = 3;
 export const MAX_WORK_TYPE_NAME = 32;
 

@@ -189,7 +189,7 @@ function MemberRequests({ token, bar, allWork }: { token: string; bar: React.Rea
   useRealtime(`portal-member:${ws.workspace.id}`, liveBindings, { coalesceMs: 2_000, minIntervalMs: 15_000, catchUp: { workspaceId: ws.workspace.id } });
 
   const panel = !openTaskId ? null : where.isPending ? (
-    <ItemPanelSkeleton onClose={closeTask} />
+    <ItemPanelSkeleton onClose={closeTask} popup={openMode === "popup"} />
   ) : theirs && board ? (
     <TaskPanelHost key={board.id} boardId={board.id} itemId={openTaskId} onOpen={replaceTask} onClose={closeTask} popup={openMode === "popup"} />
   ) : null;

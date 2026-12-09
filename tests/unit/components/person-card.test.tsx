@@ -8,7 +8,7 @@ import { defaultSettingsFor } from "@/domain";
 import { SEED_USER_IDS } from "@/data/seed/seed-data";
 import { BoardContextProvider, type BoardContextValue } from "@/features/boards/board-context";
 import { PersonCell } from "@/features/boards/components/cells/cell-renderer";
-import { renderPersonCard } from "@/features/members/person-card";
+import { PersonWorkloadHost, renderPersonCard } from "@/features/members/person-card";
 import { useWorkspace } from "@/features/workspace/workspace-context";
 import { AppReady, createTestApp } from "../helpers/render-app";
 
@@ -91,6 +91,7 @@ describe("a person's card and a requester who has not onboarded", () => {
     await app.render(
       <Board>
         <PersonCell item={item} column={column} value={{ type: "REQUESTER", userIds: [SEED_USER_IDS.emily] }} onChange={() => undefined} readOnly={false} />
+        <PersonWorkloadHost />
       </Board>,
     );
     await user.hover(within(screen.getByTestId("requester-cell")).getByRole("img"));
@@ -115,6 +116,7 @@ describe("a person's card and a requester who has not onboarded", () => {
     await app.render(
       <Board>
         <Face />
+        <PersonWorkloadHost />
       </Board>,
     );
     await user.hover(screen.getByRole("img"));

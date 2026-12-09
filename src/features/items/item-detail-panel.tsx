@@ -134,9 +134,29 @@ function itemAccent(model: BoardModel, itemId: string, fallback: ColorToken): Co
  * coming. It goes up the moment a link is followed, so the wait happens
  * inside the thing that was asked for rather than in front of it.
  */
-export function ItemPanelSkeleton({ onClose, overlay = false }: { onClose: () => void; overlay?: boolean }) {
+/** The pop-up's frame: centred, none of the dialog's usual padding, as tall as the screen comfortably allows. */
+const POPUP_FRAME = "flex h-[calc(100vh-3.5rem)] max-h-[1040px] max-w-[min(1320px,calc(100vw-4rem))] flex-col gap-0 overflow-hidden p-0";
+/** The pop-up appearing without its zoom: the task taking the place of its own skeleton. */
+const POPUP_SETTLED = "data-[state=open]:animate-none";
+
+/**
+ * The task before it has loaded. As a pop-up (`popup`, wide screens) it is the
+ * pop-up's own frame, so the task fills in where it will be rather than a side
+ * panel flashing up first.
+ */
+export function ItemPanelSkeleton({ onClose, overlay = false, popup = false }: { onClose: () => void; overlay?: boolean; popup?: boolean }) {
   const narrow = useMediaQuery("(max-width: 1023px)");
   const width = PANEL_WIDTHS[useUiStore((s) => s.itemPanelSize)];
+  if (popup && !narrow) {
+    return (
+      <Dialog open onOpenChange={(next) => !next && onClose()}>
+        <DialogContent className={POPUP_FRAME} aria-describedby={undefined} hideClose data-testid="item-popup-skeleton">
+          <DialogTitle className="sr-only">Opening task</DialogTitle>
+          <PanelBlocks onClose={onClose} />
+        </DialogContent>
+      </Dialog>
+    );
+  }
   return (
     <aside role="dialog" aria-label="Opening task" aria-busy className={panelClasses(false, narrow, overlay)} style={narrow ? undefined : { width }} data-testid="item-panel-skeleton">
       <PanelBlocks onClose={onClose} />
@@ -200,6 +220,8 @@ type ItemDetailPanelProps = {
   hideMenu?: boolean;
   /** Something the reader should know about this task before anything else, shown under its header. */
   notice?: React.ReactNode;
+  /** The pop-up takes the place of its skeleton: no second zoom in. */
+  settled?: boolean;
 };
 
 /**
@@ -215,7 +237,7 @@ export function ItemDetailPanel(props: ItemDetailPanelProps) {
   );
 }
 
-function ItemDetailPanelBody({ itemId, onClose, overlay = false, shared = false, popup = false, hideMenu = false, notice }: ItemDetailPanelProps) {
+function ItemDetailPanelBody({ itemId, onClose, overlay = false, shared = false, popup = false, hideMenu = false, notice, settled = false }: ItemDetailPanelProps) {
   const { model, canEdit, board } = useBoardContext();
   const canComment = useCanEditUnlocked();
   const item = model.itemById.get(itemId);
@@ -433,7 +455,8 @@ function ItemDetailPanelBody({ itemId, onClose, overlay = false, shared = false,
             usual padding, and as tall as the screen comfortably allows so the
             overview and the pane beside it each have somewhere to scroll. */}
         <DialogContent
-          className="flex h-[calc(100vh-3.5rem)] max-h-[1040px] max-w-[min(1320px,calc(100vw-4rem))] flex-col gap-0 overflow-hidden p-0"
+          className={cn(POPUP_FRAME, settled && POPUP_SETTLED)}
+          overlayClassName={settled ? POPUP_SETTLED : undefined}
           aria-describedby={undefined}
           // Escape inside a field (the description, an update being written)
           // belongs to that field, as it does in the panel; the next one closes.

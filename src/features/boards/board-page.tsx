@@ -81,9 +81,12 @@ function isViewKind(value: string | null): value is BoardViewKind {
 function ItemPanelSlot({ onClose, overlay, skeleton, popupAllowed }: { onClose: (id: string | null) => void; overlay?: boolean; skeleton?: boolean; popupAllowed?: boolean }) {
   const itemId = useBoardUiStore((s) => s.openItemId);
   const popup = useBoardUiStore((s) => s.openItemMode) === "popup" && !!popupAllowed;
+  // Its skeleton shown first, the task takes its place without a second zoom.
+  const [waited, setWaited] = React.useState(false);
+  if (itemId && skeleton && !waited) setWaited(true);
   if (!itemId) return null;
-  if (skeleton) return <ItemPanelSkeleton onClose={() => onClose(null)} />;
-  return <ItemDetailPanel itemId={itemId} onClose={() => onClose(null)} overlay={overlay} popup={popup} />;
+  if (skeleton) return <ItemPanelSkeleton onClose={() => onClose(null)} popup={popup} />;
+  return <ItemDetailPanel itemId={itemId} onClose={() => onClose(null)} overlay={overlay} popup={popup} settled={waited} />;
 }
 
 export function BoardPage() {

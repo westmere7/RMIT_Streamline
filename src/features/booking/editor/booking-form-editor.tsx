@@ -1809,6 +1809,24 @@ function WorkTypeNameDialog({ naming, taken, onClose, onSubmit }: { naming: { id
         >
           <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={MAX_WORK_TYPE_NAME} aria-label="Work type name" placeholder="e.g. Motion graphics" autoFocus onFocus={(e) => e.currentTarget.select()} data-testid="worktype-name-input" />
           {clash && <p className="text-2xs text-destructive">There is already a work type called “{clash.name}”.</p>}
+          {/* What it touches beyond this form, said before it happens. */}
+          <ul className="list-disc space-y-0.5 pl-4 text-2xs text-muted-foreground marker:text-muted-foreground/60" data-testid="worktype-name-notes">
+            {naming?.id ? (
+              <>
+                <li>Renamed for the whole workspace at once.</li>
+                <li>Every form, saved form and routing rule follows.</li>
+                <li>Tasks already booked keep the old name.</li>
+              </>
+            ) : (
+              <>
+                <li>Added to the whole workspace at once.</li>
+                <li>Offered in this service; switch it on in others.</li>
+                <li>Bookers see it once this form is published.</li>
+                <li>The Dashboard radar gets a spoke, empty until asset types join it in Settings.</li>
+                <li>Up to {MAX_WORK_TYPES} per workspace.</li>
+              </>
+            )}
+          </ul>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
@@ -2038,6 +2056,13 @@ const EditorTools = React.memo(function EditorTools({ canUndo, canRedo, onUndo, 
       openRef.current = null;
     };
   }, [openRef]);
+  // Opened from a right-click, the closing menu hands the focus back to where it was after the box has opened: take it again once it has.
+  const inputRef = React.useRef<HTMLInputElement>(null);
+  React.useEffect(() => {
+    if (!findOpen) return;
+    const timer = window.setTimeout(() => inputRef.current?.focus(), 200);
+    return () => window.clearTimeout(timer);
+  }, [findOpen]);
   const [query, setQuery] = React.useState("");
   const [active, setActive] = React.useState(0);
   const results = React.useMemo(() => findInForm(draft, query), [draft, query]);
@@ -2071,6 +2096,7 @@ const EditorTools = React.memo(function EditorTools({ canUndo, canRedo, onUndo, 
           <div className="flex h-15 items-center gap-3 px-5">
             <Search className="size-5 shrink-0 text-muted-foreground" aria-hidden />
             <input
+              ref={inputRef}
               autoFocus
               value={query}
               onChange={(event) => {
