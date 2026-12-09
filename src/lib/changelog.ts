@@ -18,6 +18,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.209.2",
+    date: "2026-12-09",
+    title: "Editor zoom, and the form starts at its tabs",
+    changes: [
+      "On a wide screen the booking form editor's title and the way back to Portal and Booking sit atop the side panel, so the form starts with its four steps.",
+      "Editor settings has Zoom: the form shows from 80% to 120%, in steps of 5. Click the figure to go back to 100%. Kept in this browser.",
+      "Ctrl + scroll over the form (or a trackpad pinch) zooms the form a step at a time, not the page.",
+      "Fixed: closing a person's workload list, or switching it to People, no longer opens the person picker in the cell underneath.",
+    ],
+  },
+  {
     version: "0.209.1",
     date: "2026-12-09",
     title: "A person's card goes somewhere",

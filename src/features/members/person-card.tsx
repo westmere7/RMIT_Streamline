@@ -3,6 +3,7 @@
 import { Building2, ChevronRight, Clock, Mail, MessageSquare, Users, X } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { Badge } from "@/components/ui/badge";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
@@ -67,8 +68,29 @@ export function PersonCard({ userId, children }: { userId: string; children: Rea
           />
         )}
       </HoverCardContent>
-      {workload && <PersonWorkloadDialog user={user} onClose={() => setWorkload(false)} />}
+      {workload && (
+        <ContainEvents>
+          <PersonWorkloadDialog user={user} onClose={() => setWorkload(false)} />
+        </ContainEvents>
+      )}
     </HoverCard>
+  );
+}
+
+const stop = (event: React.SyntheticEvent) => event.stopPropagation();
+
+/**
+ * Keeps a dialog's clicks and keys to itself. React passes a portalled dialog's
+ * events up to whatever holds the face (a person cell opens its picker on a
+ * click), so they end at a node of their own in the body, outside any cell.
+ */
+function ContainEvents({ children }: { children: React.ReactNode }) {
+  if (typeof document === "undefined") return null;
+  return createPortal(
+    <div onClick={stop} onPointerDown={stop} onMouseDown={stop} onKeyDown={stop} onDoubleClick={stop} onContextMenu={stop}>
+      {children}
+    </div>,
+    document.body,
   );
 }
 

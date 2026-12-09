@@ -851,6 +851,55 @@ test.describe("task booking", () => {
     await expect(page.getByTestId("editor-assets-link").getByTestId(/tracked/)).toHaveCount(0);
   });
 
+  test("the editor's title sits atop the side panel, and the form zooms from 80% to 120% in steps of 5 (v0.209.2)", async ({ page }) => {
+    await signInAs(page, "Danh");
+    await openBookPage(page);
+    const head = page.getByTestId("booking-editor-aside-head");
+    await expect(head).toBeVisible();
+    await expect(head).toContainText("Edit the booking form");
+    await expect(page.getByRole("heading", { name: "Edit the booking form" })).toHaveCount(1);
+    const editor = page.getByTestId("booking-editor");
+    await expect(editor).toHaveAttribute("data-zoom", "100");
+
+    await page.getByTestId("booking-editor-settings").click();
+    for (let i = 0; i < 6; i++) await page.getByTestId("editor-setting-zoom-in").click({ force: true });
+    await expect(editor).toHaveAttribute("data-zoom", "120");
+    await expect(page.getByTestId("editor-setting-zoom-in")).toBeDisabled();
+    for (let i = 0; i < 9; i++) await page.getByTestId("editor-setting-zoom-out").click({ force: true });
+    await expect(editor).toHaveAttribute("data-zoom", "80");
+    await expect(page.getByTestId("editor-setting-zoom")).toHaveText("80%");
+    // Kept in this browser, and a click on the figure goes back to 100%.
+    await page.reload();
+    await expect(page.getByTestId("booking-editor")).toHaveAttribute("data-zoom", "80");
+    await page.getByTestId("booking-editor-settings").click();
+    await page.getByTestId("editor-setting-zoom").click();
+    await expect(page.getByTestId("booking-editor")).toHaveAttribute("data-zoom", "100");
+
+    // Ctrl + scroll over the form zooms the form, a step at a time, and the page is left alone.
+    await page.keyboard.press("Escape");
+    const card = page.getByTestId("book-task-card");
+    const box = (await card.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + 200);
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, -100);
+    await expect(page.getByTestId("booking-editor")).toHaveAttribute("data-zoom", "105");
+    await page.mouse.wheel(0, 100);
+    await page.mouse.wheel(0, 100);
+    await expect(page.getByTestId("booking-editor")).toHaveAttribute("data-zoom", "95");
+    await page.keyboard.up("Control");
+    expect(await page.evaluate(() => window.visualViewport?.scale ?? 1)).toBe(1);
+    // Outside the form a Ctrl + scroll is not the editor's.
+    const aside = (await page.getByTestId("booking-editor-aside-head").boundingBox())!;
+    await page.mouse.move(aside.x + 20, aside.y + 10);
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, -100);
+    await page.keyboard.up("Control");
+    await expect(page.getByTestId("booking-editor")).toHaveAttribute("data-zoom", "95");
+
+    await page.getByTestId("booking-editor-back-aside").click();
+    await expect(page).toHaveURL(/\/book$/);
+  });
+
   test("work types are added, renamed and deleted from a service, for the whole workspace, and Settings is a click away (v0.209.0)", async ({ page }) => {
     await signInAs(page, "Danh");
     await openBookPage(page);

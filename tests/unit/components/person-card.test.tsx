@@ -85,6 +85,26 @@ describe("a person's card and a requester who has not onboarded", () => {
     expect(within(card).getByText(/@rmit\.local$/)).toBeInTheDocument();
   });
 
+  it("keeps the workload list's clicks to itself: closing it or switching to People opens no picker in the cell", async () => {
+    const app = await createTestApp("danh");
+    const user = userEvent.setup();
+    await app.render(
+      <Board>
+        <PersonCell item={item} column={column} value={{ type: "REQUESTER", userIds: [SEED_USER_IDS.emily] }} onChange={() => undefined} readOnly={false} />
+      </Board>,
+    );
+    await user.hover(within(screen.getByTestId("requester-cell")).getByRole("img"));
+    const card = await screen.findByTestId("person-card");
+    await within(card).findByTestId("person-card-workload-level", {}, { timeout: 10_000 });
+    await user.click(within(card).getByTestId("person-card-workload"));
+    const dialog = await screen.findByTestId("workload-detail");
+    const people = within(dialog).queryByRole("tab", { name: /People/ }) ?? within(dialog).queryByRole("button", { name: /People/ });
+    if (people) await user.click(people);
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(screen.queryByTestId("workload-detail")).toBeNull();
+    expect(screen.queryByTestId("person-picker")).toBeNull();
+  });
+
   it("makes every line go somewhere, and the workload line opens the tasks behind it", async () => {
     const app = await createTestApp("danh");
     const user = userEvent.setup();

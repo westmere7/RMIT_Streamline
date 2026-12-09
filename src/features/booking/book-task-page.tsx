@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ExternalLink, LoaderCircle, Settings2 } from "lucide-react";
+import { ArrowLeft, ExternalLink, LoaderCircle, Minus, Plus, Settings2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as React from "react";
@@ -11,7 +11,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
-import { setEditorSetting, useEditorSettings } from "@/features/booking/editor/editor-settings";
+import { EDITOR_ZOOM, editorZoom, setEditorSetting, useEditorSettings, useEditorWheelZoom } from "@/features/booking/editor/editor-settings";
 import type { BookingBlock, BookingFormSchedule, BookingFormTemplate, BookingSavedBlock, BookingSavedService, BookingServiceType, BookingTemplate } from "@/domain";
 import { resolveBookingTemplate } from "@/services/booking";
 import { BookingFormEditor } from "@/features/booking/editor/booking-form-editor";
@@ -49,6 +49,9 @@ export function BookTaskPage({ view = "links" }: { view?: "links" | "editor" }) 
   const router = useRouter();
   const admin = canSeeSystemEntities(ws.permissions);
   const manager = canManageWorkspace(ws.permissions);
+  // Ctrl + scroll over the form card zooms the form, not the page.
+  const [editorCard, setEditorCard] = React.useState<HTMLElement | null>(null);
+  useEditorWheelZoom(editorCard);
   const tab = view === "editor" ? "book" : "portals";
   // Where the editor hangs its controls: the top of the aside, so the card holds the form alone.
   const [editorPanel, setEditorPanel] = React.useState<HTMLDivElement | null>(null);
@@ -221,13 +224,20 @@ export function BookTaskPage({ view = "links" }: { view?: "links" | "editor" }) 
     );
   }
 
+  // A wide screen with the aside: the editor's title and way back move to the aside's top.
+  const editorAside = tab === "book" && manager && admin;
+  const leaveEditor = (event: React.MouseEvent) => {
+    // Moving within the app raises no browser prompt, so unsaved form changes are asked about here.
+    if (hasUnsavedWork() && !window.confirm("Leave without saving your changes to the form?")) event.preventDefault();
+  };
+
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
       {/* The form is a fixed reading width, so the page is one centred column
           rather than a card pinned left and an aside pinned right with a hole
           between them. The header shares the column, and its button lines up
           with the aside's right edge. */}
-      <div className="mx-auto w-full max-w-[80rem] shrink-0">
+      <div className={cn("mx-auto w-full max-w-[80rem] shrink-0", editorAside && "lg:hidden")}>
         <PageHeader
           title={tab === "portals" ? "Portal and Booking" : "Edit the booking form"}
           // Held to a reading width: at full width the line pushes the button onto one of its own.
@@ -241,14 +251,7 @@ export function BookTaskPage({ view = "links" }: { view?: "links" | "editor" }) 
           actions={
             tab === "book" ? (
               <Button variant="ghost" asChild>
-                <Link
-                  href={routes.book(ws.slug)}
-                  // Moving within the app raises no browser prompt, so unsaved form changes are asked about here.
-                  onClick={(event) => {
-                    if (hasUnsavedWork() && !window.confirm("Leave without saving your changes to the form?")) event.preventDefault();
-                  }}
-                  data-testid="booking-editor-back"
-                >
+                <Link href={routes.book(ws.slug)} onClick={leaveEditor} data-testid="booking-editor-back">
                   <ArrowLeft /> Portal and Booking
                 </Link>
               </Button>
@@ -271,10 +274,10 @@ export function BookTaskPage({ view = "links" }: { view?: "links" | "editor" }) 
       {/* On a desktop the editor card scrolls by itself under the header; on a phone the whole page scrolls.
           A manager's alone: the card's form summary reads the same form, and a member has nothing to edit. */}
       {manager && (
-      <div className={cn("scrollbar-thin min-h-0 flex-1 overflow-y-auto px-4 pb-6 sm:px-7 lg:overflow-visible", tab !== "book" && "hidden")}>
+      <div className={cn("scrollbar-thin min-h-0 flex-1 overflow-y-auto px-4 pb-6 sm:px-7 lg:overflow-visible", editorAside && "lg:pt-6", tab !== "book" && "hidden")}>
         <p className="mb-3 text-[13px] text-muted-foreground md:hidden" data-testid="booking-editor-phone-note">Editing the form works best on a larger screen.</p>
         <div className="mx-auto grid w-full max-w-[80rem] gap-6 lg:h-full lg:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)]">
-          <section className="scrollbar-thin w-full rounded-2xl bg-card p-3 shadow-[0_10px_40px_-12px_rgb(0_0_0/0.14),0_2px_8px_-2px_rgb(0_0_0/0.05)] sm:p-7 lg:min-h-0 lg:overflow-y-auto dark:shadow-[0_10px_40px_-12px_rgb(0_0_0/0.5)]" data-testid="book-task-card">
+          <section ref={setEditorCard} className="scrollbar-thin w-full rounded-2xl bg-card p-3 shadow-[0_10px_40px_-12px_rgb(0_0_0/0.14),0_2px_8px_-2px_rgb(0_0_0/0.05)] sm:p-7 lg:min-h-0 lg:overflow-y-auto dark:shadow-[0_10px_40px_-12px_rgb(0_0_0/0.5)]" data-testid="book-task-card">
             {form.isLoading || draft.isLoading ? (
               <div className="flex items-center gap-2 py-10 text-[13px] text-muted-foreground" role="status">
                 <LoaderCircle className="size-4 animate-spin" /> Opening the editor…
@@ -319,7 +322,20 @@ export function BookTaskPage({ view = "links" }: { view?: "links" | "editor" }) 
               />
             )}
           </section>
-          {admin && <AdminAside editorSlot={setEditorPanel} />}
+          {admin && (
+            <AdminAside
+              editorSlot={setEditorPanel}
+              head={
+                <div className="hidden space-y-1 pb-1 lg:block" data-testid="booking-editor-aside-head">
+                  <Link href={routes.book(ws.slug)} onClick={leaveEditor} className="-ml-1.5 inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-[13px] text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground" data-testid="booking-editor-back-aside">
+                    <ArrowLeft className="size-3.5" /> Portal and Booking
+                  </Link>
+                  <h1 className="text-lg font-semibold tracking-tight">Edit the booking form</h1>
+                  <p className="text-2xs text-muted-foreground">Save as you go; nothing changes for anyone until you publish.</p>
+                </div>
+              }
+            />
+          )}
         </div>
       </div>
       )}
@@ -328,7 +344,7 @@ export function BookTaskPage({ view = "links" }: { view?: "links" | "editor" }) 
 }
 
 /** The public link and where bookings arrive: admins only. */
-function AdminAside({ editorSlot }: { editorSlot: (node: HTMLDivElement | null) => void }) {
+function AdminAside({ editorSlot, head }: { editorSlot: (node: HTMLDivElement | null) => void; head?: React.ReactNode }) {
   const ws = useWorkspace();
   // The one external form, at its short address. The origin is only known in the browser.
   const origin = React.useSyncExternalStore(subscribeNever, () => window.location.origin, () => "");
@@ -336,6 +352,7 @@ function AdminAside({ editorSlot }: { editorSlot: (node: HTMLDivElement | null) 
 
   return (
     <aside className="scrollbar-thin space-y-3 lg:min-h-0 lg:overflow-y-auto">
+      {head}
       <div ref={editorSlot} />
       {/* The public form: two buttons, nothing to read. */}
       <div className="grid gap-2" data-testid="booking-share">
@@ -386,8 +403,35 @@ function EditorSettingsButton() {
         </div>
         <SettingRow label="Ask before deleting" hint="A block, or a follow-up, goes only after you confirm." checked={settings.confirmDelete} onChange={(on) => setEditorSetting("confirmDelete", on)} testId="editor-setting-confirm-delete" />
         <SettingRow label="Show question numbers" hint="The numbers the form and the brief use." checked={settings.showNumbers} onChange={(on) => setEditorSetting("showNumbers", on)} testId="editor-setting-numbers" />
+        <ZoomRow />
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** The editor's zoom, 80% to 120% in steps of 5; a click on the figure goes back to 100%. */
+function ZoomRow() {
+  const zoom = editorZoom(useEditorSettings().zoom);
+  const set = (value: number) => setEditorSetting("zoom", editorZoom(value));
+  const step = "flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40";
+  return (
+    <div className="flex items-center justify-between gap-3 text-[13px]">
+      <span className="min-w-0">
+        Zoom
+        <span className="block text-2xs text-muted-foreground">How large the form shows here.</span>
+      </span>
+      <div className="inline-flex items-center rounded-lg border border-border/70 bg-surface p-0.5" role="group" aria-label="Zoom">
+        <button type="button" className={step} onClick={() => set(zoom - EDITOR_ZOOM.step)} disabled={zoom <= EDITOR_ZOOM.min} aria-label="Zoom out" data-testid="editor-setting-zoom-out">
+          <Minus className="size-3.5" />
+        </button>
+        <button type="button" onClick={() => set(100)} className="w-12 rounded-md py-1 text-center text-xs font-medium tabular-nums transition-colors hover:bg-accent" title="Back to 100%" data-testid="editor-setting-zoom">
+          {zoom}%
+        </button>
+        <button type="button" className={step} onClick={() => set(zoom + EDITOR_ZOOM.step)} disabled={zoom >= EDITOR_ZOOM.max} aria-label="Zoom in" data-testid="editor-setting-zoom-in">
+          <Plus className="size-3.5" />
+        </button>
+      </div>
+    </div>
   );
 }
 

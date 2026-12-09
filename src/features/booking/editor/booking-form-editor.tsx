@@ -60,7 +60,7 @@ import { DragHandle, EDITOR_HOVER_OUTLINE, EditorSection, Handle, TextBox, TRACK
 import { TemplatesPanel } from "./templates-menu";
 import { freeWorkTypeColor, useSaveWorkTypes } from "@/features/workspace/work-types-section";
 import { newId } from "@/lib/ids";
-import { useEditorSettings } from "./editor-settings";
+import { editorZoom, useEditorSettings } from "./editor-settings";
 import { SavedFormsDialog, type SavedFormsActions } from "./saved-forms-dialog";
 import Link from "next/link";
 import { useWorkspace } from "@/features/workspace/workspace-context";
@@ -647,7 +647,16 @@ export function BookingFormEditor({
 
   return (
     <FollowWorkTypes.Provider value={followWorkTypes}>
-    <div ref={rootRef} className="space-y-6" data-testid="booking-editor" data-focus-fade={editorSettings.fadeOthers ? "on" : undefined} data-fade-strength={editorSettings.fadeStrength}>
+    <div
+      ref={rootRef}
+      className="space-y-6"
+      // The editor's own zoom (Editor settings): the form grows or shrinks, the page around it does not.
+      style={editorZoom(editorSettings.zoom) !== 100 ? { zoom: editorZoom(editorSettings.zoom) / 100 } : undefined}
+      data-testid="booking-editor"
+      data-zoom={editorZoom(editorSettings.zoom)}
+      data-focus-fade={editorSettings.fadeOthers ? "on" : undefined}
+      data-fade-strength={editorSettings.fadeStrength}
+    >
       {panelContainer ? createPortal(panel, panelContainer) : panel}
       {savedFormActions && (
         <SavedFormsDialog
