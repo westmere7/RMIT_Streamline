@@ -18,6 +18,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.213.1",
+    date: "2026-12-09",
+    title: "Housekeeping",
+    changes: ["Behind the scenes: the automated checks of the live app sign in with an account set where they run, not one written into the code."],
+  },
+  {
     version: "0.213.0",
     date: "2026-12-09",
     title: "Workload side by side",
