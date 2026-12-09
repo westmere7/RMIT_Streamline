@@ -18,6 +18,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.212.0",
+    date: "2026-12-09",
+    title: "Undo, Find and Copy to in the form editor; search settings",
+    changes: [
+      "The booking form editor undoes and redoes a change at a time: Ctrl+Z and Ctrl+Shift+Z, or the arrows in the toolbar pinned to the foot of the side panel, beside Find, Zoom (with its level) and Editor settings. In a text box the keys stay the box's own.",
+      "Find in the form (Ctrl+F, the magnifier, or a right-click on any part of the form) finds any wording in the form, the locked parts included, and opens its step and service. On the editor it takes Ctrl+F over the app's search; everywhere else Ctrl+F is search as before.",
+      "Right-click a question on Details to copy or move it to another service.",
+      "Search has settings, behind the sliders at the end of the search box: open tasks in a pop-up and stay on the page, start on the board you are on, include archived, keep the last Looking for, and show Go to shortcuts.",
+      "Each main menu item in the sidebar shows a \u2026 on hover, opening the same quick links as a right-click.",
+      "The browser's own right-click menu is off across the app; it stays on links, pictures, video, text boxes and selected text.",
+    ],
+  },
+  {
     version: "0.211.0",
     date: "2026-12-09",
     title: "Quick links in the main menu",

@@ -43,7 +43,7 @@ function CommandDialog({
   );
 }
 
-function CommandInput({ className, ...props }: React.ComponentProps<typeof CommandPrimitive.Input>) {
+function CommandInput({ className, trailing, ...props }: React.ComponentProps<typeof CommandPrimitive.Input> & { trailing?: React.ReactNode }) {
   return (
     <div className="flex h-13 items-center gap-2.5 border-b border-border/70 px-4" cmdk-input-wrapper="">
       <Search className="size-4 shrink-0 text-muted-foreground" />
@@ -54,6 +54,7 @@ function CommandInput({ className, ...props }: React.ComponentProps<typeof Comma
         )}
         {...props}
       />
+      {trailing}
     </div>
   );
 }

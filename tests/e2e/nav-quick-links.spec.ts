@@ -56,4 +56,31 @@ test.describe("main menu quick links", () => {
     await expect(page.getByText("Booking link copied")).toBeVisible();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/\/[^/]+\/booking$/);
   });
+
+  test("a … on each main menu item opens the same menu as a right-click", async ({ page }) => {
+    const sidebar = page.getByTestId("sidebar");
+    await sidebar.getByRole("link", { name: /^Calendar/ }).hover();
+    await sidebar.getByRole("button", { name: "Options for Calendar" }).click();
+    await page.getByRole("menuitem", { name: "Week" }).click();
+    await expect(page.getByTestId("calendar-view-week")).toHaveAttribute("aria-selected", "true");
+    await sidebar.getByRole("link", { name: /^Portal and Booking/ }).hover();
+    await sidebar.getByRole("button", { name: "Options for Portal and Booking" }).click();
+    await expect(page.getByRole("menuitem", { name: "Copy booking link" })).toBeVisible();
+  });
+
+  test("search settings: a task picked from the results opens in a pop-up, the page stays", async ({ page }) => {
+    await page.getByTestId("sidebar").getByRole("link", { name: /^Calendar/ }).click();
+    await expect(page).toHaveURL(/\/calendar/);
+    await page.keyboard.press("Control+f");
+    await page.getByTestId("search-settings").click();
+    const popup = page.getByTestId("search-setting-openTasksInPopup");
+    await expect(popup).toHaveAttribute("aria-checked", "false");
+    await popup.click();
+    await expect(popup).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("Escape");
+    await page.getByTestId("palette-input").fill("DOOH");
+    await page.getByRole("option", { name: /DOOH/ }).first().click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(page).toHaveURL(/\/calendar/);
+  });
 });

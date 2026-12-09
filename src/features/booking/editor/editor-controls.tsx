@@ -3,6 +3,7 @@
 import { ChartNoAxesColumn, GripVertical, Lock } from "lucide-react";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import * as React from "react";
+import { ContextActions, type MenuAction } from "@/components/layout/row-menu";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { FormattingTextBox } from "./formatting-text-box";
@@ -119,6 +120,12 @@ function PlainTextBox({
  */
 export const EDITOR_HOVER_OUTLINE = "rounded-xl outline-2 -outline-offset-1 outline-transparent transition-[outline-color] duration-150 hover:outline-ring/60";
 
+/**
+ * What every part of the form offers on a right-click, whatever else it has:
+ * Undo, Redo and Find in the form. The editor provides them.
+ */
+export const EditorCommonActions = React.createContext<() => MenuAction[]>(() => []);
+
 export function EditorSection({
   title,
   aside,
@@ -149,7 +156,8 @@ export function EditorSection({
    */
   hoverOutline?: boolean;
 }) {
-  return (
+  const common = React.useContext(EditorCommonActions);
+  const section = (
     <section ref={innerRef} style={style} className={cn("rounded-xl border border-border/70 bg-card", hoverOutline && EDITOR_HOVER_OUTLINE, className)} data-testid={testId} data-fade-unit={hoverOutline ? "" : undefined}>
       {(title || aside) && (
         <header className={cn("flex min-h-9 items-center gap-2 rounded-t-xl border-b border-border/60 bg-surface/40 px-2.5 py-1", headerClassName)}>
@@ -162,6 +170,14 @@ export function EditorSection({
       )}
       {children ? <div className={cn("grid gap-2 p-3", bodyClassName)}>{children}</div> : null}
     </section>
+  );
+  // A locked part has no menu of its own: it still answers a right-click with the editor's common actions.
+  return hoverOutline ? (
+    <ContextActions actions={common()} fieldsKeepMenu isolate>
+      {section}
+    </ContextActions>
+  ) : (
+    section
   );
 }
 

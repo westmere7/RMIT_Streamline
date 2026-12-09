@@ -4,7 +4,7 @@ import { DndContext, PointerSensor, closestCenter, pointerWithin, useSensor, use
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { AlignLeft, ArrowDown, ArrowUp, Asterisk, Bookmark, BookmarkPlus, CalendarDays, ChevronDown, CircleDot, Copy, CornerDownRight, Link2, ListChecks, LoaderCircle, Minus, Pencil, Plus, SquareCheck, TextCursorInput, Trash2, Type, UnfoldVertical } from "lucide-react";
+import { AlignLeft, ArrowDown, ArrowRightLeft, ArrowUp, Asterisk, Bookmark, BookmarkPlus, CalendarDays, ChevronDown, CircleDot, Copy, CopyPlus, CornerDownRight, Link2, ListChecks, LoaderCircle, Minus, Pencil, Plus, SquareCheck, TextCursorInput, Trash2, Type, UnfoldVertical } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -44,7 +44,7 @@ function savedName(block: BookingBlock): string {
 }
 import { NumberBadge, SPACE_HEIGHT, slug } from "../booking-fields";
 import { ChoiceChips } from "./choice-chips";
-import { DragHandle, EDITOR_HOVER_OUTLINE, EditorSection, Handle, Segmented, TextBox, TrackedMark } from "./editor-controls";
+import { EditorCommonActions, DragHandle, EDITOR_HOVER_OUTLINE, EditorSection, Handle, Segmented, TextBox, TrackedMark } from "./editor-controls";
 import { plainLabel } from "@/lib/rich-text";
 
 /**
@@ -98,7 +98,13 @@ export interface BriefBuilderProps {
   onDuplicateSavedBlock: (saved: BookingSavedBlock) => Promise<BookingSavedBlock>;
 }
 
-export function BriefBuilder({ service, onPatch, savedBlocks, onSaveBlock, onDeleteSavedBlock, onUpdateSavedBlock, onDuplicateSavedBlock, numbers }: BriefBuilderProps & { numbers?: Map<string, string> }) {
+/** The other services a block can be copied or moved to, from its right-click menu. */
+export interface BlockSendTo {
+  services: { id: string; name: string }[];
+  onSend: (block: BookingBlock, serviceId: string, move: boolean) => void;
+}
+
+export function BriefBuilder({ service, onPatch, savedBlocks, onSaveBlock, onDeleteSavedBlock, onUpdateSavedBlock, onDuplicateSavedBlock, numbers, sendTo }: BriefBuilderProps & { numbers?: Map<string, string>; sendTo?: BlockSendTo }) {
   return (
     <div className="space-y-3" data-testid="brief-builder">
       {/* The heading of the step, which the form only shows when there is one. */}
@@ -118,6 +124,7 @@ export function BriefBuilder({ service, onPatch, savedBlocks, onSaveBlock, onDel
         onDeleteSavedBlock={onDeleteSavedBlock}
         onUpdateSavedBlock={onUpdateSavedBlock}
         onDuplicateSavedBlock={onDuplicateSavedBlock}
+        sendTo={sendTo}
       />
     </div>
   );
@@ -165,7 +172,10 @@ export function BlocksBuilder({
   onDeleteSavedBlock,
   onUpdateSavedBlock,
   onDuplicateSavedBlock,
+  sendTo,
 }: SavedBlockActions & {
+  /** Copy to and Move to another service, in each block's menu. */
+  sendTo?: BlockSendTo;
   blocks: BookingBlock[];
   order?: string[];
   fixed?: FixedEntry[];
@@ -255,6 +265,7 @@ export function BlocksBuilder({
                   onDuplicate={() => duplicateBlock(id)}
                   onRemove={() => askDelete(blockName(block), () => removeBlock(id))}
                   onSave={() => void saveAsBlock(block)}
+                  sendActions={sendTo && sendTo.services.length > 0 ? sendActions(sendTo, block) : []}
                   onMove={(step) => moveBy(id, step)}
                   canMove={canMove}
                   insertAbove={insertAbove}
@@ -294,7 +305,7 @@ export function BlocksBuilder({
         open={deleting !== null}
         onOpenChange={(open) => !open && setDeleting(null)}
         title={`Delete “${deleting?.name ?? ""}”?`}
-        description="Its choices and follow-ups go with it. Undo changes brings it back until you publish."
+        description="Its choices and follow-ups go with it. Undo (Ctrl+Z) brings it back."
         confirmLabel="Delete"
         destructive
         onConfirm={() => {
@@ -335,9 +346,10 @@ function arrowMove(onMove: (step: -1 | 1) => void) {
 /** A fixed part among the blocks: a handle to move it by, its own controls, and no Duplicate or Remove. */
 function FixedEditor({ entry, number, onMove, canMove, insertAbove, insertBelow }: { entry: FixedEntry; number: string | null; onMove: (step: -1 | 1) => void; canMove: { up: boolean; down: boolean }; insertAbove?: React.ReactNode; insertBelow?: React.ReactNode }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: entry.id });
-  const actions: MenuAction[] = [...moveActions(onMove, canMove), ...(entry.actions?.length ? [{ type: "separator" } as const, ...entry.actions] : [])];
+  const common = React.useContext(EditorCommonActions)();
+  const actions: MenuAction[] = [...moveActions(onMove, canMove), ...(entry.actions?.length ? [{ type: "separator" } as const, ...entry.actions] : []), ...(common.length ? [{ type: "separator" } as const, ...common] : [])];
   return (
-    <ContextActions actions={actions} fieldsKeepMenu>
+    <ContextActions actions={actions} fieldsKeepMenu isolate>
     <div
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition: [transition, "margin 150ms ease"].filter(Boolean).join(", ") }}
@@ -367,6 +379,16 @@ function FixedEditor({ entry, number, onMove, canMove, insertAbove, insertBelow 
   );
 }
 
+/** Copy to and Move to, each a list of the other services. */
+function sendActions(sendTo: BlockSendTo, block: BookingBlock): MenuAction[] {
+  const list = (move: boolean): MenuAction[] =>
+    sendTo.services.map((s) => ({ type: "item", label: s.name || "Untitled service", onSelect: () => sendTo.onSend(block, s.id, move), testId: `block-menu-${move ? "move" : "copy"}-to-${s.id}` }));
+  return [
+    { type: "sub", label: "Copy to", icon: <CopyPlus />, items: list(false), contentClassName: "scrollbar-thin max-h-80 w-52 overflow-y-auto" },
+    { type: "sub", label: "Move to", icon: <ArrowRightLeft />, items: list(true), contentClassName: "scrollbar-thin max-h-80 w-52 overflow-y-auto" },
+  ];
+}
+
 /** Move up and Move down, for any entry of the list. */
 function moveActions(onMove: (step: -1 | 1) => void, canMove: { up: boolean; down: boolean }): MenuAction[] {
   return [
@@ -390,12 +412,15 @@ function BlockEditor({
   onDuplicate,
   onRemove,
   onSave,
+  sendActions = [],
   onMove,
   canMove,
   insertAbove,
   insertBelow,
 }: {
   block: BookingBlock;
+  /** Copy to and Move to another service. */
+  sendActions?: MenuAction[];
   number: string | null;
   onPatch: (patch: Partial<BookingBlock>) => void;
   onReplace: (block: BookingBlock) => void;
@@ -413,19 +438,22 @@ function BlockEditor({
   const name = question ? plainLabel(block.label) || "this question" : BOOKING_BLOCK_LABELS[block.kind];
   // Save as a block opens a dialog: it waits until the menu has let go of the focus.
   const guard = useMenuFocusGuard();
+  const common = React.useContext(EditorCommonActions)();
   const actions: MenuAction[] = [
     ...moveActions(onMove, canMove),
     { type: "separator" },
     ...requiredAction(block, onPatch),
     { type: "item", label: "Duplicate", icon: <Copy />, onSelect: onDuplicate, testId: "block-menu-duplicate" },
+    ...sendActions,
     ...(block.kind !== "separator" && block.kind !== "space" ? [{ type: "item", label: "Save as a block", icon: <BookmarkPlus />, onSelect: () => guard.run(onSave), testId: "block-menu-save" } as const] : []),
     { type: "separator" },
     { type: "item", label: "Delete", icon: <Trash2 />, destructive: true, onSelect: onRemove, testId: "block-menu-delete" },
+    ...(common.length ? [{ type: "separator" } as const, ...common] : []),
   ];
 
   return (
     // The sortable node is the wrapper, so the insert lines in its margins move with the card.
-    <ContextActions actions={actions} onCloseAutoFocus={guard.onCloseAutoFocus} fieldsKeepMenu>
+    <ContextActions actions={actions} onCloseAutoFocus={guard.onCloseAutoFocus} fieldsKeepMenu isolate>
     <div
       ref={setNodeRef}
       style={{

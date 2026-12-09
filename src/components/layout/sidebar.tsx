@@ -344,8 +344,9 @@ function SidebarBody({ variant, onNavigate }: { variant?: "drawer"; onNavigate?:
           />
           {ws.workspace.showPortalMenu !== false && (
           <li>
+            <RowMenu label="Options for Portal and Booking" actions={quickLinks("portal")} hideButton={collapsed}>
             <SimpleTooltip label="Portal and Booking" side="right" disabled={!collapsed}>
-              <ContextActions actions={quickLinks("portal")}>
+              <ContextActions actions={[]}>
               <Link
                 href={routes.book(ws.slug)}
                 aria-label="Portal and Booking"
@@ -358,6 +359,7 @@ function SidebarBody({ variant, onNavigate }: { variant?: "drawer"; onNavigate?:
               </Link>
               </ContextActions>
             </SimpleTooltip>
+            </RowMenu>
           </li>
           )}
         </ul>
@@ -792,10 +794,9 @@ function NavItem({
   const quiet = badges?.updates ?? 0;
   const anything = loud + quiet > 0;
   const spoken = badgeLabel(label, loud, quiet, busy);
-  return (
-    <li>
+  const link = (
       <SimpleTooltip label={spoken} side="right" disabled={!collapsed}>
-        <ContextActions actions={actions}>
+        <ContextActions actions={collapsed ? actions : []}>
         <Link
           href={href}
           onClick={() => claim(href)}
@@ -821,7 +822,8 @@ function NavItem({
           </PrimaryIcon>
           {!collapsed && <span className="flex-1 truncate">{label}</span>}
           {!collapsed && anything ? (
-            <span className="flex shrink-0 items-center gap-1">
+            // Out of the way of the "…" while the row is pointed at.
+            <span className={cn("flex shrink-0 items-center gap-1", actions.length > 0 && "group-hover/menu:invisible group-focus-within/menu:invisible")}>
               {loud > 0 && (
                 <span className="rounded-full bg-primary px-2 py-0.5 text-2xs font-semibold text-white tabular" data-testid="badge-notifications">
                   {loud}
@@ -840,6 +842,15 @@ function NavItem({
         </Link>
         </ContextActions>
       </SimpleTooltip>
+  );
+  // Open, a "…" on hover opens the same menu as a right-click; folded up, there is room for neither but the right-click.
+  return (
+    <li>
+      {collapsed ? link : (
+        <RowMenu label={`Options for ${label}`} actions={actions}>
+          {link}
+        </RowMenu>
+      )}
     </li>
   );
 }

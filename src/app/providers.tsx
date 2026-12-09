@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeContextMenuGuard } from "@/components/shared/native-context-menu-guard";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Tooltip as TooltipPrimitive } from "radix-ui";
 import { useState } from "react";
@@ -60,6 +61,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
               }}
             />
             <ConnectionGuard />
+            <NativeContextMenuGuard />
             <KeyboardInset />
           </TooltipPrimitive.Provider>
         </AuthProviderContext>

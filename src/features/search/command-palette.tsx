@@ -1,12 +1,17 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Archive, FileSpreadsheet, FileText, Globe, Home, Inbox, Layers, ListTodo, LoaderCircle, Settings, SquareKanban, UserRound, Users } from "lucide-react";
+import { Archive, FileSpreadsheet, FileText, Globe, Home, Inbox, Layers, ListTodo, LoaderCircle, Settings, SlidersHorizontal, SquareKanban, UserRound, Users } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import * as React from "react";
 import { DynamicIcon } from "@/components/shared/dynamic-icon";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from "@/components/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Switch } from "@/components/ui/switch";
+import { SimpleTooltip } from "@/components/ui/tooltip";
+import { TaskPanelHost } from "@/features/items/task-panel-host";
+import { setSearchSetting, useSearchSettings } from "@/features/search/search-settings";
 import { useServices } from "@/features/data/data-context";
 import { useWorkspace } from "@/features/workspace/workspace-context";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
@@ -42,13 +47,23 @@ export function CommandPalette() {
   const services = useServices();
   const router = useRouter();
   const pathname = usePathname();
+  const settings = useSearchSettings();
   const [query, setQuery] = React.useState("");
-  const [kind, setKind] = React.useState<SearchKind>("all");
+  // Picked in this search; until then, All, or the last kind picked when search keeps it.
+  const [kindChoice, setKindChoice] = React.useState<SearchKind | null>(null);
+  const kind: SearchKind = kindChoice ?? (settings.rememberKind ? settings.lastKind : "all");
+  const setKind = (next: SearchKind) => {
+    setKindChoice(next);
+    setSearchSetting("lastKind", next);
+  };
   const debounced = useDebouncedValue(query.trim(), 150);
-  // Off every time search opens. The archive is where finished work goes, so
-  // including it by default would answer a question nobody asked - and it costs
-  // a second read of every board.
-  const [includeArchived, setIncludeArchived] = React.useState(false);
+  // Off every time search opens, unless search settings say otherwise. The
+  // archive is where finished work goes, and searching it costs a second read
+  // of every board.
+  const [archivedChoice, setArchivedChoice] = React.useState<boolean | null>(null);
+  const includeArchived = archivedChoice ?? settings.includeArchived;
+  // A task opened in a pop-up over the page (search settings), not on its board.
+  const [popupTask, setPopupTask] = React.useState<{ boardId: string; itemId: string } | null>(null);
 
   // The board being viewed, if any — the default scope when search opens.
   const viewedBoard = React.useMemo(() => {
@@ -59,7 +74,7 @@ export function CommandPalette() {
   // Defaults to what is on screen; the chips below the input override it.
   const chosenScope = useUiStore((s) => s.searchScope);
   const setScope = useUiStore((s) => s.setSearchScope);
-  const scope = chosenScope ?? (viewedBoard ? "view" : "workspace");
+  const scope = chosenScope ?? (viewedBoard && settings.startOnBoard ? "view" : "workspace");
   // A board chosen as the scope narrows the items to that board. Boards, teams
   // and people are the workspace's whichever scope is on, so the kind stays the
   // reader's to pick either way.
@@ -90,6 +105,7 @@ export function CommandPalette() {
   const hasResults = visibleBoards.length + visibleItems.length + teams.length + people.length > 0;
 
   return (
+    <>
     <CommandDialog
       shouldFilter={false}
       open={open}
@@ -97,8 +113,8 @@ export function CommandPalette() {
         setOpen(next);
         if (!next) {
           setQuery("");
-          setKind("all");
-          setIncludeArchived(false);
+          setKindChoice(null);
+          setArchivedChoice(null);
         }
       }}
     >
@@ -107,6 +123,7 @@ export function CommandPalette() {
         value={query}
         onValueChange={setQuery}
         data-testid="palette-input"
+        trailing={<SearchSettingsButton />}
       />
       {/* What, then where. Both rows are always there: choosing a board to
           search in used to take the kinds away with it. */}
@@ -133,7 +150,7 @@ export function CommandPalette() {
           <Globe className="size-3" /> Everywhere
         </ScopeChip>
         <span aria-hidden className="mx-0.5 h-4 w-px bg-border" />
-        <ScopeChip active={includeArchived} onClick={() => setIncludeArchived((v) => !v)} testId="search-include-archived">
+        <ScopeChip active={includeArchived} onClick={() => setArchivedChoice(!includeArchived)} testId="search-include-archived">
           <Archive className="size-3" /> Archived
         </ScopeChip>
       </div>
@@ -150,7 +167,7 @@ export function CommandPalette() {
             {kind === "items" && scopedBoard ? ` in ${scopedBoard.name}` : ""}.
           </p>
         )}
-        {debounced.length === 0 && kind === "all" && (
+        {debounced.length === 0 && kind === "all" && settings.showGoTo && (
           <CommandGroup heading="Go to">
             <CommandItem onSelect={() => go(routes.workspace(ws.slug))}>
               <Home /> Home
@@ -198,7 +215,12 @@ export function CommandPalette() {
                   // An archived hit opens where it actually lives: the board's
                   // archive, with the task open. Sending it to the board would
                   // land on a row that is not there.
-                  onSelect={() => go(archived ? routes.boardArchive(ws.slug, board.slug, { itemId: item.id }) : ws.boardPath(board, { itemId: item.id }))}
+                  onSelect={() => {
+                    if (!archived && settings.openTasksInPopup) {
+                      setOpen(false);
+                      setPopupTask({ boardId: board.id, itemId: item.id });
+                    } else go(archived ? routes.boardArchive(ws.slug, board.slug, { itemId: item.id }) : ws.boardPath(board, { itemId: item.id }));
+                  }}
                 >
                   {archived ? <Archive /> : <ListTodo />}
                   <span className="truncate">{item.name}</span>
@@ -242,6 +264,52 @@ export function CommandPalette() {
         )}
       </CommandList>
     </CommandDialog>
+    {popupTask && (
+      <TaskPanelHost
+        key={popupTask.boardId}
+        boardId={popupTask.boardId}
+        itemId={popupTask.itemId}
+        onOpen={(id) => setPopupTask((t) => (t ? { ...t, itemId: id } : t))}
+        onClose={() => setPopupTask(null)}
+        popup
+      />
+    )}
+    </>
+  );
+}
+
+/** The gear at the end of the search box: search's own settings, kept in this browser. */
+function SearchSettingsButton() {
+  const settings = useSearchSettings();
+  const rows: { key: "openTasksInPopup" | "startOnBoard" | "includeArchived" | "rememberKind" | "showGoTo"; label: string; hint?: string }[] = [
+    { key: "openTasksInPopup", label: "Open tasks in a pop-up", hint: "Stay on the page you are on." },
+    { key: "startOnBoard", label: "Start on the board you are on" },
+    { key: "includeArchived", label: "Include archived" },
+    { key: "rememberKind", label: "Keep the last Looking for" },
+    { key: "showGoTo", label: "Show Go to shortcuts" },
+  ];
+  return (
+    <Popover>
+      <SimpleTooltip label="Search settings">
+        <PopoverTrigger asChild>
+          <button type="button" aria-label="Search settings" className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" data-testid="search-settings">
+            <SlidersHorizontal className="size-4" />
+          </button>
+        </PopoverTrigger>
+      </SimpleTooltip>
+      <PopoverContent align="end" className="w-72 p-1.5" data-testid="search-settings-panel">
+        <p className="px-2 pt-1 pb-1.5 text-2xs font-medium text-muted-foreground">Search settings</p>
+        {rows.map((row) => (
+          <label key={row.key} className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 hover:bg-accent/60">
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13px]">{row.label}</span>
+              {row.hint && <span className="block text-2xs text-muted-foreground">{row.hint}</span>}
+            </span>
+            <Switch checked={settings[row.key]} onCheckedChange={(on) => setSearchSetting(row.key, on)} data-testid={`search-setting-${row.key}`} />
+          </label>
+        ))}
+      </PopoverContent>
+    </Popover>
   );
 }
 

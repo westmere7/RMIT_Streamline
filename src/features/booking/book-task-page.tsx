@@ -1,10 +1,11 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ExternalLink, LoaderCircle, Minus, Plus, Settings2 } from "lucide-react";
+import { ArrowLeft, ExternalLink, LoaderCircle, Settings2, ZoomIn, ZoomOut } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as React from "react";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { toast } from "sonner";
 import { ErrorState } from "@/components/shared/error-state";
 import { PageHeader } from "@/components/shared/page-header";
@@ -55,6 +56,7 @@ export function BookTaskPage({ view = "links" }: { view?: "links" | "editor" }) 
   const tab = view === "editor" ? "book" : "portals";
   // Where the editor hangs its controls: the top of the aside, so the card holds the form alone.
   const [editorPanel, setEditorPanel] = React.useState<HTMLDivElement | null>(null);
+  const [toolsSlot, setToolsSlot] = React.useState<HTMLDivElement | null>(null);
   // A phone stacks the aside under the whole form, so there the panel stays
   // at the top of the card, where saving and publishing are in reach.
   const isMobile = useIsMobile();
@@ -319,12 +321,14 @@ export function BookTaskPage({ view = "links" }: { view?: "links" | "editor" }) 
                 onStashService={stashService}
                 onDeleteSavedService={deleteSavedService}
                 panelContainer={isMobile ? null : editorPanel}
+                toolsContainer={isMobile ? null : toolsSlot}
               />
             )}
           </section>
           {admin && (
             <AdminAside
               editorSlot={setEditorPanel}
+              toolsSlot={setToolsSlot}
               head={
                 <div className="hidden space-y-1 pb-1 lg:block" data-testid="booking-editor-aside-head">
                   <Link href={routes.book(ws.slug)} onClick={leaveEditor} className="-ml-1.5 inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-[13px] text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground" data-testid="booking-editor-back-aside">
@@ -343,26 +347,32 @@ export function BookTaskPage({ view = "links" }: { view?: "links" | "editor" }) 
 }
 
 /** The public link and where bookings arrive: admins only. */
-function AdminAside({ editorSlot, head }: { editorSlot: (node: HTMLDivElement | null) => void; head?: React.ReactNode }) {
+function AdminAside({ editorSlot, toolsSlot, head }: { editorSlot: (node: HTMLDivElement | null) => void; toolsSlot: (node: HTMLDivElement | null) => void; head?: React.ReactNode }) {
   const ws = useWorkspace();
   // The one external form, at its short address. The origin is only known in the browser.
   const origin = React.useSyncExternalStore(subscribeNever, () => window.location.origin, () => "");
   const publicUrl = origin ? `${origin}${routes.workspaceBooking(ws.slug)}` : "";
 
   return (
-    <aside className="scrollbar-thin space-y-3 lg:min-h-0 lg:overflow-y-auto">
+    <aside className="scrollbar-thin space-y-3 lg:flex lg:min-h-0 lg:flex-col lg:overflow-y-auto">
       {head}
       <div ref={editorSlot} />
       {/* The public form: two buttons, nothing to read. */}
       <div className="grid gap-2" data-testid="booking-share">
-        <div className="grid grid-cols-2 gap-2">
-          <EditorSettingsButton />
-          <Button asChild variant="outline" disabled={!publicUrl}>
-            <a href={publicUrl || undefined} target="_blank" rel="noreferrer" data-testid="booking-public-link">
-              <ExternalLink /> Open form
-            </a>
-          </Button>
-        </div>
+        <Button asChild variant="outline" disabled={!publicUrl}>
+          <a href={publicUrl || undefined} target="_blank" rel="noreferrer" data-testid="booking-public-link">
+            <ExternalLink /> Open form
+          </a>
+        </Button>
+      </div>
+      {/* The editor's tools, as icons: Undo, Redo and Find (the editor puts them in), then Zoom and Editor settings. */}
+      {/* Pinned to the foot of the panel: at its bottom when the panel is short, staying in view when it scrolls. */}
+      <div className="flex items-center justify-between gap-1 rounded-xl border border-border/70 bg-card p-1 shadow-xs lg:sticky lg:bottom-0 lg:mt-auto" data-testid="editor-tools">
+        <div ref={toolsSlot} className="flex items-center gap-0.5" />
+        <span aria-hidden className="h-5 w-px bg-border/70" />
+        <ZoomStepper />
+        <span aria-hidden className="h-5 w-px bg-border/70" />
+        <EditorSettingsButton />
       </div>
     </aside>
   );
@@ -373,12 +383,14 @@ function EditorSettingsButton() {
   const settings = useEditorSettings();
   return (
     <Popover>
-      <PopoverTrigger asChild>
-        <Button type="button" variant="outline" data-testid="booking-editor-settings">
-          <Settings2 /> Editor settings
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="start" side="top" className="w-80 space-y-3 p-3" data-testid="booking-editor-settings-panel">
+      <SimpleTooltip label="Editor settings">
+        <PopoverTrigger asChild>
+          <Button type="button" variant="ghost" size="icon-sm" className="size-9 text-muted-foreground hover:text-foreground" aria-label="Editor settings" data-testid="booking-editor-settings">
+            <Settings2 />
+          </Button>
+        </PopoverTrigger>
+      </SimpleTooltip>
+      <PopoverContent align="end" side="top" className="w-80 space-y-3 p-3" data-testid="booking-editor-settings-panel">
         <p className="label-quiet">Editor settings</p>
         <SettingRow label="Fade other blocks" hint="While you type in one, the rest fade back." checked={settings.fadeOthers} onChange={(on) => setEditorSetting("fadeOthers", on)} testId="editor-setting-fade" />
         <div className={cn("flex items-center justify-between gap-3 pl-3 text-[13px]", !settings.fadeOthers && "opacity-50")}>
@@ -402,34 +414,33 @@ function EditorSettingsButton() {
         </div>
         <SettingRow label="Ask before deleting" hint="A block, or a follow-up, goes only after you confirm." checked={settings.confirmDelete} onChange={(on) => setEditorSetting("confirmDelete", on)} testId="editor-setting-confirm-delete" />
         <SettingRow label="Show question numbers" hint="The numbers the form and the brief use." checked={settings.showNumbers} onChange={(on) => setEditorSetting("showNumbers", on)} testId="editor-setting-numbers" />
-        <ZoomRow />
       </PopoverContent>
     </Popover>
   );
 }
 
-/** The editor's zoom, 80% to 120% in steps of 5; a click on the figure goes back to 100%. */
-function ZoomRow() {
+/** Zoom in the toolbar: out, the level (a click goes back to 100%), in. Ctrl + scroll over the form does the same. */
+function ZoomStepper() {
   const zoom = editorZoom(useEditorSettings().zoom);
   const set = (value: number) => setEditorSetting("zoom", editorZoom(value));
-  const step = "flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40";
+  const step = "size-9 text-muted-foreground hover:text-foreground";
   return (
-    <div className="flex items-center justify-between gap-3 text-[13px]">
-      <span className="min-w-0">
-        Zoom
-        <span className="block text-2xs text-muted-foreground">How large the form shows here.</span>
-      </span>
-      <div className="inline-flex items-center rounded-lg border border-border/70 bg-surface p-0.5" role="group" aria-label="Zoom">
-        <button type="button" className={step} onClick={() => set(zoom - EDITOR_ZOOM.step)} disabled={zoom <= EDITOR_ZOOM.min} aria-label="Zoom out" data-testid="editor-setting-zoom-out">
-          <Minus className="size-3.5" />
-        </button>
-        <button type="button" onClick={() => set(100)} className="w-12 rounded-md py-1 text-center text-xs font-medium tabular-nums transition-colors hover:bg-accent" title="Back to 100%" data-testid="editor-setting-zoom">
+    <div className="flex items-center" role="group" aria-label="Zoom" data-testid="booking-editor-zoom">
+      <SimpleTooltip label="Zoom out">
+        <Button type="button" variant="ghost" size="icon-sm" className={step} onClick={() => set(zoom - EDITOR_ZOOM.step)} disabled={zoom <= EDITOR_ZOOM.min} aria-label="Zoom out" data-testid="editor-setting-zoom-out">
+          <ZoomOut />
+        </Button>
+      </SimpleTooltip>
+      <SimpleTooltip label="Back to 100%">
+        <button type="button" onClick={() => set(100)} className="h-9 w-12 rounded-md text-center text-xs font-medium text-foreground/80 tabular-nums transition-colors hover:bg-accent" aria-label={`Zoom ${zoom}%, back to 100%`} data-testid="editor-setting-zoom">
           {zoom}%
         </button>
-        <button type="button" className={step} onClick={() => set(zoom + EDITOR_ZOOM.step)} disabled={zoom >= EDITOR_ZOOM.max} aria-label="Zoom in" data-testid="editor-setting-zoom-in">
-          <Plus className="size-3.5" />
-        </button>
-      </div>
+      </SimpleTooltip>
+      <SimpleTooltip label="Zoom in">
+        <Button type="button" variant="ghost" size="icon-sm" className={step} onClick={() => set(zoom + EDITOR_ZOOM.step)} disabled={zoom >= EDITOR_ZOOM.max} aria-label="Zoom in" data-testid="editor-setting-zoom-in">
+          <ZoomIn />
+        </Button>
+      </SimpleTooltip>
     </div>
   );
 }

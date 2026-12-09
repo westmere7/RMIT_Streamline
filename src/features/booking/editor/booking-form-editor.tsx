@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, Boxes, CalendarClock, Check, Info, ChevronDown, CircleCheck, Copy, ExternalLink, Eye, EyeOff, FileDown, Link2, LoaderCircle, MessageSquareQuote, Palette, Pencil, Plus, Rocket, Settings2, Save, SkipForward, Split, SquareKanban, Trash2, Undo2, X } from "lucide-react";
+import { Archive, Boxes, CalendarClock, Check, Info, ChevronDown, CircleCheck, Copy, ExternalLink, Eye, EyeOff, FileDown, Link2, LoaderCircle, MessageSquareQuote, Palette, Pencil, Plus, Redo2, Rocket, Search, Settings2, Save, SkipForward, Split, SquareKanban, Trash2, Undo2, X } from "lucide-react";
 import * as React from "react";
 import { BOARD_ROW, TEAM_ROW } from "@/components/shared/team-board-rows";
 import { createPortal } from "react-dom";
@@ -34,6 +34,7 @@ import {
   bookingQuestionNumbers,
   basicsEntryId,
   basicsLayout,
+  copyBlockWithNewIds,
   copyServiceWithNewIds,
   isQuestionBlock,
   isRequesterKey,
@@ -51,11 +52,13 @@ import { PastBookingsList, samplePastBookings } from "../wizard/booking-wizard";
 import { RmitPixel } from "@/features/auth/components/auth-shell";
 import { emptyBookingRequest } from "@/services/booking";
 import { BlocksBuilder, BriefBuilder, type FixedEntry, type SavedBlockActions } from "./brief-builder";
+import { useDraftHistory } from "./editor-history";
+import { findInForm, type FormFindResult } from "./find-in-form";
 import { PreviewDialog } from "./preview-dialog";
 import { ReceiptLinksOffPrompt } from "./receipt-links-prompt";
 import { RoutingDialog } from "./routing-dialog";
 import { PastFormsButton, PublishDialog, PublishedFormCard, ScheduledFormCard, type PublishedFormInfo } from "./published-form";
-import { DragHandle, EDITOR_HOVER_OUTLINE, EditorSection, Handle, TextBox, TRACKED, TrackedMark } from "./editor-controls";
+import { DragHandle, EDITOR_HOVER_OUTLINE, EditorCommonActions, EditorSection, Handle, TextBox, TRACKED, TrackedMark } from "./editor-controls";
 import { TemplatesPanel } from "./templates-menu";
 import { freeWorkTypeColor, useSaveWorkTypes } from "@/features/workspace/work-types-section";
 import { newId } from "@/lib/ids";
@@ -161,6 +164,8 @@ export interface BookingFormEditorProps {
   onDeleteSavedService: (saved: BookingSavedService) => Promise<void>;
   /** Where the editing controls go. Given one, they sit beside the form rather than above it. */
   panelContainer?: HTMLElement | null;
+  /** Where Undo, Redo and Find go: the side panel's toolbar. Without one, beside the step tabs. */
+  toolsContainer?: HTMLElement | null;
 }
 
 const STEP_TABS = [
@@ -198,6 +203,7 @@ export function BookingFormEditor({
   onStashService,
   onDeleteSavedService,
   panelContainer,
+  toolsContainer,
 }: BookingFormEditorProps) {
   const ws = useWorkspace();
   const editorSettings = useEditorSettings();
@@ -369,6 +375,77 @@ export function BookingFormEditor({
       fn(next);
       return next;
     });
+
+  // Undo and redo, a step at a time: every change to the form, a burst of typing as one.
+  const history = useDraftHistory(draft, draftKey, formKey);
+  const undo = () => {
+    const to = history.undo();
+    if (to) setDraft(clone(to));
+  };
+  const redo = () => {
+    const to = history.redo();
+    if (to) setDraft(clone(to));
+  };
+  // Find keeps whether it is open to itself: opening it re-draws the search box, not every block of the form.
+  const openFindRef = React.useRef<(() => void) | null>(null);
+  const setFindOpen = (open: boolean) => {
+    if (open) openFindRef.current?.();
+  };
+  // Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y) step through the form's changes; in a
+  // field they stay the field's own. Ctrl+F finds in the form, not the workspace.
+  const onEditorKey = React.useEffectEvent((event: KeyboardEvent) => {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+    // Only while the editor is on screen: Portal and Booking keeps it loaded but hidden, and its keys stay the app's there.
+    if (!rootRef.current || rootRef.current.getClientRects().length === 0) return;
+    const key = event.key.toLowerCase();
+    // Another dialog open over the editor: Ctrl+F still never opens the app's search here.
+    const covered = !!document.querySelector('[role="dialog"][data-state="open"]:not([data-testid="editor-find-panel"]), [role="alertdialog"][data-state="open"]');
+    if (key === "f") {
+      // On this page Ctrl+F is the form's own Find, over the app's search.
+      event.preventDefault();
+      event.stopPropagation();
+      if (!covered) setFindOpen(true);
+      return;
+    }
+    if (covered) return;
+    if (key !== "z" && key !== "y") return;
+    if ((event.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"], [contenteditable=""]')) return;
+    event.preventDefault();
+    if (key === "z" && !event.shiftKey) undo();
+    else redo();
+  });
+  React.useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => onEditorKey(event);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, []);
+  // A search result: its step, its service, and the block itself brought into view for a moment.
+  const goToFound = (result: FormFindResult) => {
+    if (result.serviceId) setSelectedService(result.serviceId);
+    openStep(result.step);
+    window.setTimeout(() => {
+      const found = rootRef.current?.querySelector<HTMLElement>(result.target);
+      if (!found) return;
+      const card = found.closest<HTMLElement>("[data-editor-block]") ?? found;
+      card.scrollIntoView({ block: "center", behavior: "smooth" });
+      card.dataset.found = "true";
+      card.animate?.([{ boxShadow: "0 0 0 3px var(--ring)" }, { boxShadow: "0 0 0 3px transparent" }], { duration: 1800, easing: "ease-out" });
+      window.setTimeout(() => delete card.dataset.found, 1800);
+    }, 80);
+  };
+  // A block copied or moved to another service, from its right-click menu: it goes to the end of that service's brief.
+  const sendBlock = (fromId: string) => (block: BookingBlock, toId: string, move: boolean) => {
+    const target = draft.services.find((s) => s.id === toId);
+    if (!target) return;
+    update((t) => {
+      t.services.find((s) => s.id === toId)!.blocks.push(move ? clone(block) : copyBlockWithNewIds(block));
+      if (move) {
+        const from = t.services.find((s) => s.id === fromId)!;
+        from.blocks = from.blocks.filter((b) => b.id !== block.id);
+      }
+    });
+    toast.success(`${move ? "Moved" : "Copied"} to “${target.name || "Untitled service"}”`, { action: { label: "Open", onClick: () => setSelectedService(toId) } });
+  };
 
   const service = draft.services.find((s) => s.id === selectedService) ?? draft.services[0] ?? null;
   const removing = draft.services.find((s) => s.id === removingService) ?? null;
@@ -638,8 +715,18 @@ export function BookingFormEditor({
     </div>
   );
 
+  // On every part's right-click: Undo, Redo, Find in the form.
+  const commonActions = (): MenuAction[] => [
+    { type: "item", label: "Undo", icon: <Undo2 />, hint: "Ctrl+Z", disabled: !history.canUndo, onSelect: undo, testId: "block-menu-undo" },
+    { type: "item", label: "Redo", icon: <Redo2 />, hint: "Ctrl+Shift+Z", disabled: !history.canRedo, onSelect: redo, testId: "block-menu-redo" },
+    // Opened once the menu has let go of the focus, so the search box keeps it.
+    { type: "item", label: "Find in the form", icon: <Search />, hint: "Ctrl+F", onSelect: () => window.setTimeout(() => setFindOpen(true), 0), testId: "block-menu-find" },
+  ];
+  const editorTools = <EditorTools canUndo={history.canUndo} canRedo={history.canRedo} onUndo={undo} onRedo={redo} openRef={openFindRef} draft={draft} onFound={goToFound} />;
+
   return (
     <FollowWorkTypes.Provider value={followWorkTypes}>
+    <EditorCommonActions.Provider value={commonActions}>
     <div
       ref={rootRef}
       className="space-y-6"
@@ -668,8 +755,8 @@ export function BookingFormEditor({
           picked is: the strongest row on the page, so the service tabs
           under it on step two read as part of the step, not a second level
           of the same thing. */}
-      <div className="sticky top-0 z-10 flex pt-1 pb-1 before:absolute before:-inset-x-10 before:-top-8 before:bottom-0 before:-z-10 before:bg-card">
-        <div role="tablist" aria-label="The steps of the form" className="grid w-full grid-cols-2 gap-1 rounded-xl border border-border/70 bg-surface p-1 sm:grid-cols-4">
+      <div className="sticky top-0 z-10 flex items-stretch gap-1.5 pt-1 pb-1 before:absolute before:-inset-x-10 before:-top-8 before:bottom-0 before:-z-10 before:bg-card">
+        <div role="tablist" aria-label="The steps of the form" className="grid min-w-0 flex-1 grid-cols-2 gap-1 rounded-xl border border-border/70 bg-surface p-1 sm:grid-cols-4">
           {STEP_TABS.map(({ key, label }, index) => {
             const active = tab === key;
             return (
@@ -693,6 +780,14 @@ export function BookingFormEditor({
             );
           })}
         </div>
+        {/* Undo, Redo and Find: in the side panel's toolbar when there is one, else here. */}
+        {toolsContainer ? (
+          createPortal(editorTools, toolsContainer)
+        ) : (
+          <div className="flex shrink-0 items-center gap-0.5 rounded-xl border border-border/70 px-1" data-testid="editor-tools">
+            {editorTools}
+          </div>
+        )}
       </div>
 
       {tab === "basics" && (
@@ -735,7 +830,17 @@ export function BookingFormEditor({
           )}
 
           {service ? (
-            <BriefBuilder service={service} numbers={bookingQuestionNumbers(draft, service)} onPatch={(patch) => patchService(service.id, patch)} savedBlocks={savedBlocks} onSaveBlock={onSaveBlock} onDeleteSavedBlock={onDeleteSavedBlock} onUpdateSavedBlock={onUpdateSavedBlock} onDuplicateSavedBlock={onDuplicateSavedBlock} />
+            <BriefBuilder
+              service={service}
+              numbers={bookingQuestionNumbers(draft, service)}
+              onPatch={(patch) => patchService(service.id, patch)}
+              savedBlocks={savedBlocks}
+              onSaveBlock={onSaveBlock}
+              onDeleteSavedBlock={onDeleteSavedBlock}
+              onUpdateSavedBlock={onUpdateSavedBlock}
+              onDuplicateSavedBlock={onDuplicateSavedBlock}
+              sendTo={{ services: draft.services.filter((s) => s.id !== service.id).map((s) => ({ id: s.id, name: s.name })), onSend: sendBlock(service.id) }}
+            />
           ) : (
             <p className="text-[13px] text-muted-foreground">Add a service first.</p>
           )}
@@ -824,6 +929,7 @@ export function BookingFormEditor({
         onPublish={(name) => onPublish(draft, name).then(() => setSaved(clone(draft)))}
       />
     </div>
+    </EditorCommonActions.Provider>
     </FollowWorkTypes.Provider>
   );
 }
@@ -1913,6 +2019,111 @@ function ReviewPane({ draft, update, ticketPrefix }: { draft: BookingFormTemplat
     </div>
   );
 }
+
+/** Undo, Redo and Find, as icons: in the side panel's toolbar, or beside the step tabs. */
+const EditorTools = React.memo(function EditorTools({ canUndo, canRedo, onUndo, onRedo, openRef, draft, onFound }: {
+  canUndo: boolean;
+  canRedo: boolean;
+  onUndo: () => void;
+  onRedo: () => void;
+  /** Filled with the way to open Find, for Ctrl+F and the right-click menus. */
+  openRef: React.RefObject<(() => void) | null>;
+  draft: BookingFormTemplate;
+  onFound: (result: FormFindResult) => void;
+}) {
+  const [findOpen, onFindOpenChange] = React.useState(false);
+  React.useEffect(() => {
+    openRef.current = () => onFindOpenChange(true);
+    return () => {
+      openRef.current = null;
+    };
+  }, [openRef]);
+  const [query, setQuery] = React.useState("");
+  const [active, setActive] = React.useState(0);
+  const results = React.useMemo(() => findInForm(draft, query), [draft, query]);
+  const pick = (result: FormFindResult | undefined) => {
+    if (!result) return;
+    onFindOpenChange(false);
+    onFound(result);
+  };
+  const button = "size-9 text-muted-foreground hover:text-foreground";
+  return (
+    <>
+      <SimpleTooltip label="Undo (Ctrl+Z)">
+        <Button type="button" variant="ghost" size="icon-sm" className={button} onClick={onUndo} disabled={!canUndo} aria-label="Undo" data-testid="editor-undo">
+          <Undo2 />
+        </Button>
+      </SimpleTooltip>
+      <SimpleTooltip label="Redo (Ctrl+Shift+Z)">
+        <Button type="button" variant="ghost" size="icon-sm" className={button} onClick={onRedo} disabled={!canRedo} aria-label="Redo" data-testid="editor-redo">
+          <Redo2 />
+        </Button>
+      </SimpleTooltip>
+      <SimpleTooltip label="Find in the form (Ctrl+F)">
+        <Button type="button" variant="ghost" size="icon-sm" className={button} onClick={() => onFindOpenChange(true)} aria-label="Find in the form" data-testid="editor-find">
+          <Search />
+        </Button>
+      </SimpleTooltip>
+      {/* Centred over the editor, the page dimmed a little behind it: the search box is the one thing to look at. */}
+      <Dialog open={findOpen} onOpenChange={onFindOpenChange}>
+        <DialogContent size="lg" hideClose overlayClassName="bg-black/20" className="top-[14%] translate-y-0 gap-0 overflow-hidden p-0" aria-describedby={undefined} data-testid="editor-find-panel">
+          <DialogTitle className="sr-only">Find in the form</DialogTitle>
+          <div className="flex h-15 items-center gap-3 px-5">
+            <Search className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+            <input
+              autoFocus
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setActive(0);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                  event.preventDefault();
+                  if (results.length) setActive((i) => (i + (event.key === "ArrowDown" ? 1 : -1) + results.length) % results.length);
+                } else if (event.key === "Enter") {
+                  event.preventDefault();
+                  pick(results[active]);
+                }
+              }}
+              placeholder="Find a question, choice or service"
+              aria-label="Find in the form"
+              className="h-15 w-full min-w-0 bg-transparent text-base outline-none placeholder:text-muted-foreground"
+              data-testid="editor-find-input"
+            />
+            <kbd className="hidden shrink-0 rounded-md border border-border/70 px-1.5 py-0.5 font-mono text-2xs text-muted-foreground sm:block">Esc</kbd>
+          </div>
+          {query.trim() !== "" && (
+            <div role="listbox" aria-label="Found" className="scrollbar-thin max-h-[min(24rem,55dvh)] overflow-y-auto border-t border-border/70 p-1.5">
+              {results.length === 0 ? (
+                <p className="px-3 py-6 text-center text-[13px] text-muted-foreground" data-testid="editor-find-none">Nothing matches.</p>
+              ) : (
+                results.map((result, index) => (
+                  <button
+                    key={result.key}
+                    type="button"
+                    role="option"
+                    aria-selected={index === active}
+                    onMouseEnter={() => setActive(index)}
+                    onClick={() => pick(result)}
+                    className={cn("flex w-full min-w-0 items-center gap-3 rounded-lg px-3 py-2 text-left", index === active && "bg-accent")}
+                    data-testid={`editor-find-result-${index}`}
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13px] font-medium">{result.title}</span>
+                      {result.match && <span className="block truncate text-2xs text-muted-foreground">{result.match}</span>}
+                    </span>
+                    <span className="max-w-40 shrink-0 truncate text-2xs text-muted-foreground">{result.where}</span>
+                  </button>
+                ))
+              )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+});
 
 function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;

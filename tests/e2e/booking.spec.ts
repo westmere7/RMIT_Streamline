@@ -851,6 +851,76 @@ test.describe("task booking", () => {
     await expect(page.getByTestId("editor-assets-link").getByTestId(/tracked/)).toHaveCount(0);
   });
 
+  test("blocks copy and move to another service, every change undoes and redoes, and Ctrl+F finds in the form (v0.212.0)", async ({ page }) => {
+    await signInAs(page, "Danh");
+    // Off the editor (Portal and Booking keeps it loaded, hidden), Ctrl+F is the app's search.
+    await page.getByTestId("sidebar-book-task").click();
+    await expect(page).toHaveURL(/\/workspace\/rmit\/book$/);
+    await page.keyboard.press("Control+f");
+    await expect(page.getByTestId("palette-input")).toBeVisible();
+    await expect(page.getByTestId("editor-find-panel")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await openBookPage(page);
+    await page.getByTestId("editor-tab-brief").click();
+    const picker = page.getByTestId("editor-brief-service-picker");
+    const from = (await picker.textContent())!;
+    await page.getByTestId("brief-add-short").click();
+    const block = page.locator('[data-testid^="editor-block-b-"]').last();
+    const blockId = (await block.getAttribute("data-testid"))!.replace("editor-block-", "");
+    await block.getByLabel("Question", { exact: true }).fill("TEST copy me");
+
+    // Copy to another service: the copy is there, the original stays.
+    await page.getByTestId(`editor-block-drag-${blockId}`).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Copy to" }).click();
+    const target = page.locator('[data-testid^="block-menu-copy-to-"]').first();
+    const targetName = (await target.textContent())!.trim();
+    await target.click();
+    await expect(page.getByTestId(`editor-block-${blockId}`)).toBeVisible();
+    await page.locator("[data-sonner-toast]").getByRole("button", { name: "Open" }).click();
+    await expect(picker).toContainText(targetName);
+    const copy = page.locator('[data-testid^="editor-block-b-"]').last();
+    await expect(copy.getByLabel("Question", { exact: true })).toHaveText("TEST copy me");
+    const copyId = (await copy.getAttribute("data-testid"))!.replace("editor-block-", "");
+    expect(copyId).not.toBe(blockId);
+
+    // Move it back: it leaves this service.
+    await page.getByTestId(`editor-block-drag-${copyId}`).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Move to" }).click();
+    await page.locator('[data-testid^="block-menu-move-to-"]').first().click();
+    await expect(page.getByTestId(`editor-block-${copyId}`)).toHaveCount(0);
+
+    // Undo, a step at a time, from the keyboard and the buttons; redo too.
+    await page.getByTestId("editor-tab-brief").focus();
+    await page.keyboard.press("Control+z");
+    await expect(page.getByTestId(`editor-block-${copyId}`)).toBeVisible();
+    await page.keyboard.press("Control+Shift+z");
+    await expect(page.getByTestId(`editor-block-${copyId}`)).toHaveCount(0);
+    await page.getByTestId("editor-undo").click();
+    await expect(page.getByTestId(`editor-block-${copyId}`)).toBeVisible();
+    await page.getByTestId("editor-redo").click();
+    await expect(page.getByTestId(`editor-block-${copyId}`)).toHaveCount(0);
+    await expect(page.getByTestId("editor-redo")).toBeDisabled();
+
+    // Ctrl+F is the form's own Find here, not the app's search; a result opens its step and service.
+    await page.getByTestId("editor-tab-basics").click();
+    await page.keyboard.press("Control+f");
+    await expect(page.getByTestId("editor-find-panel")).toBeVisible();
+    await expect(page.getByTestId("palette-input")).toHaveCount(0);
+    await page.getByTestId("editor-find-input").fill("test COPY");
+    await expect(page.locator('[data-testid^="editor-find-result-"]')).toHaveCount(2);
+    await page.getByTestId("editor-find-input").press("Enter");
+    await expect(page.getByTestId("editor-tab-brief")).toHaveAttribute("aria-selected", "true");
+    await expect(picker).toContainText(from.split(/\d/)[0]!.trim());
+    await expect(page.getByTestId(`editor-block-${blockId}`)).toBeInViewport();
+    await page.keyboard.press("Control+f");
+    await page.getByTestId("editor-find-input").fill("nothing like this");
+    await expect(page.getByTestId("editor-find-none")).toBeVisible();
+    // Locked parts are found too: the submit button's words, on Confirm.
+    await page.getByTestId("editor-find-input").fill("Book this task");
+    await page.locator('[data-testid^="editor-find-result-"]', { hasText: "Confirm · Submit button" }).first().click();
+    await expect(page.getByTestId("editor-tab-review")).toHaveAttribute("aria-selected", "true");
+  });
+
   test("an empty space block leaves room on the form, small, medium or large, and asks nothing (v0.210.0)", async ({ page }) => {
     await signInAs(page, "Danh");
     await openBookPage(page);
@@ -887,7 +957,6 @@ test.describe("task booking", () => {
     const editor = page.getByTestId("booking-editor");
     await expect(editor).toHaveAttribute("data-zoom", "100");
 
-    await page.getByTestId("booking-editor-settings").click();
     for (let i = 0; i < 6; i++) await page.getByTestId("editor-setting-zoom-in").click({ force: true });
     await expect(editor).toHaveAttribute("data-zoom", "120");
     await expect(page.getByTestId("editor-setting-zoom-in")).toBeDisabled();
@@ -897,7 +966,6 @@ test.describe("task booking", () => {
     // Kept in this browser, and a click on the figure goes back to 100%.
     await page.reload();
     await expect(page.getByTestId("booking-editor")).toHaveAttribute("data-zoom", "80");
-    await page.getByTestId("booking-editor-settings").click();
     await page.getByTestId("editor-setting-zoom").click();
     await expect(page.getByTestId("booking-editor")).toHaveAttribute("data-zoom", "100");
 
