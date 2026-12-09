@@ -265,9 +265,21 @@ function bucket() {
   return getSupabaseAdminClient().storage.from(SNAPSHOT_BUCKET);
 }
 
-/** Puts a snapshot's file in the bucket, replacing one already at that path. */
+/** The bucket as 0168 makes it, for when the migration could not (no rights on the storage schema). */
+const BUCKET_SETTINGS = { public: false, fileSizeLimit: 52_428_800, allowedMimeTypes: ["application/gzip"] };
+
+/**
+ * Puts a snapshot's file in the bucket, replacing one already at that path. A
+ * missing bucket is made, private, and the upload tried once more.
+ */
 async function putFile(path: string, file: Buffer): Promise<void> {
-  const { error } = await bucket().upload(path, file, { contentType: "application/gzip", upsert: true });
+  const upload = () => bucket().upload(path, file, { contentType: "application/gzip", upsert: true });
+  let { error } = await upload();
+  if (error && /bucket not found/i.test(error.message)) {
+    const made = await getSupabaseAdminClient().storage.createBucket(SNAPSHOT_BUCKET, BUCKET_SETTINGS);
+    if (made.error && !/already exists/i.test(made.error.message)) throw new Error(`the snapshots bucket could not be made: ${made.error.message}`);
+    ({ error } = await upload());
+  }
   if (error) throw new Error(error.message);
 }
 
