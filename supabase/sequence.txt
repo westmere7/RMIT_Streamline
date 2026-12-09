@@ -215,3 +215,4 @@ migrations/0164_calendar_tasks_start_day.sql
 migrations/0165_item_shares_receipt_link.sql
 migrations/0166_workspace_workload_levels.sql
 migrations/0167_booking_saved_services.sql
+migrations/0168_snapshot_files_in_storage.sql

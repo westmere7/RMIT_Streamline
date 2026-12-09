@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { createClient } from "@supabase/supabase-js";
 import postgres from "postgres";
@@ -7,7 +8,10 @@ import { HttpError } from "@/server/http";
 
 /**
  * Snapshots of the whole database: every table in the public schema, in one
- * gzipped JSON file kept in `workspace_snapshots` (see 0071).
+ * gzipped JSON file. The file is an object in the private `snapshots` Storage
+ * bucket and `workspace_snapshots` holds what the list shows (0071, 0168);
+ * rows from before 0168, and any taken while Storage could not be reached,
+ * keep the file in the row until moveSnapshotsToStorage moves it.
  *
  * Everything means everything the app stores — boards, tasks, values, assets,
  * comments, activity, people's profiles and memberships, settings, portals,
@@ -32,6 +36,12 @@ const EXCLUDED_TABLES = new Set(["schema_migrations", "workspace_snapshots"]);
 
 export const SNAPSHOT_FORMAT = "streamline-snapshot";
 const SNAPSHOT_VERSION = 1;
+/** The private bucket snapshot files live in (0168). Only the service role reaches it. */
+export const SNAPSHOT_BUCKET = "snapshots";
+/** Where a snapshot's file lives in the bucket: its id, so a row always knows its file. */
+export function snapshotFilePath(id: string): string {
+  return `${id}.json.gz`;
+}
 /** Rows per INSERT when refilling a table. */
 const INSERT_CHUNK = 500;
 
@@ -69,6 +79,8 @@ export interface SnapshotSummary {
   tableCount: number;
   restoredAt: string | null;
   restoredByName: string | null;
+  /** Where the file is kept: file storage, or still in the database row (older snapshots, or Storage was down). */
+  stored: "storage" | "database";
 }
 
 interface Caller {
@@ -226,6 +238,7 @@ interface SnapshotRow {
   table_counts: Record<string, number>;
   restored_at: Date | null;
   restored_by_name: string | null;
+  file_path: string | null;
 }
 
 function summary(row: SnapshotRow): SnapshotSummary {
@@ -242,10 +255,43 @@ function summary(row: SnapshotRow): SnapshotSummary {
     tableCount: Object.keys(row.table_counts ?? {}).length,
     restoredAt: row.restored_at ? row.restored_at.toISOString() : null,
     restoredByName: row.restored_by_name,
+    stored: row.file_path ? "storage" : "database",
   };
 }
 
-const SUMMARY_COLUMNS = ["id", "name", "kind", "created_at", "created_by_name", "app_version", "schema_version", "size_bytes", "row_count", "table_counts", "restored_at", "restored_by_name"];
+const SUMMARY_COLUMNS = ["id", "name", "kind", "created_at", "created_by_name", "app_version", "schema_version", "size_bytes", "row_count", "table_counts", "restored_at", "restored_by_name", "file_path"];
+
+function bucket() {
+  return getSupabaseAdminClient().storage.from(SNAPSHOT_BUCKET);
+}
+
+/** Puts a snapshot's file in the bucket, replacing one already at that path. */
+async function putFile(path: string, file: Buffer): Promise<void> {
+  const { error } = await bucket().upload(path, file, { contentType: "application/gzip", upsert: true });
+  if (error) throw new Error(error.message);
+}
+
+async function getFile(path: string): Promise<Buffer> {
+  const { data, error } = await bucket().download(path);
+  if (error || !data) throw new HttpError(503, "The snapshot's file could not be read from file storage. Try again in a moment.");
+  return Buffer.from(await data.arrayBuffer());
+}
+
+/** Removes files from the bucket. Best effort: the rows are gone either way, and a stray file only takes space. */
+async function removeFiles(paths: Array<string | null>): Promise<void> {
+  const list = paths.filter((p): p is string => !!p);
+  for (let i = 0; i < list.length; i += 500) {
+    const { error } = await bucket().remove(list.slice(i, i + 500));
+    if (error) console.warn("[snapshots] removing files from storage failed:", error.message);
+  }
+}
+
+/** A snapshot's file, from wherever it is kept. */
+async function fileOf(row: { file: Buffer | null; file_path: string | null }): Promise<Buffer> {
+  if (row.file_path) return getFile(row.file_path);
+  if (row.file) return row.file;
+  throw new HttpError(500, "That snapshot has no file.");
+}
 
 /** Every snapshot, whichever workspace it was taken from: each one holds them all. */
 export async function listSnapshots(_workspaceId?: string): Promise<SnapshotSummary[]> {
@@ -254,12 +300,31 @@ export async function listSnapshots(_workspaceId?: string): Promise<SnapshotSumm
   return rows.map(summary);
 }
 
+/**
+ * Keeps a snapshot: its file in the bucket, its row in the table. When the
+ * bucket cannot be reached the file goes in the row instead, as before 0168,
+ * so a safety snapshot (before a restore, wipe or delete) never fails for it;
+ * the next move takes it across.
+ */
 async function store(workspaceId: string, caller: Caller, kind: SnapshotSummary["kind"], name: string, captured: Captured, appVersion: string | null): Promise<SnapshotSummary> {
-  const [row] = await db()<SnapshotRow[]>`
-    insert into public.workspace_snapshots (workspace_id, name, kind, created_by, created_by_name, app_version, schema_version, size_bytes, row_count, table_counts, file)
-    values (${workspaceId}, ${name}, ${kind}, ${caller.userId}, ${caller.name}, ${appVersion}, ${captured.schemaVersion}, ${captured.file.length}, ${captured.rowCount}, ${db().json(captured.tableCounts)}, ${captured.file})
-    returning ${db()(SUMMARY_COLUMNS)}`;
-  return summary(row!);
+  const id = randomUUID();
+  let path: string | null = snapshotFilePath(id);
+  try {
+    await putFile(path, captured.file);
+  } catch (error) {
+    console.warn("[snapshots] file storage unavailable, keeping the file in the database:", error instanceof Error ? error.message : error);
+    path = null;
+  }
+  try {
+    const [row] = await db()<SnapshotRow[]>`
+      insert into public.workspace_snapshots (id, workspace_id, name, kind, created_by, created_by_name, app_version, schema_version, size_bytes, row_count, table_counts, file, file_path)
+      values (${id}, ${workspaceId}, ${name}, ${kind}, ${caller.userId}, ${caller.name}, ${appVersion}, ${captured.schemaVersion}, ${captured.file.length}, ${captured.rowCount}, ${db().json(captured.tableCounts)}, ${path ? null : captured.file}, ${path})
+      returning ${db()(SUMMARY_COLUMNS)}`;
+    return summary(row!);
+  } catch (error) {
+    if (path) await removeFiles([path]);
+    throw error;
+  }
 }
 
 function defaultName(date: Date): string {
@@ -274,34 +339,86 @@ export async function createSnapshot(workspaceId: string, caller: Caller, name?:
 }
 
 export async function snapshotFile(_workspaceId: string, id: string): Promise<{ name: string; createdAt: string; file: Buffer }> {
-  const [row] = await db()<{ name: string; created_at: Date; file: Buffer }[]>`select name, created_at, file from public.workspace_snapshots where id = ${id}`;
+  const [row] = await db()<{ name: string; created_at: Date; file: Buffer | null; file_path: string | null }[]>`select name, created_at, file, file_path from public.workspace_snapshots where id = ${id}`;
   if (!row) throw new HttpError(404, "That snapshot no longer exists.");
-  return { name: row.name, createdAt: row.created_at.toISOString(), file: row.file };
+  return { name: row.name, createdAt: row.created_at.toISOString(), file: await fileOf(row) };
 }
 
 export async function deleteSnapshot(_workspaceId: string, id: string): Promise<void> {
-  const rows = await db()`delete from public.workspace_snapshots where id = ${id} returning id`;
+  const rows = await db()<{ file_path: string | null }[]>`delete from public.workspace_snapshots where id = ${id} returning file_path`;
   if (rows.length === 0) throw new HttpError(404, "That snapshot no longer exists.");
+  await removeFiles(rows.map((r) => r.file_path));
 }
 
 /** The word typed to delete every snapshot; the Snapshots page asks for the same. */
 export const CLEAR_SNAPSHOTS_WORD = "DELETE";
 
 /**
- * Deletes every snapshot, of every workspace (they are one list), and gives the
- * space back: the files live in the rows, so a VACUUM FULL is what returns it
- * to the database rather than leaving it for reuse. That locks only this table,
- * for a moment, and is best effort: the delete has happened either way.
+ * Gives the space files in rows took back to the database: a VACUUM FULL, not
+ * the plain kind, which would only leave it for reuse. It locks only this
+ * table, for a moment, and is best effort.
+ */
+async function reclaimSpace(): Promise<void> {
+  try {
+    await db().unsafe("vacuum full public.workspace_snapshots");
+  } catch (error) {
+    console.warn("[snapshots] vacuum failed:", error instanceof Error ? error.message : error);
+  }
+}
+
+/**
+ * Deletes every snapshot, of every workspace (they are one list), files and
+ * all, and gives back the space any files still in rows took.
  */
 export async function clearSnapshots(): Promise<{ deleted: number; freedBytes: number }> {
-  const sql = db();
-  const rows = await sql<{ size_bytes: number }[]>`delete from public.workspace_snapshots returning size_bytes`;
-  try {
-    await sql.unsafe("vacuum full public.workspace_snapshots");
-  } catch (error) {
-    console.warn("[snapshots] vacuum after clearing failed:", error instanceof Error ? error.message : error);
-  }
+  const rows = await db()<{ size_bytes: number; file_path: string | null }[]>`delete from public.workspace_snapshots returning size_bytes, file_path`;
+  await removeFiles(rows.map((r) => r.file_path));
+  await reclaimSpace();
   return { deleted: rows.length, freedBytes: rows.reduce((sum, r) => sum + Number(r.size_bytes), 0) };
+}
+
+export interface MoveResult {
+  moved: number;
+  /** Snapshots whose file is still in the database: not reached within the time, or the move failed. */
+  left: number;
+  /** Bytes of files no longer in the database. */
+  freedBytes: number;
+}
+
+/**
+ * Moves files still kept in rows into the bucket, oldest first, for as long as
+ * `budgetMs` allows; the Snapshots page calls again while any are left. Each
+ * file is read back from the bucket and compared before the row lets go of its
+ * copy, so a snapshot is never left without one. Once none are left, the space
+ * goes back to the database.
+ */
+export async function moveSnapshotsToStorage(budgetMs = 20_000): Promise<MoveResult> {
+  const started = Date.now();
+  const sql = db();
+  const waiting = await sql<{ id: string }[]>`select id from public.workspace_snapshots where file_path is null order by created_at`;
+  let moved = 0;
+  let freedBytes = 0;
+  for (const { id } of waiting) {
+    if (Date.now() - started > budgetMs) break;
+    const [row] = await sql<{ file: Buffer | null }[]>`select file from public.workspace_snapshots where id = ${id} and file_path is null`;
+    if (!row?.file) continue;
+    const path = snapshotFilePath(id);
+    try {
+      await putFile(path, row.file);
+      const copy = await getFile(path);
+      if (!copy.equals(row.file)) throw new Error("the copy in file storage does not match");
+    } catch (error) {
+      throw new HttpError(503, `Could not move a snapshot to file storage: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    const done = await sql`update public.workspace_snapshots set file_path = ${path}, file = null where id = ${id} and file_path is null returning id`;
+    if (done.length) {
+      moved += 1;
+      freedBytes += row.file.length;
+    }
+  }
+  const [left] = await sql<{ n: number }[]>`select count(*)::int as n from public.workspace_snapshots where file_path is null`;
+  if (moved > 0 && (left?.n ?? 0) === 0) await reclaimSpace();
+  return { moved, left: left?.n ?? 0, freedBytes };
 }
 
 export interface SnapshotDocument {
@@ -373,9 +490,9 @@ export async function restoreSnapshot(workspaceId: string, id: string, caller: C
   } else if (proof.confirm?.trim() !== RESTORE_CONFIRM_WORD) {
     throw new HttpError(400, `Type ${RESTORE_CONFIRM_WORD} to confirm.`);
   }
-  const [row] = await db()<(SnapshotRow & { file: Buffer })[]>`select ${db()([...SUMMARY_COLUMNS, "file"])} from public.workspace_snapshots where id = ${id}`;
+  const [row] = await db()<(SnapshotRow & { file: Buffer | null })[]>`select ${db()([...SUMMARY_COLUMNS, "file"])} from public.workspace_snapshots where id = ${id}`;
   if (!row) throw new HttpError(404, "That snapshot no longer exists.");
-  const doc = readSnapshotFile(row.file);
+  const doc = readSnapshotFile(await fileOf(row));
 
   // One restore at a time: the connection is a single session, so the lock is held until released below.
   const [lock] = await db()<{ ok: boolean }[]>`select pg_try_advisory_lock(${RESTORE_LOCK}) as ok`;

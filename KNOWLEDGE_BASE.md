@@ -228,7 +228,7 @@ A workspace contains teams, people, boards, spreadsheets and docs. Boards contai
 | Task Allocation | The built-in, admin-only board that receives bookings without a direct destination. |
 | Automation | A board rule — trigger, optional conditions, actions — run server-side. A **quick run** is a saved group of actions fired by hand; a **recipe** is a ready-made starting point. |
 | Board template | A saved layout (columns, and optionally groups, settings, layout, automations, task names, look) that new boards start from. |
-| Snapshot | A gzipped JSON copy of every public table, stored in the database; it can be downloaded, uploaded and restored. |
+| Snapshot | A gzipped JSON copy of every public table, kept as a file in the private `snapshots` Storage bucket (in the database row before 0168); it can be downloaded, uploaded and restored. |
 | Danger zone | Settings' wipe of all board data. It takes a snapshot first. |
 | Thread / reply / reaction | An update with one level of replies under it, and emoji reactions on either. |
 | Task journey | A task's milestones from booking to archive, timed, in one dialog. |
@@ -500,7 +500,8 @@ Every handler awaits its promised `params`. `src/server/http.ts` wraps them:
 | `POST /api/people/<id>/remove-seat` | Remove from this workspace (admins). Refused for yourself, an Owner, or someone with no other active seat |
 | `POST /api/account/password` | Change your own password: the current one is checked with a throwaway client, the new one set with the service role, other sessions signed out |
 | `POST /api/book/[slug]/past` | Past bookings for an email, with the booking key; answers nothing unless the live form's `showPastBookings` is on |
-| `DELETE /api/snapshots?confirm=DELETE` | Owners delete every snapshot, then `VACUUM FULL` (best effort) |
+| `DELETE /api/snapshots?confirm=DELETE` | Owners delete every snapshot and its file in Storage, then `VACUUM FULL` (best effort) |
+| `POST /api/snapshots/move` | Owners move snapshot files still in the database into Storage, about 20 s per call; the Snapshots page calls it while any are left |
 
 - **Refusals are 409.** A service's `RefusedError` (`src/domain/common/errors.ts`) reaches callers as 409 with its message and `NotFoundError` as 404 (`handleRoute`), not a generic 500 (was F-113).
 - **Revision-gated reads.** The public dashboard, the portal board and shared board/task routes admit first (link, password, expiry, sign-in) and then answer `{ unchanged, revision }` when the page's revision is current (§13, §13b, §13c).
@@ -564,7 +565,7 @@ At v0.193.0 there are 41 page files and 51 route files under `src/app` (counted)
 | Collaboration | Comment (parent for replies, shared id), reaction, activity, notification, preferences, direct message. |
 | Booking and portal | Published form and draft, named templates, saved blocks; departments (durable ids); the portal link; request provenance; submission claims. |
 | Automations | Rule, event (queue), run (log), mark (depth), schedule receipt, heartbeat. |
-| Operations | Snapshot (`workspace_snapshots`, a gzipped JSON `bytea`). |
+| Operations | Snapshot (`workspace_snapshots` row; the gzipped JSON file in the `snapshots` bucket at `file_path`, or in `file` for rows not yet moved). |
 | Spreadsheet (code: tracker) | Tracker, ordered sheet (columns, rows with formats and merges, frozen count, optional linked task and asset mapping). |
 | Calendar | Workspace holiday, leave entry, key date, calendar feed (0162). |
 
@@ -2437,6 +2438,7 @@ UI stores rehydrate after mount, to avoid hydration mismatches.
 | 0164 | `calendar_tasks()` also finds tasks running from a Start day to a Due date |
 | 0165 | `item_shares.from_booking`, `receipt_link`; backfill of shares for booked tasks whose receipt link opened |
 | 0166 | `workspaces.workload_levels` jsonb (the workload gauge's level starts and window; null means the defaults; object CHECK; column SELECT granted to `authenticated`) |
+| 0168 | Snapshot files in Storage: `workspace_snapshots.file_path`, `file` nullable, CHECK that one of them is set; the private `snapshots` bucket (50 MB, `application/gzip`, no policies: service role only) |
 
 | Policy | Change |
 | --- | --- |
@@ -2490,7 +2492,9 @@ UI stores rehydrate after mount, to avoid hydration mismatches.
   - one `repeatable read read only` transaction;
   - every public base table except `schema_migrations` and `workspace_snapshots`, each as `json_agg`;
   - a header `{format:"streamline-snapshot", version:1, name, createdAt, createdBy, appVersion, schemaVersion, tableCounts}`;
-  - gzip level 9, stored as `bytea`.
+  - gzip level 9, uploaded to the private `snapshots` bucket at `<id>.json.gz` (`file_path`), with the row holding only what the list shows (since v0.214.0, migration 0168).
+  - If Storage cannot be reached, the file goes in the row's `file` (`bytea`) instead, so a safety snapshot before a restore, wipe or delete never fails for it. Rows from before 0168 hold their file there too.
+  - **Moving.** `moveSnapshotsToStorage` (`POST /api/snapshots/move`) copies each file still in a row to the bucket, reads it back and compares it, and only then empties `file`; once none are left it runs `VACUUM FULL` so the space goes back to the database. The Snapshots page starts it once per visit while any are left, and shows "N still in the database" with a Move to file storage button after a failure.
   - Auth users and Storage files are **not** included.
 - **Actions:**
   - download (`streamline-<name>-<time>.json.gz`);

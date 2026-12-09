@@ -30,6 +30,15 @@ interface SnapshotSummary {
   tableCount: number;
   restoredAt: string | null;
   restoredByName: string | null;
+  /** Where the file is kept: file storage, or still in the database (older snapshots, or Storage was down). */
+  stored?: "storage" | "database";
+}
+
+/** What one move of files out of the database did (POST /api/snapshots/move). */
+interface MoveResult {
+  moved: number;
+  left: number;
+  freedBytes: number;
 }
 
 const snapshotsKey = (workspaceId: string) => ["snapshots", workspaceId] as const;
@@ -63,7 +72,9 @@ function formatWhen(iso: string): string {
 /**
  * Snapshots of everything the workspace holds, for admins.
  *
- * Taking one saves every table into one file kept in the database. Any of them
+ * Taking one saves every table into one file kept in file storage, apart from
+ * the database it copies. Older snapshots kept their file in the database; the
+ * list moves them across when an Owner opens it. Any of them
  * can be downloaded, and a file downloaded before can be uploaded back. A
  * restore asks for a typed confirmation and snapshots the present first, so it
  * can itself be undone from this list.
@@ -85,6 +96,38 @@ export function SnapshotsSection() {
     queryFn: () => callApi<{ snapshots: SnapshotSummary[] }>(`/api/snapshots?workspaceId=${workspaceId}`, { method: "GET" }, { auth: "required" }).then((r) => r.snapshots),
   });
   const refresh = () => queryClient.invalidateQueries({ queryKey: snapshotsKey(workspaceId) });
+
+  // Files still in the database go to file storage, a batch per call, until none are left.
+  const move = useMutation({
+    mutationFn: async () => {
+      const total = { moved: 0, left: 0, freedBytes: 0 };
+      for (let round = 0; round < 20; round++) {
+        const result = await callApi<MoveResult>(`/api/snapshots/move?workspaceId=${workspaceId}`, { method: "POST" }, { auth: "required" });
+        total.moved += result.moved;
+        total.freedBytes += result.freedBytes;
+        total.left = result.left;
+        if (result.left === 0 || result.moved === 0) break;
+      }
+      return total;
+    },
+    onSuccess: async ({ moved, freedBytes }) => {
+      await refresh();
+      if (moved > 0) toast.success(`${moved} snapshot${moved === 1 ? "" : "s"} moved to file storage`, { description: `${formatBytes(freedBytes)} freed in the database.` });
+    },
+    onError: async (error) => {
+      await refresh();
+      toast.error(error instanceof Error ? error.message : "Could not move the snapshots to file storage");
+    },
+  });
+  const inDatabase = (list.data ?? []).filter((s) => s.stored === "database").length;
+  const { mutate: startMove, isPending: moving } = move;
+  const moveTried = React.useRef(false);
+  React.useEffect(() => {
+    // Once per visit: after a failure the list offers the move again rather than retrying on its own.
+    if (inDatabase === 0 || moveTried.current) return;
+    moveTried.current = true;
+    startMove();
+  }, [inDatabase, startMove]);
 
   const take = useMutation({
     mutationFn: () => callApi<{ snapshot: SnapshotSummary }>("/api/snapshots", { method: "POST", body: JSON.stringify({ workspaceId, name: name.trim() || undefined }) }, { auth: "required" }),
@@ -174,7 +217,18 @@ export function SnapshotsSection() {
           <div className="flex items-center gap-3 border-b border-border/60 bg-surface/50 px-4 py-2">
             <p className="flex-1 text-2xs text-muted-foreground tabular" data-testid="snapshot-total">
               {snapshots.length} snapshot{snapshots.length === 1 ? "" : "s"} · {formatBytes(snapshots.reduce((sum, s) => sum + s.sizeBytes, 0))}
+              {inDatabase > 0 && (
+                <span data-testid="snapshot-in-database">
+                  {" "}
+                  · {inDatabase} still in the database{moving ? ", moving to file storage…" : ""}
+                </span>
+              )}
             </p>
+            {inDatabase > 0 && !moving && (
+              <Button variant="ghost" size="sm" className="h-7 text-muted-foreground" onClick={() => startMove()} data-testid="snapshot-move">
+                Move to file storage
+              </Button>
+            )}
             <Button
               variant="ghost"
               size="sm"

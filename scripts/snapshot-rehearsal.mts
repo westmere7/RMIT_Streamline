@@ -35,7 +35,7 @@ for (const file of [".env.local", ".env"]) {
 }
 
 const { default: postgres } = await import("postgres");
-const { capture, readSnapshotFile, refill } = await import("../src/server/snapshots");
+const { capture, readSnapshotFile, refill, snapshotFile } = await import("../src/server/snapshots");
 
 const url = process.env.SUPABASE_DB_URL;
 if (!url) {
@@ -85,10 +85,11 @@ const saved = flag >= 0 ? (process.argv[flag + 1] ?? "latest") : null;
 async function rehearseSaved(which: string): Promise<void> {
   const [row] =
     which === "latest"
-      ? await sql<{ id: string; name: string; schema_version: string | null; file: Buffer }[]>`select id, name, schema_version, file from public.workspace_snapshots order by created_at desc limit 1`
-      : await sql<{ id: string; name: string; schema_version: string | null; file: Buffer }[]>`select id, name, schema_version, file from public.workspace_snapshots where id = ${which}`;
+      ? await sql<{ id: string; name: string; schema_version: string | null }[]>`select id, name, schema_version from public.workspace_snapshots order by created_at desc limit 1`
+      : await sql<{ id: string; name: string; schema_version: string | null }[]>`select id, name, schema_version from public.workspace_snapshots where id = ${which}`;
   if (!row) throw new Error(`No snapshot ${which}.`);
-  const doc = readSnapshotFile(row.file);
+  // From file storage or the row, wherever it is kept (0168).
+  const doc = readSnapshotFile((await snapshotFile("", row.id)).file);
   console.log(`Rehearsing a restore of “${row.name}” (schema ${row.schema_version ?? "unknown"}).`);
   let report = "";
   try {

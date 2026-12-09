@@ -18,6 +18,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.214.0",
+    date: "2026-12-09",
+    title: "Snapshots out of the database",
+    changes: [
+      "Snapshots are now kept as files in file storage, apart from the database they copy, so they no longer take up the database's space.",
+      "Snapshots taken before now move across on their own the next time an Owner opens Settings → Snapshots, and the space they took is given back to the database. Until they have moved, the list says how many are still in the database.",
+    ],
+  },
+  {
     version: "0.213.1",
     date: "2026-12-09",
     title: "Housekeeping",
