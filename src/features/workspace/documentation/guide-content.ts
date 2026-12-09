@@ -640,6 +640,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "A link answer must be a full web address, like example.com/page.",
         "Editor settings, beside Open form, kept in this browser: Fade other blocks (Light or Strong), Ask before deleting, Show question numbers.",
         "Saved blocks go by their question. Save as a block saves at once.",
+        "In a service's settings, New work type adds one to the workspace; right-click a work type to rename, recolour or delete it. A workspace has at most 8.",
         "A text block is rich text: headings, lists, colours, links. Its headings head that part of the brief.",
         "A small chart icon marks what the Dashboard counts: Who is asking, Needed by and urgency, the service, the deliverables and asset types. Everything else only goes into the brief.",
         "Under Who is asking, drag anything into the order you want: the task name, Needed by with urgency, the service question, and your own blocks. The first three move but can't be duplicated or removed.",

@@ -851,6 +851,39 @@ test.describe("task booking", () => {
     await expect(page.getByTestId("editor-assets-link").getByTestId(/tracked/)).toHaveCount(0);
   });
 
+  test("work types are added, renamed and deleted from a service, for the whole workspace, and Settings is a click away (v0.209.0)", async ({ page }) => {
+    await signInAs(page, "Danh");
+    await openBookPage(page);
+    await page.getByTestId("editor-service-brand").click();
+    await expect(page.getByTestId("editor-service-worktypes-settings-brand")).toHaveText("Add and edit work types in Settings");
+    await expect(page.getByTestId("editor-service-worktypes-settings-brand")).toHaveAttribute("href", /settings.*work-types/);
+
+    // New: added to the workspace and offered by this service at once.
+    await page.getByTestId("editor-service-worktypes-brand-new").click();
+    await page.getByTestId("worktype-name-input").fill("Motion");
+    await page.getByTestId("worktype-name-save").click();
+    const chip = page.getByTestId("editor-service-worktypes-brand-motion");
+    await expect(chip).toBeVisible();
+    await expect(chip).toHaveAttribute("aria-pressed", "true");
+
+    // Renamed from its menu: the chip and the form follow.
+    await chip.click({ button: "right" });
+    await page.getByTestId("context-menu").getByTestId("worktype-menu-rename").click();
+    await page.getByTestId("worktype-name-input").fill("Motion graphics");
+    await page.getByTestId("worktype-name-save").click();
+    const renamed = page.getByTestId("editor-service-worktypes-brand-motion-graphics");
+    await expect(renamed).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("context-menu")).toHaveCount(0);
+
+    // Deleted from the workspace, after a warning.
+    await renamed.click({ button: "right" });
+    await page.getByTestId("context-menu").getByTestId("worktype-menu-delete").click();
+    const ask = page.getByRole("alertdialog");
+    await expect(ask).toContainText("from the workspace");
+    await ask.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(renamed).toHaveCount(0);
+  });
+
   test("a text block is rich text: no level to pick, and its headings head that part of the brief (v0.206.0)", async ({ page }) => {
     await signInAs(page, "Danh");
     await openBookPage(page);

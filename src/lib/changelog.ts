@@ -18,6 +18,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.209.0",
+    date: "2026-12-09",
+    title: "Work types from the form editor",
+    changes: [
+      "In a service's settings, New work type adds one to the workspace and offers it there at once. Right-click a work type to offer it or not, rename it, change its colour, or delete it from the workspace (after a warning). Every form follows, as from Settings.",
+      "Add and edit work types in Settings links to that section, under the work types' hint.",
+      "When a workspace has the most work types it can (8), New work type says so instead of only greying out.",
+      "The editor's step tabs show their step again, as plain 01, 02, 03, 04, apart from the question numbers.",
+    ],
+  },
+  {
     version: "0.208.1",
     date: "2026-12-09",
     title: "Locked parts of the form editor",

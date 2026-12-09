@@ -25,23 +25,18 @@ import { syncBookingFormsWithWorkTypes } from "@/services/booking-work-types";
  * and a rename or removal here reaches every booking form. Removing one takes it off every asset type. Nothing is
  * written until Save, and a save leaves the rows' assignments as they are.
  */
-export function WorkTypesSection() {
+/**
+ * Saves the workspace's work types as a whole list: assignments to a work type
+ * that has gone are dropped, and every booking form and saved form follows
+ * (renamed ones renamed, removed ones taken off). Settings and the form editor
+ * both save through this. Resolves with the list saved and the renames made.
+ */
+export function useSaveWorkTypes() {
   const ws = useWorkspace();
   const services = useServices();
   const queryClient = useQueryClient();
-  const canEdit = canManageWorkspace(ws.permissions);
-  const stored = React.useMemo(() => normaliseWorkTypes(ws.workspace.workTypes), [ws.workspace.workTypes]);
-  const [draft, setDraft] = React.useState<WorkType[]>(stored.workTypes);
-  const settled = JSON.stringify(stored.workTypes);
-  const [seen, setSeen] = React.useState(settled);
-  const dirty = JSON.stringify(draft) !== settled;
-  if (seen !== settled && !dirty) {
-    setSeen(settled);
-    setDraft(stored.workTypes);
-  }
-
-  const save = useMutation({
-    mutationFn: async () => {
+  return useMutation({
+    mutationFn: async (draft: WorkType[]) => {
       // The assignments as stored, less any to a work type that has gone.
       const current = normaliseWorkTypes(ws.workspace.workTypes);
       const ids = new Set(draft.map((w) => w.id));
@@ -68,18 +63,42 @@ export function WorkTypesSection() {
         queryClient.invalidateQueries({ queryKey: queryKeys.bookingDraft(ws.workspace.id) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.bookingTemplates(ws.workspace.id) }),
       ]);
+      return { saved, renames };
     },
-    onSuccess: () => toast.success("Work types saved"),
-    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not save the work types"),
   });
+}
+
+/** A colour not yet taken by another work type, for a new one. */
+export function freeWorkTypeColor(workTypes: readonly WorkType[]): ColorToken {
+  const used = new Set(workTypes.map((w) => w.color));
+  return COLOR_TOKENS.find((c) => !used.has(c) && c !== "gray") ?? "blue";
+}
+
+export function WorkTypesSection() {
+  const ws = useWorkspace();
+  const canEdit = canManageWorkspace(ws.permissions);
+  const stored = React.useMemo(() => normaliseWorkTypes(ws.workspace.workTypes), [ws.workspace.workTypes]);
+  const [draft, setDraft] = React.useState<WorkType[]>(stored.workTypes);
+  const settled = JSON.stringify(stored.workTypes);
+  const [seen, setSeen] = React.useState(settled);
+  const dirty = JSON.stringify(draft) !== settled;
+  if (seen !== settled && !dirty) {
+    setSeen(settled);
+    setDraft(stored.workTypes);
+  }
+
+  const saveWorkTypes = useSaveWorkTypes();
+  const save = {
+    isPending: saveWorkTypes.isPending,
+    mutate: () =>
+      saveWorkTypes.mutate(draft, {
+        onSuccess: () => toast.success("Work types saved"),
+        onError: (error) => toast.error(error instanceof Error ? error.message : "Could not save the work types"),
+      }),
+  };
 
   const patch = (id: string, next: Partial<WorkType>) => setDraft((d) => d.map((w) => (w.id === id ? { ...w, ...next } : w)));
-  const add = () =>
-    setDraft((d) => {
-      const used = new Set(d.map((w) => w.color));
-      const color = COLOR_TOKENS.find((c) => !used.has(c) && c !== "gray") ?? "blue";
-      return [...d, { id: newId(), name: `Work type ${d.length + 1}`, color }];
-    });
+  const add = () => setDraft((d) => [...d, { id: newId(), name: `Work type ${d.length + 1}`, color: freeWorkTypeColor(d) }]);
 
   return (
     <section id="work-types" data-testid="work-types">

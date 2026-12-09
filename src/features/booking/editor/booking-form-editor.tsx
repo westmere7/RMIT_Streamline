@@ -23,12 +23,14 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/compon
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import type { Board, BookingBlock, BookingForm as BookingFormData, BookingFormSchedule, BookingFormTemplate, BookingSavedBlock, BookingSavedService, BookingServiceType, BookingStandardField, BookingStandardKey, BookingTemplate, ColorToken } from "@/domain";
+import type { Board, BookingBlock, BookingForm as BookingFormData, BookingFormSchedule, BookingFormTemplate, BookingSavedBlock, BookingSavedService, BookingServiceType, BookingStandardField, BookingStandardKey, BookingTemplate, ColorToken, WorkType } from "@/domain";
 import { activeSchedule, scheduleToday, upcomingSchedules } from "@/domain";
 import { format, parseISO } from "date-fns";
 import {
   BASICS_SLOT_KEYS,
   BOOKING_STANDARD_KEY_LABELS,
+  MAX_WORK_TYPE_NAME,
+  MAX_WORK_TYPES,
   bookingQuestionNumbers,
   basicsEntryId,
   basicsLayout,
@@ -56,6 +58,8 @@ import { RoutingDialog } from "./routing-dialog";
 import { PastFormsButton, PublishDialog, PublishedFormCard, ScheduledFormCard, type PublishedFormInfo } from "./published-form";
 import { DragHandle, EDITOR_HOVER_OUTLINE, EditorSection, Handle, TextBox, TRACKED, TrackedMark } from "./editor-controls";
 import { TemplatesPanel } from "./templates-menu";
+import { freeWorkTypeColor, useSaveWorkTypes } from "@/features/workspace/work-types-section";
+import { newId } from "@/lib/ids";
 import { useEditorSettings } from "./editor-settings";
 import { SavedFormsDialog, type SavedFormsActions } from "./saved-forms-dialog";
 import Link from "next/link";
@@ -84,6 +88,9 @@ const ALLOCATION_TEAM = "__allocation__";
 const BOARD = "board:";
 const BY_WORK_TYPE = "__by_work_type__";
 
+
+/** Tells the editor's form that work types changed from inside it (see followWorkTypes). */
+const FollowWorkTypes = React.createContext<(list: readonly { name: string; color: ColorToken }[], renames: ReadonlyMap<string, string>) => void>(() => {});
 
 /** Where this browser keeps the auto-save choice. */
 const AUTOSAVE_KEY = "streamline.booking-template-autosave";
@@ -351,6 +358,12 @@ export function BookingFormEditor({
     }
   }
 
+  // A work type renamed, recoloured or removed from the service panel: the form
+  // in the editor follows at once, as every stored form does on the server.
+  const followWorkTypes = React.useCallback(
+    (list: readonly { name: string; color: ColorToken }[], renames: ReadonlyMap<string, string>) => setDraft((prev) => syncFormWorkTypes(prev, list, renames)),
+    [],
+  );
   const update = (fn: (t: BookingFormTemplate) => void) =>
     setDraft((prev) => {
       const next = clone(prev);
@@ -633,6 +646,7 @@ export function BookingFormEditor({
   );
 
   return (
+    <FollowWorkTypes.Provider value={followWorkTypes}>
     <div ref={rootRef} className="space-y-6" data-testid="booking-editor" data-focus-fade={editorSettings.fadeOthers ? "on" : undefined} data-fade-strength={editorSettings.fadeStrength}>
       {panelContainer ? createPortal(panel, panelContainer) : panel}
       {savedFormActions && (
@@ -654,7 +668,7 @@ export function BookingFormEditor({
           of the same thing. */}
       <div className="sticky top-0 z-10 flex pt-1 pb-1 before:absolute before:-inset-x-10 before:-top-8 before:bottom-0 before:-z-10 before:bg-card">
         <div role="tablist" aria-label="The steps of the form" className="grid w-full grid-cols-2 gap-1 rounded-xl border border-border/70 bg-surface p-1 sm:grid-cols-4">
-          {STEP_TABS.map(({ key, label }) => {
+          {STEP_TABS.map(({ key, label }, index) => {
             const active = tab === key;
             return (
               <button
@@ -670,6 +684,8 @@ export function BookingFormEditor({
                 )}
                 data-testid={`editor-tab-${key}`}
               >
+                {/* The step's place, set apart from the question numbers: plain monospaced figures, no badge. */}
+                <span aria-hidden className="font-mono text-[11px] font-medium tabular opacity-55">{String(index + 1).padStart(2, "0")}</span>
                 <span className="truncate">{label}</span>
               </button>
             );
@@ -806,6 +822,7 @@ export function BookingFormEditor({
         onPublish={(name) => onPublish(draft, name).then(() => setSaved(clone(draft)))}
       />
     </div>
+    </FollowWorkTypes.Provider>
   );
 }
 
@@ -1426,6 +1443,10 @@ function ServicePanel({
         <span className="label-quiet">Work types, asked once this card is picked</span>
         <TextBox formatting value={service.subServiceLabel} onChange={(v) => onPatch({ subServiceLabel: v })} ariaLabel="Work types question" placeholder="Work types" className="text-[13px] font-medium" testId={`editor-service-sublabel-${key}`} />
         <TextBox formatting value={service.subServiceHint ?? ""} onChange={(v) => onPatch({ subServiceHint: v || null })} ariaLabel="Work types hint" placeholder="A line under it (optional)" className="text-2xs text-muted-foreground" />
+        {/* The work types are the workspace's own; Settings is where they are kept (a right-click on one edits it here too). */}
+        <Link href={routes.settings(ws.slug, "work-types")} className="w-fit text-2xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" data-testid={`editor-service-worktypes-settings-${key}`}>
+          Add and edit work types in Settings
+        </Link>
         <WorkTypeToggles selected={service.subServices} onChange={(subServices) => onPatch({ subServices })} testIdPrefix={`editor-service-worktypes-${key}`} />
       </div>
 
@@ -1555,35 +1576,142 @@ function ServicePanel({
 function WorkTypeToggles({ selected, onChange, testIdPrefix }: { selected: readonly TagOption[]; onChange: (next: TagOption[]) => void; testIdPrefix: string }) {
   const ws = useWorkspace();
   const workTypes = React.useMemo(() => normaliseWorkTypes(ws.workspace.workTypes).workTypes, [ws.workspace.workTypes]);
-  if (workTypes.length === 0) {
-    return (
-      <p className="text-2xs text-muted-foreground">
-        No work types yet.{" "}
-        <Link href={routes.settings(ws.slug, "work-types")} className="font-medium text-foreground underline-offset-2 hover:underline">
-          Add them
-        </Link>
-      </p>
-    );
-  }
+  const saveWorkTypes = useSaveWorkTypes();
+  const follow = React.useContext(FollowWorkTypes);
+  const guard = useMenuFocusGuard();
+  const [naming, setNaming] = React.useState<{ id: string | null; name: string } | null>(null);
+  const [deleting, setDeleting] = React.useState<WorkType | null>(null);
   const chosen = new Set(selected.map((s) => s.name.toLowerCase()));
+  const offer = (list: readonly WorkType[], names: ReadonlySet<string>) => onChange(list.filter((w) => names.has(w.name.toLowerCase())).map((w) => ({ name: w.name, color: w.color })));
   // Always in the work types' own order, and only work types that exist: any toggle also clears a stale one.
   const toggle = (name: string) => {
     const key = name.toLowerCase();
     const next = new Set(chosen);
     if (next.has(key)) next.delete(key);
     else next.add(key);
-    onChange(workTypes.filter((w) => next.has(w.name.toLowerCase())).map((w) => ({ name: w.name, color: w.color })));
+    offer(workTypes, next);
   };
-  // The booking form's own chips, so an offered work type looks here the way a
-  // picked one looks to whoever books.
+  // The workspace's list saved as a whole (Settings saves the same way); the editor's form follows.
+  const saveList = async (list: WorkType[], done: string) => {
+    try {
+      const { saved, renames } = await saveWorkTypes.mutateAsync(list);
+      follow(saved.workTypes, renames);
+      toast.success(done);
+      return saved.workTypes;
+    } catch (error) {
+      toast.error(error instanceof Error && error.message ? error.message : "Could not save the work types");
+      return null;
+    }
+  };
+  const submitName = async (name: string) => {
+    const target = naming;
+    setNaming(null);
+    if (!target) return;
+    if (target.id === null) {
+      // New: added to the workspace and offered here at once.
+      const fresh: WorkType = { id: newId(), name, color: freeWorkTypeColor(workTypes) };
+      const saved = await saveList([...workTypes, fresh], `Added “${name}” to the workspace's work types`);
+      if (saved) offer(saved, new Set([...chosen, name.toLowerCase()]));
+      return;
+    }
+    await saveList(workTypes.map((w) => (w.id === target.id ? { ...w, name } : w)), `Renamed to “${name}”`);
+  };
+  const recolor = (w: WorkType, color: ColorToken) => void saveList(workTypes.map((x) => (x.id === w.id ? { ...x, color } : x)), `Recoloured “${w.name}”`);
+  const actions = (w: WorkType): MenuAction[] => {
+    const on = chosen.has(w.name.toLowerCase());
+    return [
+      { type: "item", label: on ? "Stop offering here" : "Offer here", icon: on ? <X /> : <Check />, onSelect: () => toggle(w.name), testId: "worktype-menu-offer" },
+      { type: "separator" },
+      { type: "item", label: "Rename", icon: <Pencil />, onSelect: () => guard.run(() => setNaming({ id: w.id, name: w.name })), testId: "worktype-menu-rename" },
+      { type: "sub", label: "Colour", icon: <Palette />, contentClassName: "w-64 p-3", content: <ColorPicker value={w.color} onChange={(color) => recolor(w, color as ColorToken)} /> },
+      { type: "separator" },
+      { type: "item", label: "Delete from the workspace", icon: <Trash2 />, destructive: true, onSelect: () => guard.run(() => setDeleting(w)), testId: "worktype-menu-delete" },
+    ];
+  };
+
   return (
-    <ChipGroup ariaLabel="Work types offered">
-      {workTypes.map((w) => (
-        <Chip key={w.id} color={w.color} active={chosen.has(w.name.toLowerCase())} onClick={() => toggle(w.name)} testId={`${testIdPrefix}-${slug(w.name)}`}>
-          {w.name}
-        </Chip>
-      ))}
-    </ChipGroup>
+    <div className="space-y-1.5">
+      {/* The booking form's own chips, so an offered work type looks here the way a
+          picked one looks to whoever books. A right-click edits one for the whole workspace. */}
+      <ChipGroup ariaLabel="Work types offered">
+        {workTypes.map((w) => (
+          <ContextActions key={w.id} actions={actions(w)} onCloseAutoFocus={guard.onCloseAutoFocus} isolate>
+            <span className="inline-flex">
+              <Chip color={w.color} active={chosen.has(w.name.toLowerCase())} onClick={() => toggle(w.name)} testId={`${testIdPrefix}-${slug(w.name)}`}>
+                {w.name}
+              </Chip>
+            </span>
+          </ContextActions>
+        ))}
+        {/* Full: says why rather than only greying out (the Dashboard's radar takes so many). */}
+        <SimpleTooltip label={`${MAX_WORK_TYPES} is the most a workspace can have, so the Dashboard's radar stays readable. Delete one to add another.`} disabled={workTypes.length < MAX_WORK_TYPES} instant>
+          <span className="inline-flex" tabIndex={workTypes.length >= MAX_WORK_TYPES ? 0 : undefined} data-testid={`${testIdPrefix}-new-wrap`}>
+            <button
+              type="button"
+              onClick={() => setNaming({ id: null, name: "" })}
+              disabled={saveWorkTypes.isPending || workTypes.length >= MAX_WORK_TYPES}
+              className="inline-flex h-8 items-center gap-1 rounded-full border border-dashed border-border px-3 text-[13px] text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
+              data-testid={`${testIdPrefix}-new`}
+            >
+              {saveWorkTypes.isPending ? <LoaderCircle className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />} New work type
+            </button>
+          </span>
+        </SimpleTooltip>
+      </ChipGroup>
+      <WorkTypeNameDialog naming={naming} taken={workTypes} onClose={() => setNaming(null)} onSubmit={(name) => void submitName(name)} />
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(open) => !open && setDeleting(null)}
+        title={`Delete “${deleting?.name ?? ""}” from the workspace?`}
+        description="It leaves every service and saved form, its asset types lose it, and the Dashboard stops counting it."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={async () => {
+          const target = deleting;
+          setDeleting(null);
+          if (target) await saveList(workTypes.filter((w) => w.id !== target.id), `Deleted “${target.name}”`);
+        }}
+      />
+    </div>
+  );
+}
+
+/** A work type's name, new or renamed, in a small dialog; one already taken is refused. */
+function WorkTypeNameDialog({ naming, taken, onClose, onSubmit }: { naming: { id: string | null; name: string } | null; taken: readonly WorkType[]; onClose: () => void; onSubmit: (name: string) => void }) {
+  const [name, setName] = React.useState("");
+  const [seen, setSeen] = React.useState<typeof naming>(null);
+  if (naming !== seen) {
+    setSeen(naming);
+    setName(naming?.name ?? "");
+  }
+  const value = name.trim();
+  const clash = taken.find((w) => w.id !== naming?.id && w.name.toLowerCase() === value.toLowerCase());
+  return (
+    <Dialog open={naming !== null} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent size="sm" data-testid="worktype-name-dialog">
+        <DialogHeader>
+          <DialogTitle>{naming?.id ? "Rename work type" : "New work type"}</DialogTitle>
+        </DialogHeader>
+        <form
+          className="grid gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (value && !clash) onSubmit(value);
+          }}
+        >
+          <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={MAX_WORK_TYPE_NAME} aria-label="Work type name" placeholder="e.g. Motion graphics" autoFocus onFocus={(e) => e.currentTarget.select()} data-testid="worktype-name-input" />
+          {clash && <p className="text-2xs text-destructive">There is already a work type called “{clash.name}”.</p>}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={!value || !!clash} data-testid="worktype-name-save">
+              {naming?.id ? "Save" : "Add"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
