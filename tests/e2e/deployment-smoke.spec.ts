@@ -5,16 +5,21 @@ import { expect, test, type Page } from "@playwright/test";
  * deployed build with the real database behind it. It creates one item, works on
  * it, and deletes it again, so the workspace is left as it was found.
  *
- *   npm run test:e2e:deployment
- *   E2E_BASE_URL=https://... npm run test:e2e:deployment
+ *   E2E_EMAIL=... E2E_PASSWORD=... npm run test:e2e:deployment
+ *   E2E_BASE_URL=https://... E2E_EMAIL=... E2E_PASSWORD=... npm run test:e2e:deployment
  */
-const EMAIL = process.env.E2E_EMAIL ?? "admin@rmit.local";
-const PASSWORD = process.env.E2E_PASSWORD ?? "admin123";
+/**
+ * The account to sign in with comes from the environment only: no login is kept
+ * in the repository. Without both variables every test here is skipped.
+ */
+const EMAIL = process.env.E2E_EMAIL ?? "";
+const PASSWORD = process.env.E2E_PASSWORD ?? "";
 const BOARD = "/workspace/rmit/boards/rmitinerary-2026";
 /** Unique per run, so a failed run never collides with the next one. */
 const RUN = `deploy-${Date.now().toString(36)}`;
 
 test.describe.configure({ mode: "serial" });
+test.skip(!EMAIL || !PASSWORD, "Set E2E_EMAIL and E2E_PASSWORD to the account the smoke test signs in with.");
 
 /** Console errors and page exceptions, minus the noise a browser makes anyway. */
 function watchForErrors(page: Page): string[] {

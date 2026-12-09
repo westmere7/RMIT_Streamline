@@ -2,9 +2,9 @@ import { defineConfig, devices } from "@playwright/test";
 
 /**
  * Smoke test for a deployed build. No dev server: it drives whatever is at
- * E2E_BASE_URL (the Vercel app by default), signed in with a seeded account.
+ * E2E_BASE_URL (the Vercel app by default), signed in as E2E_EMAIL / E2E_PASSWORD.
  *
- *   npm run test:e2e:deployment
+ *   E2E_EMAIL=... E2E_PASSWORD=... npm run test:e2e:deployment
  */
 export default defineConfig({
   testDir: "./tests/e2e",

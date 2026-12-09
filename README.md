@@ -194,7 +194,7 @@ Open [localhost:3000](http://localhost:3000) and pick an account tile. No passwo
 | `npm run check` | Lint, typecheck and unit tests |
 | `npm run test:e2e` | Playwright on the local provider (`:3100`); run with `SKIP_DB_MIGRATE=1` |
 | `npm run test:e2e:supabase` | Supabase smoke suite; only where `.env.local` names a disposable database |
-| `npm run test:e2e:deployment` | Smoke tests against a deployed URL (defaults to production, and writes) |
+| `npm run test:e2e:deployment` | Smoke tests against a deployed URL (defaults to production, and writes); signs in as `E2E_EMAIL` / `E2E_PASSWORD`, and skips without them |
 | `npm run db:migrate` | Apply pending SQL (`--dry` lists, `--baseline` records without running) |
 | `npm run db:seed` / `db:seed:topup` | Replace the demo workspace / add demo extras |
 | `npm run db:special-columns` | Give every board its special columns |
