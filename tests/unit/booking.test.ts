@@ -1258,7 +1258,7 @@ describe("shaping the booking form", () => {
     expect(copy.routing!.rules[0]!.workTypes).toEqual(["Print"]);
     // The source is left as it was.
     expect(source.routing!.rules[0]!.id).toBe("route-1");
-    expect(copy.blocks.map((b) => (b.kind === "text" || b.kind === "separator" ? b.kind : b.label))).toEqual(source.blocks.map((b) => (b.kind === "text" || b.kind === "separator" ? b.kind : b.label)));
+    expect(copy.blocks.map((b) => (b.kind === "text" || b.kind === "separator" || b.kind === "space" ? b.kind : b.label))).toEqual(source.blocks.map((b) => (b.kind === "text" || b.kind === "separator" || b.kind === "space" ? b.kind : b.label)));
   });
 
   it("stores nothing when the form published is the built-in one, so it keeps up with the app", async () => {
