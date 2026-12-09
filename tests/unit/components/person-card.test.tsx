@@ -84,4 +84,28 @@ describe("a person's card and a requester who has not onboarded", () => {
     expect(within(card).queryByTestId("person-card-status")).toBeNull();
     expect(within(card).getByText(/@rmit\.local$/)).toBeInTheDocument();
   });
+
+  it("makes every line go somewhere, and the workload line opens the tasks behind it", async () => {
+    const app = await createTestApp("danh");
+    const user = userEvent.setup();
+    function Face() {
+      const ws = useWorkspace();
+      return <UserAvatar user={ws.userById(SEED_USER_IDS.emily)} />;
+    }
+    await app.render(
+      <Board>
+        <Face />
+      </Board>,
+    );
+    await user.hover(screen.getByRole("img"));
+    const card = await screen.findByTestId("person-card");
+    expect(within(card).getByTestId("person-card-email")).toHaveAttribute("href", expect.stringMatching(/^mailto:.+@rmit\.local$/));
+    expect(within(card).getByTestId("person-card-time")).toHaveAttribute("href", `/workspace/rmit/people/${SEED_USER_IDS.emily}`);
+    const workload = within(card).getByTestId("person-card-workload");
+    await within(card).findByTestId("person-card-workload-level", {}, { timeout: 10_000 });
+    await user.click(workload);
+    const dialog = await screen.findByTestId("workload-detail");
+    expect(dialog).toHaveTextContent(/workload/i);
+    expect(screen.queryByTestId("person-card")).toBeNull();
+  });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, Clock, Mail, MessageSquare, Users, X } from "lucide-react";
+import { Building2, ChevronRight, Clock, Mail, MessageSquare, Users, X } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import { UserAvatar } from "@/components/shared/user-avatar";
@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { User } from "@/domain";
 import { useWorkspace } from "@/features/workspace/workspace-context";
 import { usePersonWorkload } from "@/features/workload/hooks";
-import { fillWords, levelLabel, levelTextClass, MiniGauge } from "@/features/workload/workload-gauge-view";
+import { fillWords, levelLabel, levelTextClass, MiniGauge, WorkloadDetailDialog, type WorkloadFocus } from "@/features/workload/workload-gauge-view";
 import { routes } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
@@ -42,6 +42,8 @@ function popupInTheWay(trigger: Element | null): boolean {
 export function PersonCard({ userId, children }: { userId: string; children: React.ReactElement }) {
   const ws = useWorkspace();
   const [open, setOpen] = React.useState(false);
+  // Their workload list, opened from the card's capacity line: it stays when the card closes.
+  const [workload, setWorkload] = React.useState(false);
   // The trigger is whatever element it wraps; typed as an anchor only because Radix types it so.
   const triggerRef = React.useRef<HTMLAnchorElement>(null);
   const user = ws.userById(userId);
@@ -54,22 +56,57 @@ export function PersonCard({ userId, children }: { userId: string; children: Rea
       {/* The card is portalled, but React still bubbles its clicks to the trigger's
           parents: a cell would open its picker from a click on "View profile". */}
       <HoverCardContent className="w-72 p-0" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
-        {open && <PersonCardBody user={user} onClose={() => setOpen(false)} />}
+        {open && (
+          <PersonCardBody
+            user={user}
+            onClose={() => setOpen(false)}
+            onOpenWorkload={() => {
+              setOpen(false);
+              setWorkload(true);
+            }}
+          />
+        )}
       </HoverCardContent>
+      {workload && <PersonWorkloadDialog user={user} onClose={() => setWorkload(false)} />}
     </HoverCard>
   );
 }
 
-/** A hint of how full they are: a small gauge, the level and the fill. Read only once the card is open. */
-function PersonCardWorkload({ userId }: { userId: string }) {
+/** Their tasks behind the gauge, as the Dashboard lists them; a task opens its pop-up from there. */
+function PersonWorkloadDialog({ user, onClose }: { user: User; onClose: () => void }) {
+  const { gauge } = usePersonWorkload(user.id);
+  const [focus, setFocus] = React.useState<WorkloadFocus | null>({ kind: "tasks", bucket: "all" });
+  if (!gauge) return null;
+  return (
+    <WorkloadDetailDialog
+      gauge={gauge}
+      focus={focus}
+      onFocus={(next) => {
+        setFocus(next);
+        if (next === null) onClose();
+      }}
+      title={`${user.displayName}'s workload`}
+    />
+  );
+}
+
+/** A hint of how full they are: a small gauge, the level and the fill. Read only once the card is open; a click lists the tasks behind it. */
+function PersonCardWorkload({ userId, onOpen }: { userId: string; onOpen: () => void }) {
   const { gauge, failed } = usePersonWorkload(userId);
   if (failed) return null;
   return (
-    <div className="flex h-[3.25rem] items-center gap-2.5 border-t border-border/60 px-3" data-testid="person-card-workload">
+    <button
+      type="button"
+      onClick={onOpen}
+      disabled={!gauge}
+      className="group/workload flex h-[3.25rem] w-full items-center gap-2.5 border-t border-border/60 px-3 text-left transition-colors hover:bg-accent/60 disabled:cursor-default"
+      aria-label="Open their workload"
+      data-testid="person-card-workload"
+    >
       {gauge ? (
         <>
           <MiniGauge gauge={gauge} size={48} />
-          <div className="min-w-0 text-xs">
+          <div className="min-w-0 flex-1 text-xs">
             <p className={cn("font-semibold", levelTextClass(gauge.level))} data-testid="person-card-workload-level">
               {levelLabel(gauge.level)}
             </p>
@@ -77,15 +114,16 @@ function PersonCardWorkload({ userId }: { userId: string }) {
               {fillWords(gauge)} · {gauge.taskCount} {gauge.taskCount === 1 ? "task" : "tasks"}
             </p>
           </div>
+          <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/50 transition-colors group-hover/workload:text-foreground" aria-hidden />
         </>
       ) : (
         <Skeleton className="h-8 w-40" />
       )}
-    </div>
+    </button>
   );
 }
 
-function PersonCardBody({ user, onClose }: { user: User; onClose: () => void }) {
+function PersonCardBody({ user, onClose, onOpenWorkload }: { user: User; onClose: () => void; onOpenWorkload: () => void }) {
   const ws = useWorkspace();
   const isSelf = ws.currentUser.id === user.id;
   const member = ws.members.find((m) => m.userId === user.id);
@@ -116,14 +154,22 @@ function PersonCardBody({ user, onClose }: { user: User; onClose: () => void }) 
           <X className="size-3.5" />
         </button>
       </div>
-      <dl className="space-y-1.5 border-t border-border/60 px-3 py-2.5 text-xs text-muted-foreground">
-        <Row icon={Mail} label="Email">
-          <a href={`mailto:${user.email}`} className="truncate hover:text-foreground hover:underline">
-            {user.email}
-          </a>
+      {/* Each line goes somewhere: mail, the department's people, the team, their profile. */}
+      <div className="space-y-0.5 border-t border-border/60 px-1.5 py-1.5 text-xs text-muted-foreground">
+        <Row icon={Mail} label="Email" href={`mailto:${user.email}`} external testId="person-card-email">
+          {user.email}
         </Row>
-        {user.stakeholderGroup && <Row icon={Building2} label="Department">{user.stakeholderGroup}</Row>}
-        {teams.length > 0 && (
+        {user.stakeholderGroup && (
+          <Row icon={Building2} label="Department" href={`${routes.members(ws.slug)}?q=${encodeURIComponent(user.stakeholderGroup)}`} onNavigate={onClose} testId="person-card-department">
+            {user.stakeholderGroup}
+          </Row>
+        )}
+        {teams.length === 1 && (
+          <Row icon={Users} label="Team" href={routes.team(ws.slug, teams[0]!.id)} onNavigate={onClose} testId="person-card-team">
+            {teams[0]!.name}
+          </Row>
+        )}
+        {teams.length > 1 && (
           <Row icon={Users} label="Teams">
             {teams.map((t, i) => (
               <React.Fragment key={t.id}>
@@ -136,12 +182,12 @@ function PersonCardBody({ user, onClose }: { user: User; onClose: () => void }) 
           </Row>
         )}
         {time && (
-          <Row icon={Clock} label="Local time">
+          <Row icon={Clock} label="Local time" href={routes.person(ws.slug, user.id)} onNavigate={onClose} testId="person-card-time">
             {time} local time
           </Row>
         )}
-      </dl>
-      {member?.status === "ACTIVE" && member.role !== "GUEST" && !user.deactivatedAt && <PersonCardWorkload userId={user.id} />}
+      </div>
+      {member?.status === "ACTIVE" && member.role !== "GUEST" && !user.deactivatedAt && <PersonCardWorkload userId={user.id} onOpen={onOpenWorkload} />}
       <div className="flex items-center gap-1 border-t border-border/60 p-1.5">
         <Link href={routes.person(ws.slug, user.id)} onClick={onClose} className="flex-1 rounded-md px-1.5 py-1 text-xs font-medium transition-colors hover:bg-accent/70" data-testid="person-card-profile">
           View profile
@@ -156,15 +202,26 @@ function PersonCardBody({ user, onClose }: { user: User; onClose: () => void }) 
   );
 }
 
-function Row({ icon: Icon, label, children }: { icon: React.ComponentType<{ className?: string }>; label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex min-w-0 items-center gap-2">
-      <dt className="shrink-0">
-        <Icon className="size-3.5" aria-hidden />
-        <span className="sr-only">{label}</span>
-      </dt>
-      <dd className="min-w-0 truncate">{children}</dd>
-    </div>
+/** One line of the card: a whole-width link when it goes somewhere, its icon standing for its label. */
+function Row({ icon: Icon, label, href, external, onNavigate, testId, children }: { icon: React.ComponentType<{ className?: string }>; label: string; href?: string; external?: boolean; onNavigate?: () => void; testId?: string; children: React.ReactNode }) {
+  const body = (
+    <>
+      <Icon className="size-3.5 shrink-0" aria-hidden />
+      <span className="sr-only">{label}: </span>
+      <span className="min-w-0 truncate">{children}</span>
+    </>
+  );
+  const line = "flex min-w-0 items-center gap-2 rounded-md px-1.5 py-1";
+  if (!href) return <div className={line}>{body}</div>;
+  const linked = cn(line, "transition-colors hover:bg-accent/60 hover:text-foreground");
+  return external ? (
+    <a href={href} className={linked} data-testid={testId}>
+      {body}
+    </a>
+  ) : (
+    <Link href={href} onClick={onNavigate} className={linked} data-testid={testId}>
+      {body}
+    </Link>
   );
 }
 

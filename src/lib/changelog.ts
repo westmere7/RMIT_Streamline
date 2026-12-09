@@ -18,6 +18,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.209.1",
+    date: "2026-12-09",
+    title: "A person's card goes somewhere",
+    changes: [
+      "Each line of a person's hover card is a link: email writes to them, department lists its people on Members, team opens the team, local time opens their profile.",
+      "Their workload line opens the tasks behind it, as on the Dashboard; a task opens its pop-up from there.",
+    ],
+  },
+  {
     version: "0.209.0",
     date: "2026-12-09",
     title: "Work types from the form editor",
