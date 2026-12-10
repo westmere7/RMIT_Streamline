@@ -113,8 +113,8 @@ export const DASHBOARD_HELP: Record<HelpTopic, PanelHelpText> = {
   currentWorkload: {
     shows: "How full each team is over the next working days: hours of work against the hours its people have.",
     counted:
-      "Hours from each open task's assets at the output rates, or its Size when it has none, spread over the window; overdue work counts in full. Hours available are each person's work hours less leave and holidays; someone in two teams gives each the hours they spend on its work and an equal share of their spare hours. Work with no date or no estimate is listed, not counted.",
-    read: "Past the 100% line a team has more work than hours. A bar that is mostly red is late work piling up. A team reads fuller than its members when it has work nobody has picked up. Click a row for its gauge, tasks and people.",
+      "Hours from each open task's assets at the output rates, or its Size when it has none, spread over the window; overdue work counts in full. Hours available are each person's work hours less leave and holidays; someone in two teams gives each half. Work with no date or no estimate is listed, not counted.",
+    read: "Past the 100% line a team has more work than hours. A bar that is mostly red is late work piling up. A team can read fuller than its members when their work sits on its boards. Click a row for its gauge, tasks and people.",
     act: "Move work from the fullest teams to those with room, push dates, or say no before taking more on.",
   },
   workload: {

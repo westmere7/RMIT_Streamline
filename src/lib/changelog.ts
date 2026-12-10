@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.215.3",
+    date: "2026-12-10",
+    title: "Team capacity split equally again",
+    changes: [
+      "Undoes v0.215.2: someone in more than one team gives each an equal share of their hours again, as before.",
+    ],
+  },
+  {
     version: "0.215.2",
     date: "2026-12-10",
     title: "A team is as full as the people doing its work",

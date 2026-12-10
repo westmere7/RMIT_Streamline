@@ -199,30 +199,17 @@ describe("one person's gauge", () => {
 });
 
 describe("a team's gauge", () => {
-  it("counts the team's boards in full; someone in two teams gives each the hours its work takes, and shares the rest", () => {
+  it("counts the team's boards in full, and someone in two teams half", () => {
     const tasks = [task({ id: "t1a", dueDate: "2026-12-10", hours: 30 }), task({ id: "t2a", teamId: "t2", dueDate: "2026-12-10", hours: 30, owners: ["ben"] })];
     const team = workloadGauge({ tasks, people: [ana, ben], calendar: none, today: TODAY, settings, scope: { kind: "team", teamId: "t1" } });
-    // Ben's 40 h: 30 h on t2's work, and his 10 spare hours half each. Ana's 40 h and Ben's 5 h; 30 h of the team's work.
-    expect(team.capacityHours).toBeCloseTo(45);
+    // Ana's 40 h and half of Ben's 40 h = 60 h; 30 h of the team's work.
+    expect(team.capacityHours).toBe(60);
     expect(team.loadHours).toBe(30);
     expect(team.group).toBe("team");
-    expect(team.level).toBe("steady"); // 67% against team bounds 50 / 80
-    // The other team: Ben's 30 h on its work and half his spare 10 h, and all 30 h of its work.
+    expect(team.level).toBe("steady"); // 50% against team bounds 50 / 80
+    // The other team: the other half of Ben, and all 30 h of its work.
     const other = workloadGauge({ tasks, people: [ana, ben], calendar: none, today: TODAY, settings, scope: { kind: "team", teamId: "t2" } });
-    expect(other.capacityHours).toBeCloseTo(35);
-    expect(other).toMatchObject({ loadHours: 30, level: "busy" });
-  });
-
-  it("splits someone's hours equally between their teams when they have no work in the window, and by their work when it fills their hours", () => {
-    const idle = workloadGauge({ tasks: [], people: [ana, ben], calendar: none, today: TODAY, settings, scope: { kind: "team", teamId: "t2" } });
-    expect(idle.capacityHours).toBe(20); // half of Ben's 40 h
-    const tasks = [task({ id: "a", dueDate: "2026-12-10", hours: 10, owners: ["ben"] }), task({ id: "b", teamId: "t2", dueDate: "2026-12-10", hours: 30, owners: ["ben"] })];
-    const t1 = workloadGauge({ tasks, people: [ana, ben], calendar: none, today: TODAY, settings, scope: { kind: "team", teamId: "t1" } });
-    const t2 = workloadGauge({ tasks, people: [ana, ben], calendar: none, today: TODAY, settings, scope: { kind: "team", teamId: "t2" } });
-    // A quarter of Ben's work is t1's, three quarters t2's: 10 h and 30 h of his 40 h.
-    expect(t1.capacityHours).toBe(50);
-    expect(t2.capacityHours).toBe(30);
-    expect(t2.fill).toBeCloseTo(1);
+    expect(other).toMatchObject({ capacityHours: 20, loadHours: 30, level: "overloaded" });
   });
 });
 
@@ -272,9 +259,8 @@ describe("history", () => {
     expect(last!.fill).toBeCloseTo(0.35);
     // A day of leave: 32 h available.
     expect(now).toMatchObject({ loadHours: 10, capacityHours: 32, tasks: 1 });
-    // The team: all of both tasks; Ana, and of Ben's 40 h his 4 h on t1's work plus half his 36 spare.
+    // The team: all of both tasks, and Ana with half of Ben.
     const [team] = workloadHistory({ tasks, people: [ana, ben], calendar: none, scope: { kind: "team", teamId: "t1" }, periods: workloadPeriods("2026-12-02", "week", 1) });
-    expect(team!.loadHours).toBeCloseTo(18);
-    expect(team!.capacityHours).toBeCloseTo(62);
+    expect(team).toMatchObject({ loadHours: 18, capacityHours: 60 });
   });
 });
