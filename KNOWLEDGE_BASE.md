@@ -45,6 +45,11 @@ This document is the technical and operational reference for developers, maintai
 - **Heads now:** unchanged: migration **0166** (164 files; still no 0069 or 0141), policy **0040** (40 files), `supabase/sequence.txt` listing all 204 SQL files, IndexedDB `rmit-streamline` **22**. A second, separate IndexedDB database, `streamline-snapshots` (version 1), keeps the last dashboard and workload reads (§16).
 - **Counted files:** 42 `page.tsx` (the booking preview page is new) and 51 `route.ts` files under `src/app`; 37 repositories; 225 unit test files under `tests/unit`; 73 Playwright spec files under `tests/e2e`. Test cases were not re-listed by the runners.
 
+**Brought up to date again on 10 December 2026** (package `0.214.0`, revision `e6f108c`). The seventh changes table below covers v0.202.1 → v0.214.0, compiled from `src/lib/changelog.ts`, the commit messages `81c30ff1..e6f108c` and the code; each named file and symbol was checked in the repository. Rows for v0.202.3, v0.203.0–v0.206.0, v0.207.0, v0.208.0, v0.209.0 and v0.210.0 were added to the sixth table as those versions shipped and stay there. Where an older paragraph no longer held (snapshot files in the row, eight work types at most, `DB_VERSION` 22, the smoke test's built-in account), it was rewritten in place.
+
+- **Heads now:** migration **0168** (166 files; still no 0069 or 0141), policy **0040** (40 files), `supabase/sequence.txt` listing all 206 SQL files, IndexedDB `rmit-streamline` **23** (`bookingSavedServices`, v0.203.0). One new Storage bucket, `snapshots` (private, server only).
+- **Counted files:** 42 `page.tsx` and 52 `route.ts` files under `src/app` (`/api/snapshots/move` is new); 38 repositories in `Repositories`; 232 unit test files under `tests/unit`; 74 Playwright spec files under `tests/e2e`. The unit runner passed 2,156 tests on `e6f108c`; Playwright was not re-run for this update.
+
 **Evidence precedence.** When sources disagree, trust them in this order:
 
 1. Executable code and current configuration.
@@ -163,7 +168,7 @@ What was executed for this rewrite, and what was only read, is recorded in the a
 | Form for stakeholders | Download PDF of the whole form in the editor (`booking-form-pdf.ts`, sharing `pdf-writer.ts` with the receipt); a preview page `/<ws>/booking/preview` (`?form=draft` for the editor's saved draft) that books nothing; "Which form?" when the editor's form isn't the published one (v0.200.0). Pinned step bar and button row cover their gap (`useStuck`, v0.200.1). §6, §12 |
 | Date question | A Date kind in the form editor: one date or a range, with a time when Include a time is on (`BookingDateBlock`, answer `{ kind: "date", start, end }`, `dateAnswerProblem`, `formatDateAnswer`, v0.201.0). §12 |
 | Empty space block | Block kind `space` with `size` (BOOKING_SPACE_SIZES: small/medium/large); furniture like separator and text: not a question, never numbered, never saved as a block, skipped by composeBrief; zod reads an unknown size as medium. Form: SpaceBlockView (SPACE_HEIGHT h-2/h-6/h-12); PDF: SPACE_MM 2/5/10; editor: SpaceSizePicker and a dashed box (hatching was uneven at fractional pixel ratios). v0.210.0 |
-| Work types in the editor | `useSaveWorkTypes` (work-types-section.tsx) saves the workspace list and syncs every form; Settings and the editor's `WorkTypeToggles` share it. Chips have a right-click menu (offer, rename, colour, delete) and a New work type chip (`WorkTypeNameDialog`); the editor's own draft follows through the `FollowWorkTypes` context (`syncFormWorkTypes`). Full at `MAX_WORK_TYPES` (8) explains itself. Editor step tabs show 01–04 in monospace (v0.209.0). |
+| Work types in the editor | `useSaveWorkTypes` (work-types-section.tsx) saves the workspace list and syncs every form; Settings and the editor's `WorkTypeToggles` share it. Chips have a right-click menu (offer, rename, colour, delete) and a New work type chip (`WorkTypeNameDialog`); the editor's own draft follows through the `FollowWorkTypes` context (`syncFormWorkTypes`). Full at `MAX_WORK_TYPES` (8 then; 10 since v0.213.0) explains itself. Editor step tabs show 01–04 in monospace (v0.209.0). |
 | Done rule | `mapping.done.rule` (`DoneRule`: ticked, words, values, filled); `doneRuleOf` picks the old reading when absent; `isDoneCell` reads, `doneCellValue` writes the mark back (✓, Done, the first word); a dropdown with nothing to write is refused as before. `DoneRulePicker` in tracker-asset-ui (v0.208.0). |
 | Tracked marks | `TrackedMark` and `TRACKED` (editor-controls): a chart icon with an instant tip on the parts the Dashboard reads (requester and department, due date and priority, the service's routing, asset lines and asset types); `FixedEntry.tracked` (v0.207.0). §12 |
 | Numbering | `bookingQuestionNumbers(template, service)`: one count, "@who", then the Overview layout ("@title", "@timing" when either is asked, "@service", question blocks), then Details (`numberedQuestions(blocks, start)`), then Assets ("@assets-list", "@asset-types", "@assets-link"). Form, editor, form PDF (Assets left unnumbered there) and `composeBrief` (Overview's answers first) read it. `isWebLink` for link answers and the reference link. Editor settings (`editor-settings.ts`, localStorage): fadeOthers + fadeStrength (`data-focus-fade`, `data-fade-strength`, `[data-fade-unit]` in globals.css, only while a text field is focused), confirmDelete (`DeleteGuard` context in brief-builder, follow-ups too), showNumbers. Saved blocks are named by their question (`savedName`, no name field; duplicate appends "(copy)" to the question). Text blocks: one `RichTextEditor`, `textBlockBody` maps old heading/subheading levels to "#"/"##" lines, `textBlockHeadings` feeds the brief (v0.206.0). §12 |
@@ -171,6 +176,31 @@ What was executed for this rewrite, and what was only read, is recorded in the a
 | Overview blocks | Steps renamed Overview and Details (keys stay `basics`/`brief`). `basics.blocks` (step one's own blocks, answered into `request.answers`, ids never shared with a service's; schema refuses a clash) and `basics.order` (`@title`, `@timing`, `@service` and block ids; read through `basicsLayout`, which mends gaps; normalised away when it says nothing). Wizard `StepBasics` renders Who is asking, then the layout; the service sits in `booking-service-block`. `blockErrors` checks both steps' blocks; the server lets step one's answers through; `composeBrief` appends step one's answers after the service's, unnumbered; the form PDF follows the layout. Editor: `BlocksBuilder` (brief-builder.tsx) takes `FixedEntry` parts among blocks, saved blocks on both steps (`basics-*` / `brief-*` test ids); pointer drags use `pointerWithin` then `closestCenter`; a grip's arrow keys move one place (`arrowMove`), dnd-kit's keyboard sensor is gone. Service cards: no tick, a hover settings icon with the right-click menu (v0.204.0). §12 |
 | Services | Right-click menu on step one's cards and step two's picker rows: Rename (dialog), Duplicate, Stash, Delete (asks first) (`serviceActions`, `ContextActions`). Stashed services in `booking_saved_services` (0167, members read, admins write, one per name, stashing a name again replaces it); `BookingService.stashService`, `listSavedServices`, `deleteSavedService`; Stashed beside Add a service adds a copy (`copyServiceWithNewIds`, work types re-synced) or deletes after asking. Duplicate mints new block and rule ids (v0.203.0). §12 |
 | Saved blocks | Edit in a pop-up (`SavedBlockEditor` in a dialog, Save and Discard, unsaved edits hold it open, the menu comes back after; v0.202.3) and Duplicate ("<name> (copy)") beside Delete; `BookingService.updateSavedBlock`, `duplicateSavedBlock`; the menu opens upward (v0.202.0). §12 |
+
+### Changes since the 7 December update (v0.202.1 → v0.214.0)
+
+| Area | What changed |
+| --- | --- |
+| Docs | The guide, this document and the README brought to v0.202 (v0.202.1). |
+| Saved blocks menu | 30rem wide (was 20rem), roomier rows, a taller list before it scrolls (v0.202.2). §12 |
+| Sheet as a task's assets | Linking a sheet that has rows and no task offers Clear the sheet first (off by default): `TrackerService.linkSheet` takes `clearRows`, saves the sheet down to one blank row through `saveSheetDraft` (refused on a conflict), keeps the columns, then links; a sheet already linked is never cleared (v0.202.4). §15 |
+| Booking alerts | The admins' TASK_BOOKED alert is written by `bookingAlert` (`src/services/booking-service.ts`) from what booking did: auto-allocated (rule, matched work types, board and group), no rule matched (where it went), a rule's board gone, routing off, or waiting on Task Allocation; then the due date. The Inbox shows a body over two lines, all of it on hover (v0.202.5). §12, §14 |
+| Booking QR | A QR button on the Booking form card in Portal and Booking (`LinkTile`'s `trailing`) opens `LinkQr` (`src/features/portal/link-qr.tsx`): the booking link's code, dark on white, with Download PNG (1024 px); made in the browser with the `qrcode` package; hidden while the form takes no requests (v0.202.6). §12, §13c |
+| Question numbers | `NumberBadge` is 16 px with 10 px figures, in the form and its editor (v0.207.1). §12 |
+| Kanban cards | Colour kept for what needs attention: neutral tags with a colour dot, quiet `SizePill` and `PriorityPill` (grey below Critical), a grey subitem bar until all are done. Dark themes lift cards (`.kanban-card` in globals.css, a shadow in the lane's shade via `--lane-hex`; `laneDepth` sets Outline and Soft lanes a touch deeper) (v0.207.2). Display's Cards setting reads Height: Short, Medium, Tall (labels only; stored values stay `compact`, `standard`, `detailed`) (v0.207.3). §10 |
+| Locked parts | A fixed part of the form editor shows `LockedMark` where a grip would be, with the tip "Fixed in place: this part can't be moved"; the tracked mark uses `ChartNoAxesColumn` (v0.208.1). §12 |
+| Person card | Every line of the hover card is a link (email, department on Members, team, local time to the profile); the workload line opens `WorkloadDetailDialog` through `PersonWorkloadDialog` (v0.209.1). Since v0.213.0 the list is drawn by `PersonWorkloadHost` in the app shell, so it closes on a click outside and a person cell's picker stays shut. §13b, §14 |
+| Editor zoom | Editor settings has Zoom, 80–120% in steps of 5 (`EDITOR_ZOOM`, `editorZoom`), as CSS zoom on the editor's root only; Ctrl + scroll or a pinch over the form steps it (`useEditorWheelZoom`). On a wide screen the editor's title sits atop the side panel (v0.209.2). §12 |
+| Portal grouping | Grouped by status, a portal puts Waiting allocation (`payload.awaiting`) and Sent back (`payload.sentBack`) in groups of their own at the top (`SPECIAL_GROUPS` in `portal-grouping.ts`) (v0.209.3). §13c |
+| Editor panel | The side panel drops its subtitle; Saved forms no longer offers Start from the built-in form (v0.210.1). §12 |
+| Sidebar quick links | Right-click (or the "…" on hover, v0.212.0) on Home, My Work, Inbox, Dashboard, Calendar, Automations or Portal and Booking opens quick links into the page (`useNavQuickLinks` in `sidebar.tsx`): `?tab=` on My Work and Inbox, `?view=` on Calendar, `?board=` on Automations, plus Open in new tab and Copy link; the pages follow a param asked for while already open (v0.211.0). §6 |
+| Form editor tools | Undo and redo a change at a time (`DraftHistory` in `booking-form-editor.tsx`, a burst of typing as one step, 100 deep); Find in the form (`findInForm`, `find-in-form.ts`: every piece of wording, locked parts included, accents ignored; Ctrl+F only while the editor is on screen); right-click a Details question to Copy to or Move to another service; Undo, Redo, Find, Zoom and Editor settings as one toolbar at the foot of the side panel (v0.212.0). §12 |
+| Search settings | Behind a sliders icon in the search box, kept in this browser (`search-settings.ts`): open tasks in a pop-up over the page (`TaskPanelHost` in `command-palette.tsx`), start on the board you are on, include archived, keep the last Looking for, show Go to shortcuts (v0.212.0). A loading pop-up shows `ItemPanelSkeleton` in its own frame, with no side-panel flash (v0.213.0). §14 |
+| Browser menu | The browser's own right-click menu is off across the app (`NativeContextMenuGuard`) except on fields, links, pictures, video, selected text and anything marked `data-native-menu` (v0.212.0). |
+| Workload compare | The Dashboard's Workload tab adds a full-width chart of every team or member on one scale (`WorkloadCompare`, `workload-compare.tsx`): hours of work as a share of hours available, stacked in progress, scheduled and overdue, against the 100% line and the level ranges, up to `compareAxisMax`; hover for figures, click for `WorkloadDetailDialog`, sort Fullest, Most hours or A–Z; Gauges, Chart or Both kept in this browser (v0.213.0). §13b |
+| Work types | `MAX_WORK_TYPES` is 10 (was 8; no database limit). The editor's New work type and Rename dialogs list what they touch (v0.213.0). §12 |
+| Deployment smoke test | `tests/e2e/deployment-smoke.spec.ts` signs in only as `E2E_EMAIL` / `E2E_PASSWORD` and skips every test without them; no account is kept in the repository (v0.213.1). §19 |
+| Snapshots | Files out of the database (0168): `workspace_snapshots.file_path`, `file` nullable, a CHECK that one is set; the private `snapshots` bucket (also made by the server through the Storage API when missing). New, uploaded and safety snapshots go to the bucket, falling back to the row when Storage cannot be reached; `moveSnapshotsToStorage` (`POST /api/snapshots/move`) moves older files, verified, then `VACUUM FULL`; the Snapshots page starts it once per visit. On production the 31 snapshots then held (21.9 MB) moved on 9 December (v0.214.0). §6, §7, §17 |
 
 ### Navigation
 
@@ -594,7 +624,7 @@ The Supabase provider keeps comments, activities, notifications, preferences and
 
 ### Local database
 
-IndexedDB `rmit-streamline`, **`DB_VERSION` 22** (`src/data/local/database.ts`). Each version added:
+IndexedDB `rmit-streamline`, **`DB_VERSION` 23** (`src/data/local/database.ts`). Each version added:
 
 | Version | Added |
 | --- | --- |
@@ -619,6 +649,7 @@ IndexedDB `rmit-streamline`, **`DB_VERSION` 22** (`src/data/local/database.ts`).
 | 20 | `savedViews` |
 | 21 | `docs` |
 | 22 | `bookingRequests` (key `itemId`) and `bookingSendBacks` (`byItem`, unique `byToken`): send back (v0.168) |
+| 23 | `bookingSavedServices` (`byWorkspace`): stashed services (v0.203.0) |
 
 Tickets, column roles, hidden-in-panel, link pairs and reactions are plain fields on existing stores; reactions and pins live on the comment record. The local demo keeps some things in browser storage rather than IndexedDB: recent visits, booking publications and form schedules. Upgrade callbacks log when another open tab blocks them.
 
@@ -2306,8 +2337,8 @@ UI stores rehydrate after mount, to avoid hydration mismatches.
 
 ### Heads and order
 
-- **Heads:** migrations **0001–0166** (164 files; there is no 0069, and 0141 was renumbered to 0149 before it was ever applied), policies **0001–0040**.
-- **`supabase/sequence.txt`** lists all 204 files in the order they were first applied (plus a comment header). The older part was taken from git history; every new file is appended. Each directory must also stay in numeric order (`tests/unit/sql-sequence.test.ts`).
+- **Heads:** migrations **0001–0168** (166 files; there is no 0069, and 0141 was renumbered to 0149 before it was ever applied), policies **0001–0040**.
+- **`supabase/sequence.txt`** lists all 206 files in the order they were first applied (plus a comment header). The older part was taken from git history; every new file is appended. Each directory must also stay in numeric order (`tests/unit/sql-sequence.test.ts`).
 - **Why the order matters.** Thirteen migrations (0005, 0010, 0013, 0015, 0043, 0050–0052, 0055–0057, 0059, 0070) call `private.*` helpers defined by policy files. "Every migration, then every policy" therefore stops at 0005 on an empty database (audit F-108).
 
 ### Migration runner
@@ -2561,7 +2592,7 @@ UI stores rehydrate after mount, to avoid hydration mismatches.
 | `npm run lint`, `npm run typecheck`, `npm test`, `npm run check` | ESLint; `tsc --noEmit` (tests included); Vitest; all three in turn |
 | `npm run test:e2e` | Playwright, local provider, `:3100`, one worker, Desktop Chrome 1440×900. Run it with `SKIP_DB_MIGRATE=1`: its web server is `npm run dev`, whose `predev` migrates the database `.env.local` names |
 | `npm run test:e2e:supabase` | `supabase-smoke.spec.ts` with `E2E_PROVIDER`/`PW_PROVIDER=supabase`. It loads `.env.local` into the test process, so run it only where that names a disposable database |
-| `npm run test:e2e:deployment` | Smoke tests against `E2E_BASE_URL` (defaults to production — it writes) |
+| `npm run test:e2e:deployment` | Smoke tests against `E2E_BASE_URL` (defaults to production — it writes), signed in as `E2E_EMAIL` / `E2E_PASSWORD`; every test skips without them |
 
 `npm run check` includes no Playwright and no build. The baseline on 26 September: lint clean (6 warnings), typecheck clean, 950/954 unit tests. The 4 failures were 5 s timeouts under load (booking-wizard ×2, xlsx ×2); all pass when run alone (F-122).
 

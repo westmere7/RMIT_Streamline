@@ -18,6 +18,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.214.1",
+    date: "2026-12-10",
+    title: "Developer notes, up to date",
+    changes: ["Behind the scenes: the developers' reference now covers everything up to v0.214. Nothing in the app changes."],
+  },
+  {
     version: "0.214.0",
     date: "2026-12-09",
     title: "Snapshots out of the database",
