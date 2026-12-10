@@ -51,7 +51,14 @@ export function compareZones(bounds: readonly number[], axisMax: number): Array<
  * fits; past fourteen the list scrolls under a pinned scale. Hovering a row
  * shows its figures, clicking it opens the tasks behind them.
  */
-export function WorkloadCompare({ rows, noun }: { rows: WorkloadCompareRow[]; noun: { one: string; many: string } }) {
+export function WorkloadCompare({ rows, noun, embedded = false, onOpen }: {
+  rows: WorkloadCompareRow[];
+  noun: { one: string; many: string };
+  /** Inside a panel that already has a title and a frame: neither of its own. */
+  embedded?: boolean;
+  /** What a click on a row opens; without it, the tasks behind the row. */
+  onOpen?: (row: WorkloadCompareRow) => void;
+}) {
   const [sort, setSort] = React.useState<CompareSort>("fullest");
   const [hover, setHover] = React.useState<{ id: string; x: number; y: number } | null>(null);
   const [open, setOpen] = React.useState<{ row: WorkloadCompareRow; focus: WorkloadFocus } | null>(null);
@@ -76,10 +83,10 @@ export function WorkloadCompare({ rows, noun }: { rows: WorkloadCompareRow[]; no
 
   if (rows.length === 0) return null;
   return (
-    <section className="rounded-2xl border border-border bg-muted/40 p-4 shadow-sm dark:bg-white/[0.035] sm:p-5" data-testid="workload-compare">
+    <section className={cn(!embedded && "rounded-2xl border border-border bg-muted/40 p-4 shadow-sm dark:bg-white/[0.035] sm:p-5")} data-testid="workload-compare">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold">Side by side</h3>
+          {!embedded && <h3 className="text-sm font-semibold">Side by side</h3>}
           <p className="text-xs text-muted-foreground" data-testid="workload-compare-summary">
             {rows.length} {rows.length === 1 ? noun.one : noun.many} · {formatHours(totals.load)} of work, {formatHours(totals.capacity)} available
             {totals.capacity > 0 && ` (${Math.round((totals.load / totals.capacity) * 100)}%)`}
@@ -140,7 +147,7 @@ export function WorkloadCompare({ rows, noun }: { rows: WorkloadCompareRow[]; no
                     setHover({ id: row.id, x: r.left + r.width / 2, y: r.bottom });
                   }}
                   onBlur={() => setHover(null)}
-                  onClick={() => setOpen({ row, focus: { kind: "tasks", bucket: "all" } })}
+                  onClick={() => (onOpen ? onOpen(row) : setOpen({ row, focus: { kind: "tasks", bucket: "all" } }))}
                   aria-label={`${row.name}: ${g.fill === null ? "no hours available" : `${fillPercent(g)} of capacity`}, ${levelLabel(g.level)}, ${hoursLeftText(g)} left`}
                   data-testid="workload-compare-row"
                   data-level={g.level}
@@ -193,7 +200,7 @@ export function WorkloadCompare({ rows, noun }: { rows: WorkloadCompareRow[]; no
         <span className="flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-[3px] bg-foreground/70 opacity-45" aria-hidden />Scheduled</span>
         <span className="flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-[3px] bg-red-500" aria-hidden />Overdue</span>
         <span className="flex items-center gap-1.5"><span className="h-3 border-l border-dashed border-foreground/60" aria-hidden />100%: the hours available</span>
-        <span>Bars take their level’s colour. Work with no date or no estimate isn’t drawn; hover for it.</span>
+        <span>Bars take their level’s colour. Work with no date or no estimate isn’t drawn; hover for it{onOpen ? ", click for the gauge" : ""}.</span>
       </div>
 
       {hovered && hover && <CompareTooltip row={hovered} x={hover.x} y={hover.y} />}
@@ -249,7 +256,7 @@ function CompareTooltip({ row, x, y }: { row: WorkloadCompareRow; x: number; y: 
           </>
         )}
       </div>
-      <p className="mt-2 text-[11px] text-muted-foreground">{g.taskCount} {g.taskCount === 1 ? "task" : "tasks"} · {g.assetUnits} {g.assetUnits === 1 ? "asset" : "assets"} · click for the list</p>
+      <p className="mt-2 text-[11px] text-muted-foreground">{g.taskCount} {g.taskCount === 1 ? "task" : "tasks"} · {g.assetUnits} {g.assetUnits === 1 ? "asset" : "assets"} · click for more</p>
     </div>,
     document.body,
   );

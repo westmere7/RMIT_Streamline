@@ -70,13 +70,16 @@ test.describe("current workload", () => {
     await page.goto("/workspace/rmit/dashboard");
     await page.getByTestId("dashboard-tab-workload").click();
     await expect(page.getByTestId("dashboard-current-workload")).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByTestId("workload-card").first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("workload-compare-row").first()).toBeVisible({ timeout: 30_000 });
     await page.getByTestId("workload-mode-members").click();
-    const danh = page.getByTestId("workload-card").filter({ hasText: "Danh Nguyen" });
+    // Danh's row opens his gauge in a pop-up, with the same figure.
+    await page.getByTestId("workload-compare-row").filter({ hasText: "Danh Nguyen" }).click();
+    const danh = page.getByTestId("workload-subject-dialog").getByTestId("workload-card");
     await expect(danh.getByTestId("workload-fill")).toHaveText(fill);
+    await page.keyboard.press("Escape");
 
     // The hover card's hint, from the same read.
-    await danh.getByRole("img", { name: "Danh Nguyen" }).first().hover();
+    await page.getByTestId("workload-compare-row").filter({ hasText: "Danh Nguyen" }).getByRole("img", { name: "Danh Nguyen" }).first().hover();
     await expect(page.getByTestId("person-card-workload")).toContainText(fill, { timeout: 20_000 });
 
     // The tab is remembered.
@@ -106,9 +109,9 @@ test.describe("current workload", () => {
   test("pop-ups close on a click outside: a person's workload list, the gauge's list, and search", async ({ page }) => {
     await page.goto("/workspace/rmit/dashboard");
     await page.getByTestId("dashboard-tab-workload").click();
-    await expect(page.getByTestId("workload-card").first()).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId("workload-compare-row").first()).toBeVisible({ timeout: 60_000 });
     await page.getByTestId("workload-mode-members").click();
-    const danh = page.getByTestId("workload-card").filter({ hasText: "Danh Nguyen" });
+    const danh = page.getByTestId("workload-compare-row").filter({ hasText: "Danh Nguyen" });
     const outside = async () => page.mouse.click(8, page.viewportSize()!.height - 8);
 
     // From a person's hover card.
@@ -118,11 +121,15 @@ test.describe("current workload", () => {
     await outside();
     await expect(page.getByTestId("workload-detail")).toHaveCount(0);
 
-    // From a gauge card.
-    await danh.getByTestId("workload-arc").click();
+    // A row's pop-up, and the gauge's list inside it: each closes on a click outside.
+    await danh.click();
+    await expect(page.getByTestId("workload-subject-dialog")).toBeVisible();
+    await page.getByTestId("workload-subject-dialog").getByTestId("workload-arc").click();
     await expect(page.getByTestId("workload-detail")).toBeVisible();
     await outside();
     await expect(page.getByTestId("workload-detail")).toHaveCount(0);
+    await outside();
+    await expect(page.getByTestId("workload-subject-dialog")).toHaveCount(0);
 
     // Search.
     await page.keyboard.press("Control+f");
@@ -131,38 +138,37 @@ test.describe("current workload", () => {
     await expect(page.getByTestId("palette-input")).toHaveCount(0);
   });
 
-  test("teams side by side: one row each, sortable, a hover card, a click for the tasks, and Gauges / Chart / Both", async ({ page }) => {
+  test("teams side by side: one row each, sortable, a hover card, and a click for the gauge, members and back", async ({ page }) => {
     await page.goto("/workspace/rmit/dashboard");
     await page.getByTestId("dashboard-tab-workload").click();
     const chart = page.getByTestId("workload-compare");
     await expect(chart).toBeVisible({ timeout: 60_000 });
     const rows = chart.getByTestId("workload-compare-row");
-    await expect(rows).toHaveCount(await page.getByTestId("workload-card").count());
+    await expect(rows.first()).toBeVisible();
     await expect(chart.getByTestId("workload-compare-summary")).toContainText(/\d+ teams · .* of work, .* available/);
+    // No gauges on the tab any more: who is carrying what sits under the chart.
+    await expect(page.getByTestId("dashboard-workload-tab").getByTestId("workload-card")).toHaveCount(0);
+    await expect(page.getByTestId("dashboard-workload")).toBeVisible();
 
     // A–Z puts them in name order.
     await chart.getByTestId("workload-compare-sort-name").click();
-    const names = await rows.allInnerTexts();
-    const firsts = names.map((t) => t.split("\n")[0]!.trim());
+    const firsts = (await rows.allInnerTexts()).map((t) => t.split("\n")[0]!.trim());
     expect(firsts).toEqual([...firsts].sort((a, b) => a.localeCompare(b)));
 
-    // Hover: the figures; click: the tasks, which close on a click outside.
+    // Hover: the figures. Click: the team's gauge and its members; a member opens in place, Back returns.
     await rows.first().hover();
     await expect(page.getByTestId("workload-compare-tooltip")).toContainText("of capacity");
+    const teamName = firsts[0]!;
     await rows.first().click();
-    await expect(page.getByTestId("workload-detail")).toBeVisible();
-    await page.mouse.click(8, page.viewportSize()!.height - 8);
-    await expect(page.getByTestId("workload-detail")).toHaveCount(0);
-
-    // Chart only, then gauges only; kept in this browser.
-    await page.getByTestId("workload-view-chart").click();
-    await expect(page.getByTestId("workload-card")).toHaveCount(0);
-    await page.reload();
-    await page.getByTestId("dashboard-tab-workload").click();
-    await expect(page.getByTestId("workload-compare")).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByTestId("workload-card")).toHaveCount(0);
-    await page.getByTestId("workload-view-gauges").click();
-    await expect(page.getByTestId("workload-compare")).toHaveCount(0);
-    await expect(page.getByTestId("workload-card").first()).toBeVisible();
+    const dialog = page.getByTestId("workload-subject-dialog");
+    await expect(dialog.getByTestId("workload-card")).toContainText(teamName);
+    const member = dialog.getByTestId("workload-subject-related-row").first();
+    const memberName = (await member.innerText()).split("\n")[0]!.trim();
+    await member.click();
+    await expect(dialog.getByTestId("workload-card")).toContainText(memberName);
+    await dialog.getByTestId("workload-subject-back").click();
+    await expect(dialog.getByTestId("workload-card")).toContainText(teamName);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
   });
 });

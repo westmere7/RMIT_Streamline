@@ -15,6 +15,8 @@ test.describe("dashboard task lists", () => {
   });
 
   test("a task opens in a new tab and the list stays open here", async ({ page, context }) => {
+    // Who is carrying what lives on the Workload tab (v0.215.0).
+    await page.getByTestId("dashboard-tab-workload").click();
     const person = page.getByTestId("dashboard-workload-row").first();
     await person.scrollIntoViewIfNeeded({ timeout: 30_000 });
     await person.click();
@@ -38,6 +40,8 @@ test.describe("dashboard task lists", () => {
   });
 
   test("switched off New tab, a task opens here on its board, and the choice is remembered", async ({ page, context }) => {
+    // Who is carrying what lives on the Workload tab (v0.215.0).
+    await page.getByTestId("dashboard-tab-workload").click();
     const person = page.getByTestId("dashboard-workload-row").first();
     await person.scrollIntoViewIfNeeded({ timeout: 30_000 });
     await person.click();

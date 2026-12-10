@@ -18,6 +18,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.215.0",
+    date: "2026-12-10",
+    title: "The Workload tab, in one place",
+    changes: [
+      "Who is carrying what, and Per person, per department, move from the Overview to the Workload tab, under the chart of teams or members. The public dashboard link, which has no Workload tab, keeps them on its overview.",
+      "The gauges no longer fill the tab: click a team or member on the chart for a pop-up with its gauge, what makes it up, its history, and its members (or a person's teams), each of which opens in turn, with Back.",
+      "The Workload tab has a switch for what the per-department table counts: tasks, asset units or hours.",
+    ],
+  },
+  {
     version: "0.214.1",
     date: "2026-12-10",
     title: "Developer notes, up to date",

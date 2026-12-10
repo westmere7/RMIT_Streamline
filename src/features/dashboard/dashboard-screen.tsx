@@ -13,6 +13,7 @@ import { ExportDashboardButton } from "@/features/dashboard/export-button";
 import type { ExportMeta } from "@/features/dashboard/export-pdf";
 import { useDashboardPrefs } from "@/features/dashboard/prefs";
 import { DashboardBody } from "@/features/dashboard/views/overview";
+import { WorkloadSection } from "@/features/dashboard/views/workload-section";
 import { CurrentWorkloadPanel } from "@/features/workload/workload-panel";
 import { DrillProvider, type DrillRequest } from "@/features/dashboard/drill/drill";
 import { DashboardTaskListDialog } from "@/features/dashboard/drill/task-list-dialog";
@@ -163,6 +164,13 @@ export function DashboardScreen({ snapshot, viewerId, onOpenTask, onOpenBoard, l
               {t.label}
             </button>
           ))}
+          {/* The workload tab has no toolbar of its own: only what the per-department table is counted in. */}
+          {showing === "workload" && (
+            <div className="ml-auto flex items-center gap-2 pb-1.5" data-testid="workload-measure">
+              <span className="hidden text-2xs text-muted-foreground sm:inline">Per department in</span>
+              <MeasureToggle measure={measure} onChange={(next) => set({ measure: next })} effortAvailable={hasAnyRate(rates)} />
+            </div>
+          )}
         </div>
       )}
 
@@ -186,7 +194,16 @@ export function DashboardScreen({ snapshot, viewerId, onOpenTask, onOpenBoard, l
         <div className="mx-auto w-full max-w-[1600px] p-3 sm:p-5">
           <DashboardReveal ready={hydrated}>
             <DrillProvider value={onOpenTask ? openDrill : null}>
-              {showing === "workload" ? <CurrentWorkloadPanel facts={facts} teamIds={null} /> : <DashboardBody {...shared} />}
+              {showing === "workload" ? (
+                // Who is carrying what, all in one place: the chart of teams or members, then the tasks each person holds and for whom.
+                // Every team, whatever the overview's filter says: this tab has no filter to show.
+                <div className="space-y-4" data-testid="dashboard-workload-tab">
+                  <CurrentWorkloadPanel facts={facts} teamIds={null} />
+                  <WorkloadSection {...shared} prefs={{ ...prefs, teamIds: null }} />
+                </div>
+              ) : (
+                <DashboardBody {...shared} />
+              )}
             </DrillProvider>
           </DashboardReveal>
           {onOpenTask && <DashboardTaskListDialog request={drill} users={facts.users} onOpenChange={(open) => !open && setDrill(null)} onOpenTask={onOpenTask} />}

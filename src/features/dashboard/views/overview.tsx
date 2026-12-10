@@ -339,8 +339,8 @@ export function DashboardBody(props: DashboardViewProps) {
       {/* What kind of work it was: the deliverables as a profile across work types. */}
       <WorkTypeProfilePanel facts={facts} report={report} rates={rates} measure={measure} workTypes={props.workTypes} />
 
-      {/* Who is carrying it. */}
-      <WorkloadSection {...props} />
+      {/* Who is carrying it: on the Workload tab for those signed in; the public link has no tab, so here. */}
+      {!props.links && <WorkloadSection {...props} />}
 
       {/* How the work moves: speed, punctuality, rework, backlog and waits. */}
       <FlowSection {...props} />
