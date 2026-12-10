@@ -61,6 +61,14 @@ test.describe("current workload", () => {
     const title = await dialog.getByTestId("workload-detail-hours").innerText();
     const [load, capacity] = [...title.matchAll(/([\d,.]+) h/g)].map((m) => Number(m[1]!.replace(/,/g, "")));
     expect(hours(await dialog.getByTestId("workload-task-total").innerText())).toBeCloseTo(load!, 0);
+    // By task: each task's lines folded into one row, the same total, never more rows than lines.
+    const lineCount = await dialog.getByTestId("workload-task-line").count();
+    await dialog.getByTestId("workload-rows-tasks").click();
+    await expect(dialog.getByTestId("workload-task-line")).toHaveCount(0);
+    expect(await dialog.getByTestId("workload-task-row").count()).toBeLessThanOrEqual(lineCount);
+    expect(hours(await dialog.getByTestId("workload-task-total").innerText())).toBeCloseTo(load!, 0);
+    await dialog.getByTestId("workload-rows-lines").click();
+    await expect(dialog.getByTestId("workload-task-line")).toHaveCount(lineCount);
     // The people: their hours add up to the capacity.
     await dialog.getByTestId("workload-tab-people").click();
     expect(hours(await dialog.getByTestId("workload-people-total").innerText())).toBeCloseTo(capacity!, 0);

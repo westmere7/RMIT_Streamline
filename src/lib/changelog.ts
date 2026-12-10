@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.216.0",
+    date: "2026-12-10",
+    title: "Workload lists by task",
+    changes: [
+      "The lists behind a workload gauge switch between asset lines and tasks: a task's lines fold into one row with their hours summed. The choice is remembered.",
+    ],
+  },
+  {
     version: "0.215.3",
     date: "2026-12-10",
     title: "Team capacity split equally again",

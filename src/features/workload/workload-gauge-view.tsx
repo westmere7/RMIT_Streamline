@@ -334,6 +334,43 @@ function workingText(line: WorkloadTaskLine): string {
 
 const isCounted = (bucket: WorkloadBucket) => bucket !== "undated" && bucket !== "noEstimate";
 
+/** Most pressing first: the group a task shows when its lines are in several. */
+const BUCKET_ORDER: WorkloadBucket[] = ["overdue", "underWay", "scheduled", "undated", "noEstimate"];
+
+/** A task with its lines folded into one row: their hours summed, its most pressing group, everyone on it, the span of its due dates. */
+interface TaskRow {
+  task: WorkloadTaskLine["task"];
+  lines: WorkloadTaskLine[];
+  counted: number;
+  bucket: WorkloadBucket;
+  buckets: WorkloadBucket[];
+  firstDue: string | null;
+  lastDue: string | null;
+  owners: string[];
+}
+
+function foldByTask(lines: readonly WorkloadTaskLine[]): TaskRow[] {
+  const byTask = new Map<string, WorkloadTaskLine[]>();
+  for (const line of lines) byTask.set(line.task.id, [...(byTask.get(line.task.id) ?? []), line]);
+  return [...byTask.values()].map((group) => {
+    const buckets = BUCKET_ORDER.filter((b) => group.some((l) => l.bucket === b));
+    const dues = group.map((l) => l.part.dueDate).filter((d): d is string => !!d).sort();
+    return {
+      task: group[0]!.task,
+      lines: group,
+      counted: group.reduce((sum, l) => sum + l.counted, 0),
+      bucket: buckets[0]!,
+      buckets,
+      firstDue: dues[0] ?? null,
+      lastDue: dues.at(-1) ?? null,
+      owners: [...new Set(group.flatMap((l) => l.part.owners))],
+    };
+  });
+}
+
+/** Lines or Tasks in the lists behind a gauge: kept in this browser. */
+const ROWS_KEY = "streamline.workload.detailRows";
+
 /**
  * The lists behind the gauge, laid out as the dashboard's task list: a header
  * with the totals, filters for this list alone, a table with the hours in a
@@ -347,6 +384,22 @@ export function WorkloadDetailDialog({ gauge, focus, onFocus, title }: { gauge: 
   const router = useRouter();
   const [query, setQuery] = React.useState("");
   const [sort, setSort] = React.useState<DetailSort>("hours");
+  // One row per asset line, or per task with its lines folded together.
+  const [byTask, setByTask] = React.useState(() => {
+    try {
+      return window.localStorage.getItem(ROWS_KEY) === "tasks";
+    } catch {
+      return false;
+    }
+  });
+  const chooseRows = (tasks: boolean) => {
+    setByTask(tasks);
+    try {
+      window.localStorage.setItem(ROWS_KEY, tasks ? "tasks" : "lines");
+    } catch {
+      /* a remembered choice only */
+    }
+  };
   // Opened afresh: no search left over, biggest first.
   const [wasOpen, setWasOpen] = React.useState(false);
   if ((focus !== null) !== wasOpen) {
@@ -369,11 +422,20 @@ export function WorkloadDetailDialog({ gauge, focus, onFocus, title }: { gauge: 
       sort === "hours" ? b.counted - a.counted || due(a).localeCompare(due(b)) : sort === "due" ? due(a).localeCompare(due(b)) || b.counted - a.counted : a.task.name.localeCompare(b.task.name) || b.counted - a.counted,
     );
   }, [gauge.lines, bucket, q, sort]);
+  const taskRows = React.useMemo(() => {
+    const due = (r: TaskRow) => r.firstDue ?? "9999";
+    return foldByTask(rows).sort((a, b) =>
+      sort === "hours" ? b.counted - a.counted || due(a).localeCompare(due(b)) : sort === "due" ? due(a).localeCompare(due(b)) || b.counted - a.counted : a.task.name.localeCompare(b.task.name) || b.counted - a.counted,
+    );
+  }, [rows, sort]);
+  const allTasks = React.useMemo(() => new Set(gauge.lines.map((l) => l.task.id)).size, [gauge.lines]);
   const people = gauge.people.filter((p) => !q || p.person.name.toLowerCase().includes(q));
   const shown = rows.reduce((sum, l) => sum + l.counted, 0);
   const narrowed = q !== "" || (!onPeople && bucket !== "all");
-  const groups = [{ key: "all" as const, label: "All", count: gauge.lines.length }, ...DETAIL_GROUPS.map((g) => ({ ...g, count: gauge.lines.filter((l) => l.bucket === g.key).length })).filter((g) => g.count > 0)];
-  const hrefOf = (line: WorkloadTaskLine) => {
+  // Counted as the rows are shown: lines, or the tasks with a line in the group.
+  const countOf = (lines: readonly WorkloadTaskLine[]) => (byTask ? new Set(lines.map((l) => l.task.id)).size : lines.length);
+  const groups = [{ key: "all" as const, label: "All", count: countOf(gauge.lines) }, ...DETAIL_GROUPS.map((g) => ({ ...g, count: countOf(gauge.lines.filter((l) => l.bucket === g.key)) })).filter((g) => g.count > 0)];
+  const hrefOf = (line: Pick<WorkloadTaskLine, "task">) => {
     const board = ws.boardById(line.task.boardId);
     return board ? ws.boardPath(board, { itemId: line.task.id }) : null;
   };
@@ -397,10 +459,15 @@ export function WorkloadDetailDialog({ gauge, focus, onFocus, title }: { gauge: 
         <div className="flex flex-wrap items-center gap-2 border-b border-border/60 px-5 py-2.5">
           <Segmented
             label="Show"
-            value={onPeople ? "people" : "tasks"}
-            onChange={(v) => onFocus(v === "people" ? { kind: "people" } : { kind: "tasks", bucket: "all" })}
+            value={onPeople ? "people" : byTask ? "tasks" : "lines"}
+            onChange={(v) => {
+              if (v === "people") return onFocus({ kind: "people" });
+              chooseRows(v === "tasks");
+              if (onPeople) onFocus({ kind: "tasks", bucket: "all" });
+            }}
             options={[
-              { key: "tasks", label: `Tasks ${gauge.lines.length}`, testId: "workload-tab-all" },
+              { key: "lines", label: `Lines ${gauge.lines.length}`, testId: "workload-rows-lines" },
+              { key: "tasks", label: `Tasks ${allTasks}`, testId: "workload-rows-tasks" },
               { key: "people", label: `People ${gauge.people.length}`, testId: "workload-tab-people" },
             ]}
           />
@@ -494,7 +561,54 @@ export function WorkloadDetailDialog({ gauge, focus, onFocus, title }: { gauge: 
                 </tr>
               </thead>
               <tbody>
-                {rows.map((line) => {
+                {byTask && taskRows.map((row) => {
+                  const href = hrefOf(row);
+                  const open = href
+                    ? () => {
+                        onFocus(null);
+                        router.push(href);
+                      }
+                    : undefined;
+                  const owners = row.owners.map((id) => ws.userById(id)).filter((u): u is User => !!u);
+                  const counted = row.lines.some((l) => isCounted(l.bucket));
+                  const single = row.lines.length === 1 ? row.lines[0]! : null;
+                  const late = row.firstDue !== null && row.firstDue < today;
+                  return (
+                    <tr
+                      key={row.task.id}
+                      onClick={open}
+                      onKeyDown={open ? (e) => (e.key === "Enter" ? open() : undefined) : undefined}
+                      tabIndex={open ? 0 : undefined}
+                      className={cn("group/row border-b border-border/40", open && "cursor-pointer hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-none")}
+                      data-testid="workload-task-row"
+                    >
+                      <td className="py-2 pr-2 pl-5 font-mono text-2xs text-muted-foreground">{row.task.ticket ?? "—"}</td>
+                      <td className="max-w-0 py-2 pr-3">
+                        <p className="truncate font-medium" title={row.task.name}>
+                          {row.task.name}
+                        </p>
+                        <p className="truncate text-2xs text-muted-foreground">
+                          {single ? sourceText(single) : `${row.lines.length} asset lines`} · {row.task.boardName}
+                        </p>
+                      </td>
+                      <td className={cn(AMOUNT_CELL, "py-2", counted ? "font-semibold" : "text-muted-foreground", open && AMOUNT_HOVER)}>{counted ? formatHours(row.counted) : "—"}</td>
+                      <td className="truncate py-2 pr-3 pl-4 text-2xs text-muted-foreground tabular">{single ? workingText(single) : `Sum of ${row.lines.length} lines`}</td>
+                      <td className="py-2 pr-3">
+                        <span className="inline-flex max-w-full items-center gap-1.5" title={row.buckets.map((b) => WORKLOAD_BUCKET_LABELS[b]).join(", ")}>
+                          <span aria-hidden className={cn("size-2 shrink-0 rounded-full", BUCKET_DOT[row.bucket])} />
+                          <span className="truncate">{WORKLOAD_BUCKET_LABELS[row.bucket]}</span>
+                          {row.buckets.length > 1 && <span className="shrink-0 text-2xs text-muted-foreground">+{row.buckets.length - 1}</span>}
+                        </span>
+                      </td>
+                      <td className="py-2 pr-3">{owners.length ? <AvatarStack users={owners} size="xs" max={3} /> : <span className="text-muted-foreground">—</span>}</td>
+                      <td className="py-2 pr-5 whitespace-nowrap tabular">
+                        <span className={late ? "font-medium text-red-600 dark:text-red-400" : "text-muted-foreground"}>{row.firstDue ? formatShortDate(row.firstDue) : "No date"}</span>
+                        {row.lastDue && row.lastDue !== row.firstDue && <span className="text-muted-foreground"> – {formatShortDate(row.lastDue)}</span>}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {!byTask && rows.map((line) => {
                   const href = hrefOf(line);
                   const open = href
                     ? () => {
@@ -563,7 +677,13 @@ export function WorkloadDetailDialog({ gauge, focus, onFocus, title }: { gauge: 
           </p>
         )}
         <footer className="flex items-center gap-3 border-t border-border/60 px-5 py-2.5 text-2xs text-muted-foreground">
-          <span className="tabular">{onPeople ? `${people.length} of ${gauge.people.length} ${gauge.people.length === 1 ? "person" : "people"}` : `${rows.length} of ${gauge.lines.length} ${gauge.lines.length === 1 ? "line" : "lines"}`}</span>
+          <span className="tabular">
+            {onPeople
+              ? `${people.length} of ${gauge.people.length} ${gauge.people.length === 1 ? "person" : "people"}`
+              : byTask
+                ? `${taskRows.length} of ${allTasks} ${allTasks === 1 ? "task" : "tasks"}`
+                : `${rows.length} of ${gauge.lines.length} ${gauge.lines.length === 1 ? "line" : "lines"}`}
+          </span>
           <span className="ml-auto flex items-baseline gap-2 text-[13px] font-semibold text-foreground">
             <span className="text-2xs font-medium text-muted-foreground">{onPeople ? "Hours available" : narrowed ? "Counted here" : "Hours counted"}</span>
             <span className="tabular" data-testid={onPeople ? "workload-people-total" : "workload-task-total"}>
