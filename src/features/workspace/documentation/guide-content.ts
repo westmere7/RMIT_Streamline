@@ -920,7 +920,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
       ], bullets: [
         "Click a row for its gauge, what makes it up and its history.",
         "A team's lists its members with their own level; a person's lists their teams. Click one to open it there; Back returns.",
-        "A team can read fuller than its members: someone in two teams gives each half their hours, but work on a team's boards counts there in full.",
+        "A team is about as full as the people doing its work. Work nobody has picked up still counts for the team, so a team with a backlog can read fuller than its members.",
       ] },
       { title: "Where the hours come from", table: { headers: ["A task with", "Counts"], rows: [
         ["Assets", "Each open line: its quantity at its type's output rate, by its own due date and its own people (the task's where it has none)."],
@@ -935,7 +935,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
       { title: "Hours available", bullets: [
         "Each person's work hours on their profile: the whole span, five days a week. 9 to 5 when none are set.",
         "Leave and holidays come off.",
-        "Someone in two teams counts half in each.",
+        "Someone in two teams gives each the hours they spend on its work; their spare hours are shared equally. When their work fills their hours, their hours follow their work.",
         "A team's gauge counts work by the people doing it. Lines on its boards done by other teams' people count for their teams and are listed as one line. Unassigned work stays with the board's team.",
       ] },
       { title: "What's behind a figure", figures: [

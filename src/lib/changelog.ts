@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.215.2",
+    date: "2026-12-10",
+    title: "A team is as full as the people doing its work",
+    changes: [
+      "Someone in more than one team now gives each the hours they spend on its work, and shares only their spare hours equally (before, all their hours were split equally). A team reads about as full as its members; fuller only by work nobody has picked up. The history follows the same rule week by week.",
+    ],
+  },
+  {
     version: "0.215.1",
     date: "2026-12-10",
     title: "A clearer Workload tab, and its page in the PDF",

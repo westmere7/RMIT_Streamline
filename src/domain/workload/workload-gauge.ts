@@ -243,6 +243,22 @@ export function workloadGauge(input: {
   // ---- load: the subject's open work, and how much of it falls in the window
   const members = new Set(people.map((p) => p.id));
   const teamsOf = new Map(people.map((p) => [p.id, p.teamIds] as const));
+  // Where each person's counted hours in the window are, across their teams: the hours they spend on a team's
+  // work are its, their spare hours shared equally (teamWeightsOf), so a team is as full as the people doing its work.
+  const weights =
+    scope.kind === "team"
+      ? teamWeightsOf(
+          people,
+          tasks.flatMap((task) =>
+            task.parts.flatMap((part) => {
+              const at = pieceInWindow(task, part, calendar, today, to);
+              return at && at.counted ? [{ teamId: task.teamId, owners: part.owners, hours: (part.hours ?? 0) * at.inWindow }] : [];
+            }),
+          ),
+          members,
+          (person) => daysBetween(today, to).reduce((sum, day) => sum + (isWeekend(day) ? 0 : dayCapacity(calendar, person.weeklyHours, day, person.id)), 0),
+        )
+      : undefined;
   const lines: WorkloadTaskLine[] = [];
   // A team's: what other teams' people are doing on its boards, counted for their teams instead.
   let elsewhereHours = 0;
@@ -256,38 +272,14 @@ export function workloadGauge(input: {
         if (!part.owners.includes(scope.userId)) continue;
         share = personShare(part.owners, members);
       } else {
-        share = teamShareOf(task.teamId, part.owners, teamsOf, scope.teamId);
+        share = teamShareOf(task.teamId, part.owners, teamsOf, scope.teamId, weights);
         if (task.teamId === scope.teamId) away = 1 - share;
         if (share <= 0 && away <= 0) continue;
       }
 
-      // A piece's hours are spread evenly over its working days, from when the
-      // task starts (today, when it has no start or began already) to the
-      // piece's due date; the window takes the part that falls inside it. So
-      // an asset due in two months weighs on this fortnight only as much as
-      // this fortnight's share of it. Overdue work is all due now. With no due
-      // date there is nothing to spread it over, so it is listed and not counted.
-      let bucket: WorkloadBucket;
-      let inWindow = 1;
-      const due = part.dueDate;
-      if (!due) bucket = "undated";
-      else if (due < today) bucket = "overdue";
-      else {
-        // From today when it is under way (it has started, whatever the date
-        // says) or its start is past, or is after this piece's own due date
-        // (that start can't be this piece's); else from its start.
-        const begins = !task.underWay && task.startDate && task.startDate > today && task.startDate <= due ? task.startDate : today;
-        if (begins > to) continue; // starts after the window
-        if (due > to) {
-          const all = workdays(calendar, begins, due);
-          inWindow = all > 0 ? Math.min(1, workdays(calendar, begins, to) / all) : 1;
-          if (inWindow <= 0) continue;
-        }
-        bucket = task.underWay ? "underWay" : "scheduled";
-      }
-
-      if (part.hours === null && bucket !== "undated") bucket = "noEstimate";
-      const estimated = bucket !== "undated" && bucket !== "noEstimate";
+      const at = pieceInWindow(task, part, calendar, today, to);
+      if (!at) continue;
+      const { bucket, inWindow, counted: estimated } = at;
       if (away > 1e-9 && estimated) {
         elsewhereHours += (part.hours ?? 0) * away * inWindow;
         for (const id of part.owners) if (members.has(id) && !(teamsOf.get(id) ?? []).includes(scope.kind === "team" ? scope.teamId : "")) elsewherePeople.add(id);
@@ -302,7 +294,7 @@ export function workloadGauge(input: {
   const inScope = scope.kind === "person" ? people.filter((p) => p.id === scope.userId) : people.filter((p) => p.teamIds.includes(scope.teamId));
   const days = daysBetween(today, to);
   const personLines: WorkloadPersonLine[] = inScope.map((person) => {
-    const share = scope.kind === "team" ? 1 / Math.max(1, person.teamIds.length) : 1;
+    const share = scope.kind === "team" ? weightOf(weights, person.id, scope.teamId, person.teamIds) : 1;
     let gross = 0;
     let net = 0;
     let daysAway = 0;
@@ -342,6 +334,116 @@ export function workloadGauge(input: {
 }
 
 /**
+ * Where a piece of work falls in the window: its bucket, the share of its
+ * hours inside the window, and whether those hours count; null when none of it
+ * is in the window. A piece's hours are spread evenly over its working days,
+ * from when the task starts (today, when it has no start or began already) to
+ * the piece's due date; the window takes the part that falls inside it. So an
+ * asset due in two months weighs on this fortnight only as much as this
+ * fortnight's share of it. Overdue work is all due now. With no due date there
+ * is nothing to spread it over, so it is listed and not counted.
+ */
+function pieceInWindow(task: WorkloadTask, part: WorkloadPart, calendar: WorkingCalendar, today: ISODate, to: ISODate): { bucket: WorkloadBucket; inWindow: number; counted: boolean } | null {
+  let bucket: WorkloadBucket;
+  let inWindow = 1;
+  const due = part.dueDate;
+  if (!due) bucket = "undated";
+  else if (due < today) bucket = "overdue";
+  else {
+    // From today when it is under way (it has started, whatever the date
+    // says) or its start is past, or is after this piece's own due date
+    // (that start can't be this piece's); else from its start.
+    const begins = !task.underWay && task.startDate && task.startDate > today && task.startDate <= due ? task.startDate : today;
+    if (begins > to) return null; // starts after the window
+    if (due > to) {
+      const all = workdays(calendar, begins, due);
+      inWindow = all > 0 ? Math.min(1, workdays(calendar, begins, to) / all) : 1;
+      if (inWindow <= 0) return null;
+    }
+    bucket = task.underWay ? "underWay" : "scheduled";
+  }
+  if (part.hours === null && bucket !== "undated") bucket = "noEstimate";
+  return { bucket, inWindow, counted: bucket !== "undated" && bucket !== "noEstimate" };
+}
+
+/**
+ * For each person in more than one team: `work`, how their work divides between those teams (where
+ * their work on other teams' boards is placed), and `hours`, the part of their hours each team has.
+ */
+export interface TeamWeights {
+  work: ReadonlyMap<EntityId, ReadonlyMap<EntityId, number>>;
+  hours: ReadonlyMap<EntityId, ReadonlyMap<EntityId, number>>;
+}
+
+/**
+ * How each person in more than one team divides their work and their hours
+ * between those teams. Their work on each team's boards (their own part of
+ * each piece) is that team's; work on other teams' boards is placed in the
+ * same proportions (equally when they have none on their own teams'). The
+ * hours they spend on a team's work are that team's, and their spare hours are
+ * shared equally between their teams; when they have more work than hours,
+ * their hours follow their work. `capacityOf` is the person's hours in the
+ * window or period. So a team is about as full as the people doing its work,
+ * and a team with no work right now still has its share of their spare time.
+ */
+export function teamWeightsOf(
+  people: readonly WorkloadPerson[],
+  entries: Iterable<{ teamId: EntityId | null; owners: readonly EntityId[]; hours: number }>,
+  members: ReadonlySet<EntityId>,
+  capacityOf: (person: WorkloadPerson) => number,
+): TeamWeights {
+  const several = people.filter((p) => p.teamIds.length > 1);
+  const byId = new Map(several.map((p) => [p.id, p] as const));
+  const direct = new Map<EntityId, Map<EntityId, number>>();
+  const foreign = new Map<EntityId, number>();
+  for (const entry of entries) {
+    if (entry.hours <= 0) continue;
+    const each = entry.hours * personShare(entry.owners, members);
+    for (const id of entry.owners) {
+      const person = byId.get(id);
+      if (!person || !members.has(id)) continue;
+      if (entry.teamId && person.teamIds.includes(entry.teamId)) {
+        const mine = direct.get(id) ?? new Map<EntityId, number>();
+        mine.set(entry.teamId, (mine.get(entry.teamId) ?? 0) + each);
+        direct.set(id, mine);
+      } else foreign.set(id, (foreign.get(id) ?? 0) + each);
+    }
+  }
+  const work = new Map<EntityId, ReadonlyMap<EntityId, number>>();
+  const hours = new Map<EntityId, ReadonlyMap<EntityId, number>>();
+  for (const person of several) {
+    const teams = person.teamIds;
+    const n = teams.length;
+    const mine = direct.get(person.id);
+    const own = mine ? [...mine.values()].reduce((sum, h) => sum + h, 0) : 0;
+    const split = new Map(teams.map((t) => [t, own > 1e-9 ? (mine!.get(t) ?? 0) / own : 1 / n] as const));
+    work.set(person.id, split);
+    // Each team's work from them: on its boards, and its part of their work elsewhere.
+    const spent = new Map(teams.map((t) => [t, (mine?.get(t) ?? 0) + (foreign.get(person.id) ?? 0) * split.get(t)!] as const));
+    const load = [...spent.values()].reduce((sum, h) => sum + h, 0);
+    const capacity = capacityOf(person);
+    if (capacity <= 1e-9) continue; // nobody's hours to share: equal, as weightOf falls back
+    const teamHours = (t: EntityId) => (load >= capacity ? (load > 1e-9 ? (spent.get(t)! * capacity) / load : capacity / n) : spent.get(t)! + (capacity - load) / n);
+    hours.set(person.id, new Map(teams.map((t) => [t, teamHours(t) / capacity] as const)));
+  }
+  return { work, hours };
+}
+
+/** The part of a person's hours a team has (`weights.hours`), else equal across their teams. */
+export function weightOf(weights: TeamWeights | undefined, personId: EntityId, teamId: EntityId, theirs: readonly EntityId[]): number {
+  if (!theirs.includes(teamId)) return 0;
+  const mine = weights?.hours.get(personId);
+  return mine ? (mine.get(teamId) ?? 0) : 1 / Math.max(1, theirs.length);
+}
+
+/** How a person's work elsewhere is placed among their teams (`weights.work`), else equally. */
+function workWeightOf(weights: TeamWeights | undefined, personId: EntityId, teamId: EntityId, theirs: readonly EntityId[]): number {
+  if (!theirs.includes(teamId)) return 0;
+  const mine = weights?.work.get(personId);
+  return mine ? (mine.get(teamId) ?? 0) : 1 / Math.max(1, theirs.length);
+}
+
+/**
  * A person's part of a task: shared equally among its owners whose hours
  * count (members, not guests or people gone), so the parts add up to the
  * whole task across the people who carry it.
@@ -354,13 +456,13 @@ export function personShare(owners: readonly EntityId[], members: ReadonlySet<En
  * How much of a piece of work is a team's. Work follows the people doing it:
  * - someone in the board's team: that team's;
  * - someone outside it: their own team's, split across their teams the way
- *   their hours are (someone in two counts half in each);
+ *   their hours are (by where their work is, `weights`; equally without);
  * - nobody on it, or only people in no team (or guests): the board's team's.
  * Shared between its people equally first, as a person's share is. So every
  * hour lands on exactly one team, and a team's gauge is how loaded its own
  * people are, wherever their work sits.
  */
-export function teamShareOf(boardTeamId: EntityId | null, owners: readonly EntityId[], teamsOf: ReadonlyMap<EntityId, readonly EntityId[]>, teamId: EntityId): number {
+export function teamShareOf(boardTeamId: EntityId | null, owners: readonly EntityId[], teamsOf: ReadonlyMap<EntityId, readonly EntityId[]>, teamId: EntityId, weights?: TeamWeights): number {
   const counted = owners.filter((id) => teamsOf.has(id));
   if (counted.length === 0) return boardTeamId === teamId ? 1 : 0;
   let share = 0;
@@ -368,7 +470,7 @@ export function teamShareOf(boardTeamId: EntityId | null, owners: readonly Entit
     const each = 1 / counted.length;
     const theirs = teamsOf.get(id)!;
     if (theirs.length === 0 || (boardTeamId !== null && theirs.includes(boardTeamId))) share += boardTeamId === teamId ? each : 0;
-    else if (theirs.includes(teamId)) share += each / theirs.length;
+    else if (theirs.includes(teamId)) share += each * workWeightOf(weights, id, teamId, theirs);
   }
   return share;
 }
@@ -455,40 +557,60 @@ export function workloadHistory(input: {
   const holidays: WorkingCalendar = { holidays: calendar.holidays };
   const members = new Set(people.map((p) => p.id));
 
+  // Each piece spread over its working days, from its start (its due date when it has none) to its due date.
+  const spread = (task: WorkloadHistoryTask, piece: WorkloadHistoryTask["parts"][number]): Array<{ day: ISODate; part: number }> => {
+    if (piece.hours === null || piece.hours <= 0 || !piece.dueDate) return [];
+    const due = piece.dueDate;
+    const start = task.startDate && task.startDate <= due ? task.startDate : due;
+    if (due < first || start > last) return [];
+    const days = daysBetween(start, due);
+    const daily = days.map((day) => workingShare(holidays, day));
+    const total = daily.reduce((sum, w) => sum + w, 0);
+    return days.map((day, i) => ({ day, part: total > 0 ? daily[i]! / total : i === days.length - 1 ? 1 : 0 })).filter((d) => d.part > 0 && d.day >= first && d.day <= last);
+  };
+  const periodOf = new Map<ISODate, number>();
+  periods.forEach((period, i) => {
+    for (const day of daysBetween(period.from, period.to)) periodOf.set(day, i);
+  });
+  // A team's history divides each person's hours by where their work was in each period, as the gauge does for the window.
+  const teamsOf = new Map(people.map((p) => [p.id, p.teamIds] as const));
+  const periodWeights: TeamWeights[] =
+    scope.kind === "team"
+      ? (() => {
+          const entries = periods.map(() => [] as Array<{ teamId: EntityId | null; owners: readonly EntityId[]; hours: number }>);
+          for (const task of tasks) {
+            for (const piece of task.parts) {
+              for (const { day, part } of spread(task, piece)) {
+                const i = periodOf.get(day);
+                if (i !== undefined) entries[i]!.push({ teamId: task.teamId, owners: piece.owners, hours: piece.hours! * part });
+              }
+            }
+          }
+          return entries.map((list, i) =>
+            teamWeightsOf(people, list, members, (person) => daysBetween(periods[i]!.from, periods[i]!.to).reduce((sum, day) => sum + dayCapacity(calendar, person.weeklyHours, day, person.id), 0)),
+          );
+        })()
+      : [];
+
   // Hours by day, and which tasks put them there.
   const byDay = new Map<ISODate, number>();
   const tasksByDay = new Map<ISODate, Set<EntityId>>();
-  const teamsOf = new Map(people.map((p) => [p.id, p.teamIds] as const));
   for (const task of tasks) {
     for (const piece of task.parts) {
-      if (piece.hours === null || piece.hours <= 0 || !piece.dueDate) continue;
-      let share = 1;
-      if (scope.kind === "person") {
-        if (!piece.owners.includes(scope.userId)) continue;
-        share = personShare(piece.owners, members);
-      } else {
-        share = teamShareOf(task.teamId, piece.owners, teamsOf, scope.teamId);
+      if (scope.kind === "person" && !piece.owners.includes(scope.userId)) continue;
+      for (const { day, part } of spread(task, piece)) {
+        const share = scope.kind === "person" ? personShare(piece.owners, members) : teamShareOf(task.teamId, piece.owners, teamsOf, scope.teamId, periodWeights[periodOf.get(day) ?? 0]);
         if (share <= 0) continue;
-      }
-      const due = piece.dueDate;
-      const start = task.startDate && task.startDate <= due ? task.startDate : due;
-      if (due < first || start > last) continue;
-      const days = daysBetween(start, due);
-      const weights = days.map((day) => workingShare(holidays, day));
-      const total = weights.reduce((sum, w) => sum + w, 0);
-      days.forEach((day, i) => {
-        const part = total > 0 ? weights[i]! / total : i === days.length - 1 ? 1 : 0;
-        if (part <= 0 || day < first || day > last) return;
         byDay.set(day, (byDay.get(day) ?? 0) + piece.hours! * share * part);
         const set = tasksByDay.get(day) ?? new Set<EntityId>();
         set.add(task.id);
         tasksByDay.set(day, set);
-      });
+      }
     }
   }
 
   const inScope = scope.kind === "person" ? people.filter((p) => p.id === scope.userId) : people.filter((p) => p.teamIds.includes(scope.teamId));
-  return periods.map((period) => {
+  return periods.map((period, index) => {
     let loadHours = 0;
     let capacityHours = 0;
     const ids = new Set<EntityId>();
@@ -496,7 +618,7 @@ export function workloadHistory(input: {
       loadHours += byDay.get(day) ?? 0;
       for (const id of tasksByDay.get(day) ?? []) ids.add(id);
       for (const person of inScope) {
-        const share = scope.kind === "team" ? 1 / Math.max(1, person.teamIds.length) : 1;
+        const share = scope.kind === "team" ? weightOf(periodWeights[index], person.id, scope.teamId, person.teamIds) : 1;
         capacityHours += dayCapacity(calendar, person.weeklyHours, day, person.id) * share;
       }
     }
