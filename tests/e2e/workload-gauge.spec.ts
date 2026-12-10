@@ -170,5 +170,12 @@ test.describe("current workload", () => {
     await expect(dialog.getByTestId("workload-card")).toContainText(teamName);
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
+
+    // Full screen: the pop-up still shows, inside the full-screen view.
+    await page.getByTestId("dashboard-fullscreen").click();
+    await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+    await rows.first().click();
+    await expect(dialog).toBeVisible();
+    expect(await page.evaluate(() => !!document.fullscreenElement?.querySelector('[data-testid="workload-subject-dialog"]'))).toBe(true);
   });
 });

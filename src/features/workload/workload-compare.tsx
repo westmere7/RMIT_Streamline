@@ -2,8 +2,9 @@
 
 import * as React from "react";
 import { createPortal } from "react-dom";
-import type { WorkloadBucket, WorkloadGauge, WorkloadLevel } from "@/domain";
-import { formatHours, WORKLOAD_BUCKET_LABELS, WORKLOAD_LEVEL_LABELS, WORKLOAD_LEVELS, workloadBuckets } from "@/domain";
+import type { WorkloadBucket, WorkloadGauge } from "@/domain";
+import { formatHours, WORKLOAD_BUCKET_LABELS, workloadBuckets } from "@/domain";
+import { overlayContainer } from "@/lib/overlay-container";
 import { cn } from "@/lib/utils";
 import { fillPercent, hoursLeftText, levelBgClass, levelLabel, levelTextClass, WorkloadDetailDialog, type WorkloadFocus } from "./workload-gauge-view";
 
@@ -20,9 +21,13 @@ const SORT_LABELS: Record<CompareSort, string> = { fullest: "Fullest", hours: "M
 
 /** The parts of the load drawn in a bar, in the order they stack. Undated and unestimated work has no hours to draw. */
 const DRAWN: WorkloadBucket[] = ["underWay", "scheduled", "overdue"];
+/** One key for the bars, the same as Who is carrying what's under them: what state the work is in. The level is said in words, with its dot. */
+const BUCKET_FILL: Partial<Record<WorkloadBucket, string>> = { underWay: "bg-amber-500", scheduled: "bg-sky-500", overdue: "bg-destructive" };
+/** The same states named in the hover card, in their colours; what is not drawn stays quiet. */
+const BUCKET_TEXT: Record<WorkloadBucket, string> = { underWay: "text-amber-500", scheduled: "text-sky-500", overdue: "text-destructive", undated: "text-muted-foreground", noEstimate: "text-muted-foreground" };
 /** Rows shown before the list scrolls inside the chart. */
-const ROW_PX = 30;
-const VISIBLE_ROWS = 14;
+const ROW_PX = 46;
+const VISIBLE_ROWS = 12;
 
 /** The right end of the scale: at least 150%, a quarter past the fullest, at most 300% (fuller rows run off the end). */
 export function compareAxisMax(fills: ReadonlyArray<number | null>): number {
@@ -30,18 +35,12 @@ export function compareAxisMax(fills: ReadonlyArray<number | null>): number {
   return Math.min(3, Math.ceil(fullest * 4) / 4);
 }
 
-/** Gridlines along the scale: every 25% up to 150%, every 50% beyond. */
+/** Gridlines along the scale: every 50%. */
 export function compareTicks(axisMax: number): number[] {
-  const step = axisMax > 1.5 ? 0.5 : 0.25;
+  const step = 0.5;
   const ticks: number[] = [];
   for (let t = 0; t <= axisMax + 1e-9; t += step) ticks.push(Math.round(t * 100) / 100);
   return ticks;
-}
-
-/** Where each level runs along the scale, from the gauges' own level starts (percent). */
-export function compareZones(bounds: readonly number[], axisMax: number): Array<{ level: WorkloadLevel; from: number; to: number }> {
-  const starts = [0, ...bounds.map((b) => b / 100)];
-  return WORKLOAD_LEVELS.map((level, i) => ({ level, from: Math.min(starts[i]!, axisMax), to: Math.min(starts[i + 1] ?? axisMax, axisMax) })).filter((z) => z.to > z.from);
 }
 
 /**
@@ -73,25 +72,32 @@ export function WorkloadCompare({ rows, noun, embedded = false, onOpen }: {
 
   const axisMax = compareAxisMax(rows.map((r) => r.gauge.fill));
   const ticks = compareTicks(axisMax);
-  const zones = compareZones(rows[0]?.gauge.bounds ?? [], axisMax);
   const at = (fraction: number) => `${(Math.min(fraction, axisMax) / axisMax) * 100}%`;
   const totals = rows.reduce((t, r) => ({ load: t.load + r.gauge.loadHours, capacity: t.capacity + r.gauge.capacityHours }), { load: 0, capacity: 0 });
   const over = rows.filter((r) => (r.gauge.fill ?? 0) > 1).length;
   const hovered = hover ? (rows.find((r) => r.id === hover.id) ?? null) : null;
   const scrolls = rows.length > VISIBLE_ROWS;
-  const grid = "grid grid-cols-[minmax(7rem,13rem)_minmax(8rem,1fr)_minmax(6.5rem,max-content)] items-center gap-x-4 sm:grid-cols-[minmax(8rem,14rem)_minmax(10rem,1fr)_10.5rem_5.5rem]";
+  const grid = "grid grid-cols-[minmax(7rem,13rem)_minmax(8rem,1fr)_minmax(6.5rem,max-content)] items-center gap-x-4 sm:grid-cols-[minmax(9rem,15rem)_minmax(10rem,1fr)_11.5rem_6.5rem]";
 
   if (rows.length === 0) return null;
   return (
     <section className={cn(!embedded && "rounded-2xl border border-border bg-muted/40 p-4 shadow-sm dark:bg-white/[0.035] sm:p-5")} data-testid="workload-compare">
-      <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
+      {/* As Who is carrying what lays itself out: the figures and the key on the left, the sort on the right, then a plain scale. */}
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 space-y-2">
           {!embedded && <h3 className="text-sm font-semibold">Side by side</h3>}
           <p className="text-xs text-muted-foreground" data-testid="workload-compare-summary">
             {rows.length} {rows.length === 1 ? noun.one : noun.many} · {formatHours(totals.load)} of work, {formatHours(totals.capacity)} available
             {totals.capacity > 0 && ` (${Math.round((totals.load / totals.capacity) * 100)}%)`}
             {over > 0 && <> · <span className="font-medium text-foreground">{over} over capacity</span></>}
           </p>
+          {/* What the marks mean: identity never by colour alone. */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground" data-testid="workload-compare-legend">
+            <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-amber-500" aria-hidden />In progress</span>
+            <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-sky-500" aria-hidden />Scheduled</span>
+            <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-destructive" aria-hidden />Overdue</span>
+            <span className="flex items-center gap-1.5"><span className="h-3 border-l border-dashed border-foreground/60" aria-hidden />100%: the hours available</span>
+          </div>
         </div>
         <div className="flex rounded-lg bg-muted p-0.5 text-xs" role="group" aria-label="Sort the rows">
           {(Object.keys(SORT_LABELS) as CompareSort[]).map((s) => (
@@ -102,23 +108,18 @@ export function WorkloadCompare({ rows, noun, embedded = false, onOpen }: {
         </div>
       </div>
 
-      {/* The scale, pinned over the rows: level ranges above, percentages below. */}
-      <div className={cn(grid, "border-b border-border/60 pb-1.5")} aria-hidden>
+      {/* The scale over the rows: percentages only; each row says its level. */}
+      <div className={cn(grid, "pb-1")} aria-hidden>
         <span />
-        <div className="relative h-9">
-          {zones.map((z) => (
-            <span key={z.level} className="absolute top-0 flex h-4 items-center justify-center overflow-hidden px-0.5" style={{ left: at(z.from), width: `${((z.to - z.from) / axisMax) * 100}%` }}>
-              <span className={cn("truncate text-[10px] font-medium", levelTextClass(z.level))}>{WORKLOAD_LEVEL_LABELS[z.level]}</span>
-            </span>
-          ))}
+        <div className="relative h-5">
           {ticks.map((t) => (
-            <span key={t} className={cn("absolute bottom-0 -translate-x-1/2 text-[10px] tabular-nums", t === 1 ? "font-semibold text-foreground" : "text-muted-foreground")} style={{ left: at(t) }}>
+            <span key={t} className={cn("absolute bottom-0 -translate-x-1/2 text-[11px] tabular-nums", t === 1 ? "font-semibold text-foreground" : "text-muted-foreground")} style={{ left: at(t) }}>
               {Math.round(t * 100)}%
             </span>
           ))}
         </div>
-        <span className="text-right text-[10px] text-muted-foreground">Left / available</span>
-        <span className="hidden text-[10px] text-muted-foreground sm:block">Level</span>
+        <span />
+        <span className="hidden sm:block" />
       </div>
 
       <div className={cn("relative", scrolls && "scrollbar-thin overflow-y-auto")} style={scrolls ? { maxHeight: ROW_PX * VISIBLE_ROWS } : undefined} data-testid="workload-compare-rows">
@@ -139,7 +140,7 @@ export function WorkloadCompare({ rows, noun, embedded = false, onOpen }: {
               <li key={row.id} style={{ height: ROW_PX }}>
                 <button
                   type="button"
-                  className={cn(grid, "group h-full w-full rounded-md px-1 text-left text-xs transition-colors hover:bg-foreground/[0.05] focus-visible:outline-2 focus-visible:outline-ring")}
+                  className={cn(grid, "group h-full w-full rounded-lg px-2 text-left text-xs transition-colors hover:bg-foreground/[0.05] focus-visible:outline-2 focus-visible:outline-ring")}
                   onPointerMove={(e) => setHover({ id: row.id, x: e.clientX, y: e.clientY })}
                   onPointerLeave={() => setHover(null)}
                   onFocus={(e) => {
@@ -154,7 +155,7 @@ export function WorkloadCompare({ rows, noun, embedded = false, onOpen }: {
                 >
                   <span className="flex min-w-0 items-center gap-2">
                     {row.icon}
-                    <span className="truncate font-medium">{row.name}</span>
+                    <span className="truncate text-sm font-semibold">{row.name}</span>
                   </span>
                   <span className="relative block h-full">
                     {/* Gridlines, the 100% line stronger: hours available. */}
@@ -164,28 +165,28 @@ export function WorkloadCompare({ rows, noun, embedded = false, onOpen }: {
                     {g.fill === null ? (
                       <span className="absolute inset-y-0 left-1 flex items-center text-[11px] text-muted-foreground">Nobody available</span>
                     ) : (
-                      <span className="absolute inset-x-0 top-1/2 h-3 -translate-y-1/2">
+                      <span className="absolute inset-x-0 top-1/2 h-[18px] -translate-y-1/2">
                         {segments.map((s) => (
                           <span
                             key={s.bucket}
                             aria-hidden
-                            className={cn("absolute inset-y-0 rounded-[3px]", s.bucket === "overdue" ? "bg-red-500" : levelBgClass(g.level), s.bucket === "scheduled" && "opacity-45")}
+                            className={cn("absolute inset-y-0 rounded-[4px]", BUCKET_FILL[s.bucket])}
                             // 2px of surface between parts.
                             style={{ left: `calc(${at(s.from)} + ${s.from > 0 ? 1 : 0}px)`, width: `max(2px, calc(${(Math.min(s.to, axisMax) - Math.min(s.from, axisMax)) / axisMax * 100}% - ${s.from > 0 ? 2 : 0}px))` }}
                             data-bucket={s.bucket}
                           />
                         ))}
-                        {runsOff && <span aria-hidden className="absolute -right-1 top-1/2 -translate-y-1/2 text-[11px] leading-none font-bold text-red-500">›</span>}
+                        {runsOff && <span aria-hidden className="absolute -right-1 top-1/2 -translate-y-1/2 text-base leading-none font-bold text-red-500">›</span>}
                       </span>
                     )}
                   </span>
                   <span className="text-right whitespace-nowrap tabular-nums">
-                    <span className="font-semibold">{fillPercent(g)}</span>
-                    <span className={cn("ml-1.5 text-[11px]", g.loadHours > g.capacityHours ? "text-red-500" : "text-muted-foreground")}>{hoursLeftText(g)}</span>
+                    <span className="text-[15px] font-bold">{fillPercent(g)}</span>
+                    <span className={cn("ml-1.5 text-xs", g.loadHours > g.capacityHours ? "text-red-500" : "text-muted-foreground")}>{hoursLeftText(g)}</span>
                   </span>
                   <span className="hidden items-center gap-1.5 sm:flex">
-                    <span className={cn("size-2 shrink-0 rounded-full", levelBgClass(g.level))} aria-hidden />
-                    <span className="truncate text-[11px]">{levelLabel(g.level)}</span>
+                    <span className={cn("size-2.5 shrink-0 rounded-full", levelBgClass(g.level))} aria-hidden />
+                    <span className="truncate text-xs font-medium">{levelLabel(g.level)}</span>
                   </span>
                 </button>
               </li>
@@ -194,14 +195,7 @@ export function WorkloadCompare({ rows, noun, embedded = false, onOpen }: {
         </ul>
       </div>
 
-      {/* What the marks mean: identity never by colour alone. */}
-      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-muted-foreground" data-testid="workload-compare-legend">
-        <span className="flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-[3px] bg-foreground/70" aria-hidden />In progress</span>
-        <span className="flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-[3px] bg-foreground/70 opacity-45" aria-hidden />Scheduled</span>
-        <span className="flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-[3px] bg-red-500" aria-hidden />Overdue</span>
-        <span className="flex items-center gap-1.5"><span className="h-3 border-l border-dashed border-foreground/60" aria-hidden />100%: the hours available</span>
-        <span>Bars take their level’s colour. Work with no date or no estimate isn’t drawn; hover for it{onOpen ? ", click for the gauge" : ""}.</span>
-      </div>
+      <p className="mt-3 text-2xs text-muted-foreground">Work with no date or no estimate isn’t drawn: hover a row for it{onOpen ? ", click it for the gauge" : ""}.</p>
 
       {hovered && hover && <CompareTooltip row={hovered} x={hover.x} y={hover.y} />}
       {open && <WorkloadDetailDialog gauge={open.row.gauge} focus={open.focus} onFocus={(focus) => setOpen(focus ? { ...open, focus } : null)} title={open.row.name} />}
@@ -232,7 +226,7 @@ function CompareTooltip({ row, x, y }: { row: WorkloadCompareRow; x: number; y: 
         {buckets.length === 0 && <span className="col-span-3 text-muted-foreground">No open work in the next {g.window.days} working days.</span>}
         {buckets.map((b) => (
           <React.Fragment key={b.bucket}>
-            <span className={cn(b.bucket === "overdue" && "text-red-500")}>{WORKLOAD_BUCKET_LABELS[b.bucket]}</span>
+            <span className={cn("flex items-center gap-1.5", BUCKET_TEXT[b.bucket])}>{BUCKET_FILL[b.bucket] && <span className={cn("size-2 shrink-0 rounded-full", BUCKET_FILL[b.bucket])} aria-hidden />}{WORKLOAD_BUCKET_LABELS[b.bucket]}</span>
             <span className="text-right">{b.counted ? formatHours(b.hours) : "not counted"}</span>
             <span className="text-right text-muted-foreground">{b.items} {b.items === 1 ? "item" : "items"}</span>
           </React.Fragment>
@@ -258,6 +252,6 @@ function CompareTooltip({ row, x, y }: { row: WorkloadCompareRow; x: number; y: 
       </div>
       <p className="mt-2 text-[11px] text-muted-foreground">{g.taskCount} {g.taskCount === 1 ? "task" : "tasks"} · {g.assetUnits} {g.assetUnits === 1 ? "asset" : "assets"} · click for more</p>
     </div>,
-    document.body,
+    overlayContainer() ?? document.body,
   );
 }

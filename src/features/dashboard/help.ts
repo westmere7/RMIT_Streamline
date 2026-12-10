@@ -21,6 +21,7 @@ export type HelpTopic =
   | "assetTypes"
   | "workTypes"
   | "operations"
+  | "currentWorkload"
   | "workload"
   | "matrix"
   | "turnaround"
@@ -108,6 +109,13 @@ export const DASHBOARD_HELP: Record<HelpTopic, PanelHelpText> = {
       "Open and overdue: not done, with a due date before today. Due within 7 days: not done, due in the next week. Awaiting allocation: requests with no team and nobody assigned. Blocked: work whose status means stuck. A task can be in more than one, so they are not a total.",
     read: "Overdue is the one to watch week to week. A steady number is a backlog the team has learnt to live with; a rising one means work is arriving faster than it leaves. Anything awaiting allocation is a requester who has not heard back.",
     act: "Use it as a Monday checklist: give every waiting request an owner, clear what is blocked (usually a missing approval or asset), and re-agree dates on overdue work rather than letting it sit.",
+  },
+  currentWorkload: {
+    shows: "How full each team is over the next working days: hours of work against the hours its people have.",
+    counted:
+      "Hours from each open task's assets at the output rates, or its Size when it has none, spread over the window; overdue work counts in full. Hours available are each person's work hours less leave and holidays; someone in two teams gives each half. Work with no date or no estimate is listed, not counted.",
+    read: "Past the 100% line a team has more work than hours. A bar that is mostly red is late work piling up. A team can read fuller than its members when their work sits on its boards. Click a row for its gauge, tasks and people.",
+    act: "Move work from the fullest teams to those with room, push dates, or say no before taking more on.",
   },
   workload: {
     shows: "Who is carrying what: each person's open work due in the window, plus anything overdue or undated, split by the state it is in.",

@@ -2,7 +2,7 @@
 
 Work management for the RMIT creative and marketing team. Stakeholders book work through one form, the team plans and delivers it on boards, automations do the follow-up, and a live dashboard shows who is carrying what.
 
-**Version 0.215.0** · [Open the app](https://rmit-streamline.vercel.app) · [Knowledge base](KNOWLEDGE_BASE.md) · [Changelog](src/lib/changelog.ts) · [Development instructions](AGENTS.md)
+**Version 0.215.1** · [Open the app](https://rmit-streamline.vercel.app) · [Knowledge base](KNOWLEDGE_BASE.md) · [Changelog](src/lib/changelog.ts) · [Development instructions](AGENTS.md)
 
 ![Workspace home](public/guide/home.webp)
 
@@ -103,7 +103,7 @@ Work management for the RMIT creative and marketing team. Stakeholders book work
   </tr>
   <tr>
     <td><img src="public/guide/members.webp" width="420" alt="Members"><br><sub>Members: roles, approvals, join links.</sub></td>
-    <td></td>
+    <td><img src="public/guide/workload-compare.webp" width="420" alt="Workload"><br><sub>Workload: every team side by side.</sub></td>
   </tr>
 </table>
 
@@ -133,7 +133,7 @@ Work management for the RMIT creative and marketing team. Stakeholders book work
 - **One portal** at `/<workspace>/portal`. Stakeholders see their requests; members of the workspace see Requests and, for admins and allocators, All work, every team's tasks including bookings waiting for allocation.
 - **Automations** run on the server from a database queue: event, schedule and manual triggers, conditions including the time of day or week, dates counted in working days.
 - **Calendar** of every dated task with holidays, leave, key dates and a private calendar feed.
-- **Workload** for every team and member: how full the next working days are against the hours people have, as a level from Idle to Overloaded. Hours come from each task's assets (its size when it has none); capacity comes from the work hours on each profile, less holidays and leave. On the dashboard's Workload tab, team pages, profiles and hover cards, with a history by week or month. A task is never due before its assets.
+- **Workload** for every team and member: how full the next working days are against the hours people have, as a level from Idle to Overloaded. Hours come from each task's assets (its size when it has none); capacity comes from the work hours on each profile, less holidays and leave. On the dashboard's Workload tab every team or member sits on one chart, with a pop-up gauge for each and who is carrying what underneath; also on team pages, profiles and hover cards, with a history by week or month. A task is never due before its assets.
 - **Dashboard**, **spreadsheets** with merged cells, formulas and `.xlsx` import and export, **docs**, **snapshots** of the whole database, and live updates across people and tabs.
 
 The [knowledge base](KNOWLEDGE_BASE.md) is the developer reference: routes, services, data model, migrations and the rules not to undo.

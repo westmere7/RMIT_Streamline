@@ -69,7 +69,7 @@ const BANDS = [
  * is why effort in hours leads the page — but hours of work is not hours
  * available, and the difference is the whole point.
  */
-export function WorkloadSection({ facts, prefs, set, today, measure, valueOf, links }: DashboardViewProps) {
+export function WorkloadSection({ facts, prefs, set, today, measure, valueOf, links, measureControl }: DashboardViewProps & { /** Where the per-department table's measure is chosen, shown in its header; the overview's toolbar has its own. */ measureControl?: React.ReactNode }) {
   const personHref = (userId: string | null) => (links && userId ? links.person(userId) : null);
   const drill = useDrill();
   const [query, setQuery] = React.useState("");
@@ -332,6 +332,7 @@ export function WorkloadSection({ facts, prefs, set, today, measure, valueOf, li
     <div className="grid gap-3">
       {showMatrix && (
         <DepartmentMatrix
+          action={measureControl}
           rows={measuredPeople}
           groups={measuredGroups}
           users={facts.users}
@@ -411,6 +412,7 @@ const MATRIX_COLUMNS_FALLBACK = 8;
  * a row's total is that person's total and nothing here is counted twice.
  */
 function DepartmentMatrix({
+  action,
   rows,
   groups,
   users,
@@ -420,6 +422,8 @@ function DepartmentMatrix({
   onPickGroup,
   onOpen,
 }: {
+  /** Controls in the panel's header. */
+  action?: React.ReactNode;
   rows: WorkloadRow[];
   groups: DepartmentLoadOption[];
   /** Opens the tasks behind a cell: a person, the departments it counts, and how to name them. */
@@ -450,6 +454,8 @@ function DepartmentMatrix({
     .filter((entry) => entry.total > 0)
     .sort((a, b) => (a.row.userId === null ? -1 : b.row.userId === null ? 1 : b.total - a.total || a.row.name.localeCompare(b.row.name)));
   if (people.length === 0) return null;
+  // People with work in the window but none for a department in this measure: said, so a short table doesn't read as cut off.
+  const unlisted = rows.filter((row) => row.userId !== null).length - people.filter(({ row }) => row.userId !== null).length;
   // The busiest cell in the grid, so the tints are comparable across it.
   const hottest = Math.max(1, ...people.flatMap(({ row }) => row.byDepartment.map((cell) => cell.total)));
 
@@ -459,6 +465,7 @@ function DepartmentMatrix({
       subtitle={`${MEASURE_LABELS[measure]} each person holds for each of ${groups.length} departments`}
       className="p-4"
       help="matrix"
+      action={action}
       testId="dashboard-workload-matrix"
     >
       <div className="scrollbar-thin relative overflow-x-auto" {...readout.bind}>
@@ -569,6 +576,11 @@ function DepartmentMatrix({
           </ChartTooltip>
         )}
       </div>
+      {unlisted > 0 && (
+        <p className="mt-2 text-2xs text-muted-foreground" data-testid="dashboard-workload-matrix-unlisted">
+          {unlisted} more {unlisted === 1 ? "person has" : "people have"} work in this window but none for a department{measure === "effort" ? " with an estimate" : ""}, so {unlisted === 1 ? "isn't" : "aren't"} listed.
+        </p>
+      )}
     </Panel>
   );
 }

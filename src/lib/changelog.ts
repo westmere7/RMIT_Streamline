@@ -18,6 +18,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.215.1",
+    date: "2026-12-10",
+    title: "A clearer Workload tab, and its page in the PDF",
+    changes: [
+      "The workload chart is taller and calmer: one key for its bars (in progress, scheduled, overdue, the same colours as Who is carrying what) under the summary, a scale every 50%, and each row's level beside it.",
+      "A team's or member's workload pop-up has more room around it.",
+      "Per person, per department has its Tasks / Asset units / Effort switch in its own header, and says how many people it leaves out: those with no work for a department in that measure.",
+      "Export PDF has a Current workload page, every team as the chart draws it, and each panel's explanation is shorter in the PDF: what it shows and what to do. The ? in the app says more.",
+      "Pop-ups, menus and tooltips now show in the dashboard's full-screen view.",
+      "The guide, knowledge base, README and introduction deck are brought up to date to this version.",
+    ],
+  },
+  {
     version: "0.215.0",
     date: "2026-12-10",
     title: "The Workload tab, in one place",

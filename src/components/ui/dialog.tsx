@@ -4,6 +4,7 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 import { X } from "lucide-react";
 import * as React from "react";
 import { cn } from "@/lib/utils";
+import { overlayContainer } from "@/lib/overlay-container";
 
 const Dialog = DialogPrimitive.Root;
 const DialogTrigger = DialogPrimitive.Trigger;
@@ -45,7 +46,7 @@ const sizeClasses: Record<NonNullable<DialogContentProps["size"]>, string> = {
 
 function DialogContent({ className, children, size = "md", hideClose, overlayClassName, ...props }: DialogContentProps) {
   return (
-    <DialogPortal>
+    <DialogPortal container={overlayContainer()}>
       <DialogOverlay className={overlayClassName} />
       <DialogPrimitive.Content
         className={cn(

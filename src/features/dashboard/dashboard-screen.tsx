@@ -14,7 +14,7 @@ import type { ExportMeta } from "@/features/dashboard/export-pdf";
 import { useDashboardPrefs } from "@/features/dashboard/prefs";
 import { DashboardBody } from "@/features/dashboard/views/overview";
 import { WorkloadSection } from "@/features/dashboard/views/workload-section";
-import { CurrentWorkloadPanel } from "@/features/workload/workload-panel";
+import { CurrentWorkloadPanel, WorkloadExportButton } from "@/features/workload/workload-panel";
 import { DrillProvider, type DrillRequest } from "@/features/dashboard/drill/drill";
 import { DashboardTaskListDialog } from "@/features/dashboard/drill/task-list-dialog";
 import type { DashboardViewProps } from "@/features/dashboard/views/types";
@@ -152,7 +152,7 @@ export function DashboardScreen({ snapshot, viewerId, onOpenTask, onOpenBoard, l
         </div>
         <div className="ml-auto flex items-center gap-2">
           {freshness}
-          <ExportDashboardButton view={shared} meta={exportMeta} />
+          {links ? <WorkloadExportButton view={shared} meta={exportMeta} /> : <ExportDashboardButton view={shared} meta={exportMeta} />}
           {toolbarExtras}
         </div>
       </header>
@@ -164,13 +164,6 @@ export function DashboardScreen({ snapshot, viewerId, onOpenTask, onOpenBoard, l
               {t.label}
             </button>
           ))}
-          {/* The workload tab has no toolbar of its own: only what the per-department table is counted in. */}
-          {showing === "workload" && (
-            <div className="ml-auto flex items-center gap-2 pb-1.5" data-testid="workload-measure">
-              <span className="hidden text-2xs text-muted-foreground sm:inline">Per department in</span>
-              <MeasureToggle measure={measure} onChange={(next) => set({ measure: next })} effortAvailable={hasAnyRate(rates)} />
-            </div>
-          )}
         </div>
       )}
 
@@ -199,7 +192,16 @@ export function DashboardScreen({ snapshot, viewerId, onOpenTask, onOpenBoard, l
                 // Every team, whatever the overview's filter says: this tab has no filter to show.
                 <div className="space-y-4" data-testid="dashboard-workload-tab">
                   <CurrentWorkloadPanel facts={facts} teamIds={null} />
-                  <WorkloadSection {...shared} prefs={{ ...prefs, teamIds: null }} />
+                  <WorkloadSection
+                    {...shared}
+                    prefs={{ ...prefs, teamIds: null }}
+                    // What the per-department table counts, in its own header: the bars above it are always tasks.
+                    measureControl={
+                      <div data-testid="workload-measure">
+                        <MeasureToggle measure={measure} onChange={(next) => set({ measure: next })} effortAvailable={hasAnyRate(rates)} />
+                      </div>
+                    }
+                  />
                 </div>
               ) : (
                 <DashboardBody {...shared} />

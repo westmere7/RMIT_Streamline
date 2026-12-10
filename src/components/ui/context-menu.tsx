@@ -5,6 +5,7 @@ import { Check, ChevronRight, Circle } from "lucide-react";
 import * as React from "react";
 import { useMenuDragSelect } from "@/components/ui/menu-drag-select";
 import { cn } from "@/lib/utils";
+import { overlayContainer } from "@/lib/overlay-container";
 
 const ContextMenu = ContextMenuPrimitive.Root;
 const ContextMenuTrigger = ContextMenuPrimitive.Trigger;
@@ -17,7 +18,7 @@ const contentClasses =
 function ContextMenuContent({ className, onPointerDown, onPointerUp, ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Content>) {
   const drag = useMenuDragSelect();
   return (
-    <ContextMenuPrimitive.Portal>
+    <ContextMenuPrimitive.Portal container={overlayContainer()}>
       <ContextMenuPrimitive.Content
         className={cn(contentClasses, className)}
         onPointerDown={(event) => {
@@ -52,7 +53,7 @@ function ContextMenuSubTrigger({ className, children, ...props }: React.Componen
 function ContextMenuSubContent({ className, onPointerDown, onPointerUp, ...props }: React.ComponentProps<typeof ContextMenuPrimitive.SubContent>) {
   const drag = useMenuDragSelect();
   return (
-    <ContextMenuPrimitive.Portal>
+    <ContextMenuPrimitive.Portal container={overlayContainer()}>
       <ContextMenuPrimitive.SubContent
         className={cn(contentClasses, className)}
         onPointerDown={(event) => {

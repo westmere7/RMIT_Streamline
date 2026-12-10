@@ -3,13 +3,14 @@
 import { HoverCard as HoverCardPrimitive } from "radix-ui";
 import * as React from "react";
 import { cn } from "@/lib/utils";
+import { overlayContainer } from "@/lib/overlay-container";
 
 const HoverCard = HoverCardPrimitive.Root;
 const HoverCardTrigger = HoverCardPrimitive.Trigger;
 
 function HoverCardContent({ className, align = "start", sideOffset = 6, ...props }: React.ComponentProps<typeof HoverCardPrimitive.Content>) {
   return (
-    <HoverCardPrimitive.Portal>
+    <HoverCardPrimitive.Portal container={overlayContainer()}>
       <HoverCardPrimitive.Content
         align={align}
         sideOffset={sideOffset}

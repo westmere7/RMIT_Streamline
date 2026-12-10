@@ -5,6 +5,7 @@ import { Check, ChevronRight, Circle } from "lucide-react";
 import * as React from "react";
 import { useMenuDragSelect } from "@/components/ui/menu-drag-select";
 import { cn } from "@/lib/utils";
+import { overlayContainer } from "@/lib/overlay-container";
 
 const DropdownMenu = DropdownMenuPrimitive.Root;
 const DropdownMenuTrigger = DropdownMenuPrimitive.Trigger;
@@ -25,7 +26,7 @@ function DropdownMenuContent({
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
   const drag = useMenuDragSelect();
   return (
-    <DropdownMenuPrimitive.Portal>
+    <DropdownMenuPrimitive.Portal container={overlayContainer()}>
       <DropdownMenuPrimitive.Content
         sideOffset={sideOffset}
         className={cn(contentClasses, className)}

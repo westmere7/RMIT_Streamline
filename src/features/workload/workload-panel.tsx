@@ -7,6 +7,10 @@ import { UserAvatar } from "@/components/shared/user-avatar";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { PersonName } from "@/features/members/person-chip";
 import type { Team, WorkloadGauge } from "@/domain";
+import { workloadBuckets } from "@/domain";
+import { ExportDashboardButton } from "@/features/dashboard/export-button";
+import type { ExportMeta, ExportWorkload } from "@/features/dashboard/export-pdf";
+import type { DashboardViewProps } from "@/features/dashboard/views/types";
 import type { DashboardFacts } from "@/features/dashboard/analytics";
 import { Panel } from "@/features/dashboard/panels";
 import { useWorkspaceOptional } from "@/features/workspace/workspace-context";
@@ -71,7 +75,7 @@ function CurrentWorkload({ facts, teamIds }: { facts: DashboardFacts; teamIds: s
     } else {
       for (const person of inputs.people) {
         if (teamIds && !person.teamIds.some((id) => teamIds.includes(id))) continue;
-        out.push({ id: person.id, name: person.name, gauge: gaugeFor(inputs, { kind: "person", userId: person.id }), icon: <UserAvatar user={ws.userById(person.id)} size="xs" /> });
+        out.push({ id: person.id, name: person.name, gauge: gaugeFor(inputs, { kind: "person", userId: person.id }), icon: <UserAvatar user={ws.userById(person.id)} size="sm" /> });
       }
     }
     return out.sort((a, b) => (b.gauge.fill ?? -1) - (a.gauge.fill ?? -1) || a.name.localeCompare(b.name));
@@ -80,6 +84,7 @@ function CurrentWorkload({ facts, teamIds }: { facts: DashboardFacts; teamIds: s
   return (
     <Panel
       title="Current workload"
+      help="currentWorkload"
       subtitle={inputs ? `Next ${inputs.settings.windowDays} working days, to ${formatShortDate(rows[0]?.gauge.window.to ?? inputs.today)} · click a row for its gauge` : "Reading the calendar…"}
       action={
         <div className="flex rounded-lg bg-muted p-0.5 text-xs" role="group" aria-label="Compare">
@@ -149,7 +154,7 @@ function WorkloadSubjectDialog({ subject, back, inputs, onGo, onBack, onClose }:
       <DialogContent size="xl" className="max-h-[calc(100dvh-3rem)] gap-0 overflow-y-auto p-0" aria-describedby={undefined} data-testid="workload-subject-dialog">
         <DialogTitle className="sr-only">{`${name}'s workload`}</DialogTitle>
         {back && (
-          <button type="button" onClick={onBack} className="mx-4 mt-3 inline-flex w-fit items-center gap-1.5 rounded-md px-1.5 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground" data-testid="workload-subject-back">
+          <button type="button" onClick={onBack} className="mx-6 mt-4 inline-flex w-fit items-center gap-1.5 rounded-md px-1.5 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground" data-testid="workload-subject-back">
             <ArrowLeft className="size-3.5" /> {nameOf(back)}
           </button>
         )}
@@ -166,13 +171,13 @@ function WorkloadSubjectDialog({ subject, back, inputs, onGo, onBack, onClose }:
           icon={person ? <UserAvatar user={ws.userById(person.id)} size="sm" /> : team ? <TeamMark team={team} /> : undefined}
           history={{ points: history, kind: historyKind, control: <HistoryKindToggle kind={historyKind} onChange={setHistoryKind} /> }}
           wide
-          className="border-0 bg-transparent shadow-none"
+          className="border-0 bg-transparent p-6 shadow-none sm:p-7"
           testId="workload-card"
         />
         {related.length > 0 && (
-          <section className="border-t border-border/60 px-4 pt-3 pb-4 sm:px-5" data-testid="workload-subject-related">
-            <p className="mb-1.5 text-2xs font-semibold tracking-wide text-muted-foreground uppercase">{subject.kind === "team" ? "Members" : "Teams"}</p>
-            <ul className="grid gap-x-6 sm:grid-cols-2">
+          <section className="border-t border-border/60 px-6 pt-4 pb-6 sm:px-7" data-testid="workload-subject-related">
+            <p className="mb-2 text-2xs font-semibold tracking-wide text-muted-foreground uppercase">{subject.kind === "team" ? "Members" : "Teams"}</p>
+            <ul className="grid gap-x-8 gap-y-0.5 sm:grid-cols-2">
               {related.map((r) => (
                 <li key={`${r.subject.kind}:${r.subject.id}`}>
                   <button type="button" onClick={() => onGo(r.subject)} className="grid w-full grid-cols-[minmax(0,1fr)_5rem_auto] items-center gap-3 rounded-md px-1.5 py-1.5 text-left text-xs hover:bg-accent/60" data-testid="workload-subject-related-row">
@@ -199,11 +204,31 @@ function WorkloadSubjectDialog({ subject, back, inputs, onGo, onBack, onClose }:
   );
 }
 
+/**
+ * Export PDF for a signed-in reader: the report, with every team's workload as
+ * the Workload tab's chart draws it. The public link uses the plain button.
+ */
+export function WorkloadExportButton({ view, meta }: { view: DashboardViewProps; meta: ExportMeta }) {
+  const ws = useWorkspaceOptional()!;
+  const inputs = useWorkloadInputs(view.facts);
+  const workload = React.useMemo<ExportWorkload | null>(() => {
+    if (!inputs) return null;
+    const rows = workloadTeams(ws.teams).map((team) => {
+      const gauge = gaugeFor(inputs, { kind: "team", teamId: team.id });
+      const hours = (bucket: string) => workloadBuckets(gauge).find((b) => b.bucket === bucket)?.hours ?? 0;
+      return { name: team.name, fill: gauge.fill, level: levelLabel(gauge.level), load: gauge.loadHours, capacity: gauge.capacityHours, parts: { underWay: hours("underWay"), scheduled: hours("scheduled"), overdue: hours("overdue") } };
+    });
+    const to = rows.length ? gaugeFor(inputs, { kind: "team", teamId: workloadTeams(ws.teams)[0]!.id }).window.to : inputs.today;
+    return { windowDays: inputs.settings.windowDays, to: formatShortDate(to), rows };
+  }, [inputs, ws.teams]);
+  return <ExportDashboardButton view={view} meta={meta} workload={workload} />;
+}
+
 /** The team's own icon in its colour, as the sidebar shows it. */
 function TeamMark({ team, small = false }: { team: Team; small?: boolean }) {
   return (
-    <span className={cn("grid shrink-0 place-items-center", small ? "size-5 rounded-md" : "size-7 rounded-lg", colorClasses(team.color).soft)}>
-      <DynamicIcon name={team.icon} className={small ? "size-3" : "size-4"} />
+    <span className={cn("grid shrink-0 place-items-center", small ? "size-6 rounded-md" : "size-7 rounded-lg", colorClasses(team.color).soft)}>
+      <DynamicIcon name={team.icon} className={small ? "size-3.5" : "size-4"} />
     </span>
   );
 }

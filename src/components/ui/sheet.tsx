@@ -4,6 +4,7 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 import { X } from "lucide-react";
 import * as React from "react";
 import { cn } from "@/lib/utils";
+import { overlayContainer } from "@/lib/overlay-container";
 
 /**
  * A sheet that rises from the bottom of the screen.
@@ -35,7 +36,7 @@ interface SheetContentProps extends Omit<React.ComponentProps<typeof DialogPrimi
 
 function SheetContent({ title, description, hideTitle, footer, className, children, ...props }: SheetContentProps) {
   return (
-    <DialogPrimitive.Portal>
+    <DialogPrimitive.Portal container={overlayContainer()}>
       <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/40 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
       <DialogPrimitive.Content
         className={cn(

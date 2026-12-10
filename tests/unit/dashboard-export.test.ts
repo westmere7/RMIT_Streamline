@@ -94,6 +94,25 @@ describe("the dashboard report", () => {
     expect(doc.getCurrentPageInfo().pageNumber).toBe(pages);
   });
 
+  it("draws every team's workload, as the Workload tab's chart does, when it is given (signed in)", async () => {
+    const currentWorkload = {
+      windowDays: 10,
+      to: "Dec 23",
+      rows: [
+        { name: "Events", fill: 1.31, level: "Overloaded", load: 157, capacity: 120, parts: { underWay: 40, scheduled: 10, overdue: 107 } },
+        { name: "Brand", fill: 0.04, level: "Idle", load: 5, capacity: 120, parts: { underWay: 1, scheduled: 0, overdue: 4 } },
+        { name: "Nobody here", fill: null, level: "Away", load: 0, capacity: 0, parts: { underWay: 0, scheduled: 0, overdue: 0 } },
+      ],
+    };
+    const view = await seededView();
+    const titles = reportSections(view, { currentWorkload }).map((s) => s.title);
+    expect(titles.indexOf("Current workload")).toBe(titles.indexOf("Who is carrying what") - 1);
+    expect(reportSections(view).map((s) => s.title)).not.toContain("Current workload");
+    const doc = await buildDashboardPdf(view, { ...meta, currentWorkload }, new Date("2026-09-27T11:42:00.000Z"));
+    expect(doc.getNumberOfPages()).toBeGreaterThanOrEqual(5);
+    if (process.env.EXPORT_PDF_WORKLOAD) writeFileSync(process.env.EXPORT_PDF_WORKLOAD, Buffer.from(doc.output("arraybuffer")));
+  });
+
   it("names the file and the moment in the reporting timezone", () => {
     const at = new Date("2026-09-27T11:42:00.000Z");
     expect(reportFileName("rmit", at, "Asia/Saigon")).toBe("dashboard-rmit-2026-09-27-1842.pdf");

@@ -48,6 +48,15 @@ export interface ExportMeta {
   teamsLabel: string;
   generatedBy: string | null;
   timezone: string;
+  /** Every team's workload, as the Workload tab's chart draws it; signed-in readers only. */
+  currentWorkload?: ExportWorkload;
+}
+
+/** The Workload tab's chart, as figures: each team's hours of work against its hours available. */
+export interface ExportWorkload {
+  windowDays: number;
+  to: string;
+  rows: Array<{ name: string; fill: number | null; level: string; load: number; capacity: number; parts: { underWay: number; scheduled: number; overdue: number } }>;
 }
 
 // ---------------------------------------------------------------------------
@@ -79,10 +88,9 @@ const TEXT_SIZE = 8.2;
 /** The chart's share of a block's width; the explanation takes the rest. */
 const CHART_SHARE = 0.52;
 
+/** The explanation printed under each panel: what it shows, and what to do. The page's ? also says how it is counted and how to read it. */
 const SECTIONS: Array<{ key: "shows" | "counted" | "read" | "act"; label: string }> = [
   { key: "shows", label: "What it shows" },
-  { key: "counted", label: "How it's counted" },
-  { key: "read", label: "How to read it" },
   { key: "act", label: "What to do" },
 ];
 
@@ -399,6 +407,61 @@ const BANDS: Array<{ key: "inProgress" | "scheduled" | "overdue" | "undated"; la
   { key: "overdue", label: "Overdue", colour: RED },
   { key: "undated", label: "No date", colour: SLATE },
 ];
+
+/** Every team on one scale, as the Workload tab draws it: hours of work against hours available, by state, with the 100% line. */
+function workloadCompareBars(data: ExportWorkload): Figure {
+  const rows = data.rows.slice().sort((a, b) => (b.fill ?? -1) - (a.fill ?? -1) || a.name.localeCompare(b.name));
+  const rowH = 6.4;
+  const axisMax = Math.min(3, Math.ceil(Math.max(1.5, ...rows.map((r) => r.fill ?? 0)) * 4) / 4);
+  const parts: Array<{ key: "underWay" | "scheduled" | "overdue"; label: string; colour: string }> = [
+    { key: "underWay", label: "In progress", colour: AMBER },
+    { key: "scheduled", label: "Scheduled", colour: SKY },
+    { key: "overdue", label: "Overdue", colour: RED },
+  ];
+  return {
+    height: () => 14 + Math.max(1, rows.length) * rowH,
+    draw: (pen, x, y, w) => {
+      let kx = x;
+      for (const part of parts) kx = pen.key(kx, y, part.colour, part.label);
+      pen.line(kx, y + 0.2, kx, y + 3, MUTED, 0.25, [0.6, 0.6]);
+      pen.text("100%: the hours available", kx + 2, y, 7.2, { colour: MUTED });
+      if (!rows.length) return pen.text("No teams to show.", x, y + 8, 8, { colour: MUTED });
+      const labelW = 40;
+      const valueW = 52;
+      const trackX = x + labelW;
+      const trackW = w - labelW - valueW - 4;
+      const at = (f: number) => trackX + (Math.min(f, axisMax) / axisMax) * trackW;
+      const top = y + 7;
+      // The scale: every 50%, the 100% line dashed and running through every row.
+      for (let t = 0; t <= axisMax + 1e-9; t += 0.5) {
+        pen.text(`${Math.round(t * 100)}%`, at(t), top, 6.6, { colour: t === 1 ? INK : MUTED, align: "center", weight: t === 1 ? "bold" : "normal" });
+        if (t > 0) pen.line(at(t), top + 3.4, at(t), top + 3.4 + rows.length * rowH, t === 1 ? MUTED : RULE, t === 1 ? 0.3 : 0.15, t === 1 ? [0.8, 0.8] : undefined);
+      }
+      rows.forEach((row, i) => {
+        const ry = top + 4 + i * rowH;
+        pen.text(row.name, x, ry + 0.6, 7.8, { max: labelW - 2, weight: "bold" });
+        if (row.fill === null || row.capacity <= 0) {
+          pen.text("Nobody available", trackX, ry + 0.6, 7.2, { colour: MUTED });
+        } else {
+          let from = 0;
+          for (const part of parts) {
+            const share = row.parts[part.key] / row.capacity;
+            if (share <= 0) continue;
+            const x0 = at(from);
+            const x1 = at(from + share);
+            if (x1 - x0 > 0.05) pen.fill(x0, ry + 1, Math.max(0.4, x1 - x0 - 0.3), 3.2, part.colour, 0.8);
+            from += share;
+          }
+        }
+        const left = Math.round(row.capacity - row.load);
+        const vx = x + w - valueW;
+        pen.text(row.fill === null ? "–" : `${Math.round(row.fill * 100)}%`, vx, ry + 0.6, 8, { weight: "bold" });
+        pen.text(`${left < 0 ? "-" : ""}${Math.abs(left)}/${Math.round(row.capacity)} h`, vx + 12, ry + 0.8, 7, { colour: left < 0 ? RED : MUTED });
+        pen.text(row.level, x + w, ry + 0.8, 7, { colour: MUTED, align: "right" });
+      });
+    },
+  };
+}
 
 /** A bar per person, split by the state the work is in. */
 function workloadBars(rows: WorkloadRow[], limit = 22): Figure {
@@ -739,7 +802,7 @@ interface Section {
 }
 
 /** Every panel of the page, in its order, built from the figures the page draws. */
-export function reportSections(props: DashboardViewProps): Section[] {
+export function reportSections(props: DashboardViewProps, meta?: Pick<ExportMeta, "currentWorkload">): Section[] {
   const { facts, report, monthly, monthlyTasks, monthlyAssets, monthlyEffort, rates, ops, prefs, measure, valueOf, today } = props;
   const period = report.period;
   const unitWord = MEASURE_UNITS[measure];
@@ -761,12 +824,13 @@ export function reportSections(props: DashboardViewProps): Section[] {
   const byEffort = measure === "effort";
   const mix = byEffort ? assetEffortMix(report.current.assets, rates) : assetMix(report.current.assets);
 
-  // Who is carrying what, narrowed exactly as the panel is.
-  const all = assignedWorkload(facts, today, prefs.teamIds, prefs.weeks);
+  // Who is carrying what, narrowed exactly as the panel is: every team on the Workload tab (signed in), the overview's teams on the public link.
+  const workloadTeams = meta?.currentWorkload ? null : prefs.teamIds;
+  const all = assignedWorkload(facts, today, workloadTeams, prefs.weeks);
   const groups = workloadDepartments(all);
   const group = groups.find((g) => g.key === prefs.stakeholderGroup) ?? null;
   const people = (group ? workloadForDepartment(all, group.key) : all).filter((r) => r.userId !== null && r.tasks > 0);
-  const measured = assignedWorkload(facts, today, prefs.teamIds, prefs.weeks, valueOf);
+  const measured = assignedWorkload(facts, today, workloadTeams, prefs.weeks, valueOf);
   const measuredPeople = (group ? workloadForDepartment(measured, group.key) : measured).filter((r) => r.userId !== null);
 
   const details = operationsDetails(ops);
@@ -827,6 +891,9 @@ export function reportSections(props: DashboardViewProps): Section[] {
     },
     { topic: "assetTypes", title: "Asset types", subtitle: `${(byEffort ? formatHours : formatCount)(mix.reduce((s, r) => s + r.value, 0))} ${byEffort ? "" : "units "}across ${mix.length} types`, figure: assetMap(mix, byEffort ? formatHours : formatCount), wide: true },
     ...workTypeSections,
+    ...(meta?.currentWorkload
+      ? [{ topic: "currentWorkload" as const, title: "Current workload", subtitle: `Every team · the next ${meta.currentWorkload.windowDays} working days, to ${meta.currentWorkload.to}`, figure: workloadCompareBars(meta.currentWorkload), wide: true }]
+      : []),
     { topic: "workload", title: "Who is carrying what", subtitle: `${group ? `Work for ${group.name} · ` : ""}Tasks due in the next ${prefs.weeks} weeks, plus everything overdue or undated`, figure: workloadBars(people), wide: true },
   );
   if (!group && groups.length > 1) {
@@ -849,10 +916,10 @@ export async function buildDashboardPdf(props: DashboardViewProps, meta: ExportM
   const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4", compress: true });
   const pen = new Pen(doc);
   const stamp = reportTimestamp(now, meta.timezone);
-  const sections = reportSections(props);
+  const sections = reportSections(props, meta);
 
   // ---- Plan every block first, so the cover's contents can give page numbers --
-  const columnW = (CONTENT_W - 3 * 6) / 4;
+  const columnW = (CONTENT_W - (SECTIONS.length - 1) * 6) / SECTIONS.length;
   const sideHeight = (topic: HelpTopic, width: number) =>
     SECTIONS.reduce((sum, s) => sum + 3.8 + pen.wrap(DASHBOARD_HELP[topic][s.key], width, TEXT_SIZE, s.key === "shows" ? "bold" : "normal").length * pen.lineHeight(TEXT_SIZE) + 2.4, 0);
   const columnsHeight = (topic: HelpTopic) => 4.2 + Math.max(...SECTIONS.map((s) => pen.wrap(DASHBOARD_HELP[topic][s.key], columnW, TEXT_SIZE, s.key === "shows" ? "bold" : "normal").length)) * pen.lineHeight(TEXT_SIZE);
@@ -900,7 +967,7 @@ export async function buildDashboardPdf(props: DashboardViewProps, meta: ExportM
   cy += 1.5;
   pen.line(MARGIN, cy, MARGIN + leftW, cy);
   pen.write(
-    "Each panel of the dashboard is drawn again here from the same figures, with what it shows, how it's counted, how to read it and what to do about it. The headline figures and the charts under them follow the period; Current operations, the workload and the delivery figures describe the work as it stands today.",
+    "Each panel of the dashboard is drawn again here from the same figures, with what it shows and what to do about it; the ? on each panel in the app says more. The headline figures and the charts under them follow the period; Current operations, the workload and the delivery figures describe the work as it stands today.",
     MARGIN,
     cy + 3.5,
     leftW,

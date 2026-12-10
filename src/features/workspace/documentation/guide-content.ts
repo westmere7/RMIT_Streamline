@@ -168,7 +168,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         ["Home", "Links, favourites, recent work."],
         ["My Work", "Every task you are PIC on, by due date."],
         ["Inbox / Messages", "Notifications; direct conversations."],
-        ["Dashboard", "Output, workload and requests, against last year."],
+        ["Dashboard", "Output and requests against last year; Workload: who is carrying what."],
         ["Calendar", "Every board's dated work, leave, holidays and key dates."],
         ["Automations", "Rules that run on their own."],
         ["Portal and Booking", "The portal and booking links; book work."],
@@ -179,10 +179,13 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
       { title: "Find anything", bullets: [
         "Ctrl+K or Ctrl+F (⌘K or ⌘F on a Mac) searches tasks, boards, teams and people.",
         "Type a ticket, such as CP_014, or just its number.",
+        "Search settings, the sliders at the end of the search box, kept in this browser: open tasks in a pop-up and stay on the page, start on the board you are on, include archived, keep the last Looking for, show Go to shortcuts.",
+        "Right-click Home, My Work, Inbox, Dashboard, Calendar, Automations or Portal and Booking, or use its … on hover, for quick links into it: a tab, a view, one board's automations, Open in new tab, Copy link.",
         "A thin green outline round someone's picture means they have Streamline open.",
         "Add new, under the main menu in the sidebar, adds a team, board, spreadsheet or doc.",
         "A person's name or face opens their card; click it for their profile.",
         "Right-click a row, asset, update or sidebar item for the same menu as its ⋮ button.",
+        "The browser's own right-click menu shows only on links, pictures, text boxes and selected text.",
         "In several workspaces? Switch from the name at the top of the sidebar. Your account, profile and departments are shared.",
       ] },
       { title: "Your profile", figures: [
@@ -638,16 +641,20 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "Overview takes questions and notes of its own, as Details does, saved blocks included. The brief keeps the form's order: Overview's answers first, then Details'.",
         "Every part that asks for something is numbered, one count across Overview, Details and Assets; the brief uses the same numbers. Headings and notes have none.",
         "A link answer must be a full web address, like example.com/page.",
-        "Editor settings, beside Open form, kept in this browser: Fade other blocks (Light or Strong), Ask before deleting, Show question numbers.",
+        "The toolbar at the foot of the side panel: Undo, Redo, Find in the form, Zoom (with its level) and Editor settings.",
+        "Undo and Redo (Ctrl+Z, Ctrl+Shift+Z) step through your changes one at a time. In a text box the keys stay the box's own.",
+        "Find in the form (Ctrl+F while the editor is open) finds any wording, the locked parts' too, and takes you to it.",
+        "Right-click a question on Details to copy or move it to another service.",
+        "Editor settings, kept in this browser: Fade other blocks (Light or Strong), Ask before deleting, Show question numbers.",
         "Saved blocks go by their question. Save as a block saves at once.",
         "Empty space adds room between blocks: Small, Medium or Large. It asks nothing.",
-        "Editor settings → Zoom shows the form from 80% to 120%; Ctrl + scroll over the form does the same.",
-        "In a service's settings, New work type adds one to the workspace; right-click a work type to rename, recolour or delete it. A workspace has at most 8.",
+        "Zoom shows the form from 80% to 120%; click the level for 100%. Ctrl + scroll over the form does the same.",
+        "In a service's settings, New work type adds one to the workspace; right-click a work type to rename, recolour or delete it. A workspace has at most 10. The dialog says what each change touches.",
         "A text block is rich text: headings, lists, colours, links. Its headings head that part of the brief.",
         "A small chart icon marks what the Dashboard counts: Who is asking, Needed by and urgency, the service, the deliverables and asset types. Everything else only goes into the brief.",
         "Under Who is asking, drag anything into the order you want: the task name, Needed by with urgency, the service question, and your own blocks. The first three move but can't be duplicated or removed.",
         "To move something from the keyboard, focus its grip and press the up or down arrow.",
-        "Right-click almost anything in the editor for what it can do: a block, a fixed part, a choice, a routing rule, a saved block, a stashed service. A text box you're typing in keeps the browser's menu.",
+        "Right-click almost anything in the editor for what it can do: a block, a fixed part, a choice, a routing rule, a saved block, a stashed service. Every part offers Undo, Redo and Find. A text box keeps the browser's menu.",
         "Stash keeps a copy of the whole service for every form in the workspace. Stashed, beside Add a service, adds it back or deletes it.",
       ] },
       { title: "Saved blocks", bullets: [
@@ -855,7 +862,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
     sections: [
       { title: "One report", figures: [
         { shot: "dashboard", alt: "The dashboard: headline figures, output by month, work types and attention panels" },
-      ], paragraphs: ["Built from the boards you can see: headline figures against last year, output by month, team and type, requests by department, what needs attention, and who carries what."] },
+      ], paragraphs: ["Built from the boards you can see: headline figures against last year, output by month, team and type, requests by department, and what needs attention. Who carries what is on the Workload tab."] },
       { title: "Set it up", steps: [
         "Choose the period: year so far, a year, half, quarter, or all time.",
         "Choose the teams.",
@@ -867,7 +874,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         ["Aging work", "Open tasks by how long they have sat in their status."],
         ["Turnaround / Production time / Waiting", "Median days: made to done; start to done; booked to start. The start is the Timeline's start, else Start day, else the day the task reached the team."],
         ["Departments", "Open, waiting, turnaround, on time and sent back, per department."],
-        ["Workload tab", "How full each team or member is over the next working days. See Workload."],
+        ["Workload tab", "Every team or member side by side; then Who is carrying what, and Per person, per department. See Workload."],
       ] }, paragraphs: ["Each panel's ? explains it. Click a slice or band for its tasks."] },
       { title: "The measures", table: { headers: ["Measure", "Means"], rows: [
         ["Tasks", "Top-level work, linked copies once. Requests in Task Allocation count as requests."],
@@ -895,10 +902,25 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         { shot: "workload-team", alt: "A team page's workload card: the arc with the percentage and level, what makes it up, and the history line" },
       ], bullets: [
         "How full the next 10 working days are against the hours people have, as a percentage and a level: Idle, Light, Steady, Busy, Stretched or Overloaded.",
-        "On the Dashboard's Workload tab (a card per team or per member, fullest first), on each team page and profile, and small when you hover a person.",
+        "On each team page and profile, in a pop-up from the Dashboard's Workload tab, and small when you hover a person.",
         "Under it: what makes it up, and a history line by week or by month.",
         "The card shows the hours left against the hours available, such as 55/148 h. Over capacity, it is red with a minus.",
         "Live: it checks every minute, and at once after an asset edit. It only reads again when something has changed, and shows its last figures as soon as a page opens.",
+      ] },
+      { title: "Side by side", figures: [
+        { shot: "workload-compare", alt: "The Dashboard's Workload tab: every team on one chart, each bar split into in progress, scheduled and overdue against the 100% line" },
+      ], bullets: [
+        "The Dashboard's Workload tab shows every team, or every member, on one chart: hours of work against hours available, fullest first.",
+        "Each bar is split into in progress, scheduled and overdue, in the same colours as Who is carrying what, against the 100% line. Each row's level is beside it.",
+        "Hover a row for its figures. Sort by Fullest, Most hours or A–Z.",
+        "Under the chart: Who is carrying what (each person's tasks by state) and Per person, per department, which counts in tasks, asset units or hours from the switch in its header. Anyone with no work for a department in that measure is left out, and the table says how many.",
+      ] },
+      { title: "A team's pop-up", figures: [
+        { shot: "workload-popup", alt: "A team's workload pop-up: the gauge, what makes it up, the history, and its members with their own levels" },
+      ], bullets: [
+        "Click a row for its gauge, what makes it up and its history.",
+        "A team's lists its members with their own level; a person's lists their teams. Click one to open it there; Back returns.",
+        "A team can read fuller than its members: someone in two teams gives each half their hours, but work on a team's boards counts there in full.",
       ] },
       { title: "Where the hours come from", table: { headers: ["A task with", "Counts"], rows: [
         ["Assets", "Each open line: its quantity at its type's output rate, by its own due date and its own people (the task's where it has none)."],
@@ -1170,7 +1192,7 @@ export const GUIDE_ARTICLES: GuideArticle[] = [
         "Keep the tab open. Reloading won't help until the connection returns.",
       ] },
       { title: "Snapshots", steps: [
-        "Owners: Settings → Snapshots → Take snapshot. It holds every workspace.",
+        "Owners: Settings → Snapshots → Take snapshot. It holds every workspace, and is kept in private file storage, not in the database.",
         "Download one as a file, or upload one.",
         "Restore, then type RESTORE. The current state is saved first, so a restore can be undone.",
       ], note: { title: "A restore replaces everything", text: "Everything made since the snapshot is removed. Sign-in accounts and uploaded images are not included. Keep snapshot files private." } },
